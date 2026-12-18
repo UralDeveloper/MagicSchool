@@ -11,7 +11,7 @@ watch(id, v => { p.value = g.price(v); qty.value = 1 })
   <label>Предмет</label>
   <select v-model="id"><option v-for="(n, k) in g.S.inv" :key="k" :value="k">{{ ITEMS[k].e }} {{ ITEMS[k].n }} (×{{ n }})</option></select>
   <label>Количество</label><input v-model.number="qty" type="number" min="1" inputmode="numeric">
-  <label>Стартовая цена (всего), 🪙</label><input v-model.number="p" type="number" min="1" inputmode="numeric">
+  <label>Стартовая цена (всего), <Icon name="pouch" :size="14" /></label><input v-model.number="p" type="number" min="1" inputmode="numeric">
   <label>Длительность</label>
   <select v-model.number="dur"><option :value="60">1 минута</option><option :value="120">2 минуты</option><option :value="240">4 минуты</option></select>
   <div class="mut" style="margin-bottom:10px">Комиссия аукциона 5%</div>

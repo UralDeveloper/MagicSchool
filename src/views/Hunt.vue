@@ -10,6 +10,7 @@ const potions = computed(() => Object.keys(S.inv).filter(k => RECIPES[k] && (REC
 const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
 </script>
 <template>
+  <Banner v-if="!f" title="Охота" sub="Монстры, добыча и опыт" icon="trophy" />
   <!-- Бой -->
   <template v-if="f">
     <div class="card mon">
@@ -34,10 +35,10 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
         <button v-for="s in mine" :key="s.id" class="btn s g" :disabled="S.mp < s.mp" @click="g.act('cast', s.id, false)">{{ s.e }} {{ s.n }}<br><span class="mut" style="font-size:11px">🔷{{ s.mp }}<template v-if="s.kind === 'dmg'"> · {{ dmg(s) }}</template></span></button>
         <button class="btn s g" @click="g.act('flee')">🏃 Бежать</button>
       </div></div>
-      <div v-if="scrolls.length" class="card"><h3>📜 Свитки</h3><div class="acts">
+      <div v-if="scrolls.length" class="card"><h3><Icon name="scroll" :size="24" /> Свитки</h3><div class="acts">
         <button v-for="s in scrolls" :key="s.id" class="btn s y" @click="g.act('cast', s.id, true)">{{ s.e }} {{ s.n }} ×{{ g.have(s.scroll) }}</button>
       </div></div>
-      <div v-if="potions.length" class="card"><h3>🧪 Зелья</h3><div class="acts">
+      <div v-if="potions.length" class="card"><h3><Icon name="potions" :size="24" /> Зелья</h3><div class="acts">
         <button v-for="k in potions" :key="k" class="btn s g" @click="g.act('item', k)">{{ ITEMS[k].e }} {{ ITEMS[k].n }} ×{{ S.inv[k] }}</button>
       </div></div>
     </template>
