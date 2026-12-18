@@ -1,18 +1,21 @@
 <script setup>
 import { computed } from 'vue'
 import { useGame } from '../store'
-import { HERBS, RECIPES, ITEMS, SK } from '../data'
+import { HERBS, RECIPES, ITEMS, SK, EQUIP, SLOTS, STAT, RARITY, GEAR_BAG, gearStats } from '../data'
 import { tm } from '../utils'
 const g = useGame(), S = g.S
 const sub = computed({ get: () => g.subs.craft || 'garden', set: v => g.subs.craft = v })
 const slots = computed(() => 1 + Math.floor(S.sk.potion.l / 3))
 const plotCost = computed(() => Math.floor(100 * Math.pow(2.5, S.plots.length - 2)))
+const canGear = it => S.lvl >= it.lvl && S.gold >= it.gold && S.gear.length < GEAR_BAG && Object.entries(it.mat).every(([i, n]) => g.have(i) >= n)
+const gline = it => Object.entries(gearStats({ id: it.id, up: 0 })).map(([k, v]) => STAT[k].e + '+' + v + STAT[k].s).join(' ')
+const gearList = Object.entries(EQUIP).map(([id, it]) => ({ id, ...it })).sort((a, b) => a.lvl - b.lvl)
 const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]) => g.have(i) >= n)
 </script>
 <template>
   <Banner title="Мастерская" sub="Травы, зелья и заказы" icon="craft" />
   <div class="tabs">
-    <button v-for="n in [['garden', 'Сад', 'herb'], ['lab', 'Лаборатория', 'potions'], ['orders', 'Заказы', 'quests']]" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><Icon :name="n[2]" :size="22" /> {{ n[1] }}</button>
+    <button v-for="n in [['garden', 'Сад', 'herb'], ['lab', 'Лаборатория', 'potions'], ['gear', 'Снаряжение', 'smithing'], ['orders', 'Заказы', 'quests']]" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><Icon :name="n[2]" :size="22" /> {{ n[1] }}</button>
   </div>
 
   <template v-if="sub === 'garden'">
@@ -54,6 +57,19 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
           <div class="mut"><span v-for="(n, i) in r.ing" :key="i" style="margin-right:8px"><GI :n="i" :s="18" :fb="ITEMS[i].e" />{{ g.have(i) }}/{{ n }}</span>· ⏱{{ r.time }}с · ~{{ g.price(k) }}<Icon name="pouch" :size="14" /></div>
         </div>
         <button class="btn s" :disabled="!can(r)" @click="g.act('brew', k)">Создать</button>
+      </div>
+    </div>
+  </template>
+
+  <template v-else-if="sub === 'gear'">
+    <div class="mut" style="margin-bottom:8px">Создаётся мгновенно из материалов с охоты. Надевать и улучшать — в «Профиль → Герой». В сумке {{ S.gear.length }}/{{ GEAR_BAG }}.</div>
+    <div v-for="it in gearList" :key="it.id" class="card" :class="{ lock: S.lvl < it.lvl }">
+      <div class="row"><GI :n="'gear-' + it.id" :s="44" :fb="it.e" />
+        <div class="col"><b :style="{ color: RARITY[it.rarity].c }">{{ it.n }}</b> <span class="tag">{{ SLOTS[it.slot].n }} · ур. {{ it.lvl }}</span>
+          <div class="gst">{{ gline(it) }}</div>
+          <div class="mut"><span v-for="(n, i) in it.mat" :key="i" style="margin-right:8px"><GI :n="i" :s="18" :fb="ITEMS[i].e" />{{ g.have(i) }}/{{ n }}</span>· {{ it.gold }}<Icon name="pouch" :size="14" /></div>
+        </div>
+        <button class="btn s" :disabled="!canGear(it)" @click="g.act('craftGear', it.id)">Создать</button>
       </div>
     </div>
   </template>

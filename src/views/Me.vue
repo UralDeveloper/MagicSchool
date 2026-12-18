@@ -5,7 +5,9 @@ import { ITEMS, RECIPES } from '../data'
 import { fmt } from '../utils'
 import Avatar from '../components/Avatar.vue'
 import Rating from '../components/Rating.vue'
+import HeroGear from '../components/HeroGear.vue'
 const g = useGame(), S = g.S
+const sub = computed({ get: () => g.subs.me || 'prof', set: v => g.subs.me = v })
 const done = computed(() => S.daily === new Date().toDateString())
 const reset = () => { if (confirm('Начать заново? Прогресс будет удалён.')) g.act('reset') }
 </script>
@@ -15,6 +17,11 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
     <div class="pi"><b>{{ S.name }}</b><div>{{ g.title }} · ур. {{ S.lvl }}</div><div class="mut">{{ g.FAC[S.fac].n }} · <Icon name="gold-star" :size="14" /> {{ S.rep }}</div></div>
   </div>
   <div class="mut" style="margin:-4px 4px 10px">{{ g.FAC[S.fac].d }}</div>
+  <div class="tabs">
+    <button v-for="n in [['prof', 'Профиль', 'chest'], ['hero', 'Герой', 'jewelry']]" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><Icon :name="n[2]" :size="22" /> {{ n[1] }}</button>
+  </div>
+  <HeroGear v-if="sub === 'hero'" />
+  <template v-else>
   <div class="card row sp"><div><h3><Icon name="gift" :size="24" /> Ежедневный бонус</h3><div class="mut">Серия: {{ S.streak }} дн.</div></div><button class="btn y" :disabled="done" @click="g.act('daily')">{{ done ? 'Получено' : 'Забрать' }}</button></div>
   <div class="card row sp"><div><h3><Icon name="energy" :size="24" /> Энергия</h3><div class="mut">+50 энергии за 3 <Icon name="diamond" :size="14" /></div></div><button class="btn g" @click="g.act('buyEnergy')">Купить</button></div>
   <div class="card"><h3><Icon name="inventory" :size="24" /> Склад</h3>
@@ -28,4 +35,5 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
   <Rating />
   <div class="card"><h3><Icon name="quests" :size="24" /> Статистика</h3><div class="mut">Продано предметов: {{ S.stats.sold }}<br>Заработано: {{ fmt(S.stats.earned) }} <Icon name="pouch" :size="14" /><br>Создано: {{ S.stats.crafted }}<br>Заказов: {{ S.stats.orders }}</div></div>
   <button class="btn g" style="width:100%" @click="reset">Начать заново</button>
+  </template>
 </template>

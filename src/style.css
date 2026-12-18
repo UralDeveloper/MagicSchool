@@ -178,3 +178,9 @@ body::before{content:'';position:fixed;top:0;bottom:0;left:50%;width:var(--w);tr
 .gdot{position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:var(--bad);animation:gp 1.2s infinite}
 @keyframes gp{50%{transform:scale(1.5);opacity:.6}}
 #nav button.hint::after{content:'';position:absolute;top:6px;right:22%;width:9px;height:9px;border-radius:50%;background:var(--ac2);animation:gp 1.2s infinite;z-index:2}
+
+.fnum.crit{color:#ffd36b;font-size:22px;top:12%}
+.gslots{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gslot{background:var(--card2);border:1.5px solid #ffffff22;border-radius:12px;padding:8px;min-height:84px;text-align:center}
+.gslot .gn{font-size:12px;line-height:1.2;margin-top:2px}
+.gst{font-size:12px;color:var(--mut)}

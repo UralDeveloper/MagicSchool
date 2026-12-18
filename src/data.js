@@ -90,3 +90,74 @@ export const TITLES = ['Новичок', 'Ученик', 'Адепт', 'Маг',
 export const NPC = ['Орин', 'Мирабель', 'Торвальд', 'Лиса', 'Гвидо', 'Эльвира', 'Бруно', 'Селена']
 export const REGEN = 20000
 export const LESSONS = { lec: [5, 0, 8, 'Лекция'], prac: [15, 10, 25, 'Практика'], exam: [25, 30, 50, 'Экзамен'] }
+
+/* ---------- снаряжение ---------- */
+export const SLOTS = {
+  weapon: { n: 'Посох', e: '🪄' },
+  robe: { n: 'Мантия', e: '🧥' },
+  amulet: { n: 'Амулет', e: '📿' },
+  ring: { n: 'Кольцо', e: '💍' }
+}
+// sp — сила заклинаний (%), hp/mp — максимум, def — защита, dodge/crit — шансы (%)
+export const STAT = {
+  sp: { n: 'Сила заклинаний', s: '%', e: '✨' },
+  hp: { n: 'Здоровье', s: '', e: '❤️' },
+  mp: { n: 'Мана', s: '', e: '🔷' },
+  def: { n: 'Защита', s: '', e: '🛡️' },
+  dodge: { n: 'Уворот', s: '%', e: '💨' },
+  crit: { n: 'Крит', s: '%', e: '💥' }
+}
+export const RARITY = {
+  common: { n: 'Обычный', m: 1, c: '#c9c3d6' },
+  rare: { n: 'Редкий', m: 1.25, c: '#5aa9ff' },
+  epic: { n: 'Эпический', m: 1.6, c: '#b46bff' },
+  legendary: { n: 'Легендарный', m: 2.1, c: '#ffb23a' }
+}
+export const GEAR_MAX_UP = 5, GEAR_BAG = 40, CAP = { dodge: 40, crit: 50 }
+// lvl — мин. уровень героя, st — базовые статы (до множителя редкости), mat — материалы, gold — золото на крафт
+export const EQUIP = {
+  staff_oak: { slot: 'weapon', n: 'Посох ученика', e: '🪄', rarity: 'common', lvl: 1, st: { sp: 6 }, mat: { wood: 4, hide: 2 }, gold: 30 },
+  staff_fang: { slot: 'weapon', n: 'Клыкастый посох', e: '🦷', rarity: 'rare', lvl: 3, st: { sp: 9, crit: 3 }, mat: { wood: 3, fang: 3 }, gold: 90 },
+  staff_ore: { slot: 'weapon', n: 'Рудный жезл', e: '⛏️', rarity: 'rare', lvl: 5, st: { sp: 12, mp: 10 }, mat: { ore: 4, bone: 2 }, gold: 200 },
+  staff_scale: { slot: 'weapon', n: 'Драконий посох', e: '🐉', rarity: 'epic', lvl: 8, st: { sp: 12, crit: 3 }, mat: { scale: 3, ember: 3 }, gold: 600 },
+  staff_star: { slot: 'weapon', n: 'Звёздный посох', e: '🌟', rarity: 'legendary', lvl: 12, st: { sp: 12, crit: 3, mp: 10 }, mat: { dust: 4, scale: 2, crystal: 3 }, gold: 1800 },
+  robe_hide: { slot: 'robe', n: 'Мантия ученика', e: '🧥', rarity: 'common', lvl: 1, st: { hp: 15, def: 2 }, mat: { hide: 4 }, gold: 30 },
+  robe_wolf: { slot: 'robe', n: 'Волчья мантия', e: '🐺', rarity: 'rare', lvl: 3, st: { hp: 18, def: 3, dodge: 2 }, mat: { hide: 6, fang: 2 }, gold: 100 },
+  robe_bone: { slot: 'robe', n: 'Костяная мантия', e: '🦴', rarity: 'rare', lvl: 5, st: { hp: 24, def: 5 }, mat: { bone: 5, ore: 2 }, gold: 220 },
+  robe_scale: { slot: 'robe', n: 'Мантия из чешуи', e: '🐲', rarity: 'epic', lvl: 8, st: { hp: 25, def: 6, dodge: 2 }, mat: { scale: 3, hide: 4 }, gold: 650 },
+  robe_star: { slot: 'robe', n: 'Одеяние звёзд', e: '🌌', rarity: 'legendary', lvl: 12, st: { hp: 25, def: 5, mp: 10, dodge: 2 }, mat: { dust: 4, scale: 2 }, gold: 1900 },
+  amu_fang: { slot: 'amulet', n: 'Клык-оберег', e: '🦷', rarity: 'common', lvl: 2, st: { crit: 3 }, mat: { fang: 2, hide: 1 }, gold: 40 },
+  amu_slime: { slot: 'amulet', n: 'Амулет трясины', e: '🟢', rarity: 'rare', lvl: 4, st: { hp: 16, mp: 8 }, mat: { slime: 5 }, gold: 120 },
+  amu_crystal: { slot: 'amulet', n: 'Кристальный амулет', e: '🔮', rarity: 'rare', lvl: 6, st: { mp: 20, sp: 5 }, mat: { crystal: 3, ore: 2 }, gold: 260 },
+  amu_ember: { slot: 'amulet', n: 'Огненное сердце', e: '🌋', rarity: 'epic', lvl: 9, st: { sp: 8, crit: 3 }, mat: { ember: 4, crystal: 2 }, gold: 700 },
+  amu_star: { slot: 'amulet', n: 'Звёздная слеза', e: '💫', rarity: 'legendary', lvl: 12, st: { sp: 7, crit: 3, mp: 12, hp: 12 }, mat: { dust: 5, crystal: 3 }, gold: 2000 },
+  ring_fang: { slot: 'ring', n: 'Кольцо охотника', e: '💍', rarity: 'common', lvl: 2, st: { dodge: 3 }, mat: { fang: 1, hide: 2 }, gold: 40 },
+  ring_ore: { slot: 'ring', n: 'Рудное кольцо', e: '⛏️', rarity: 'rare', lvl: 5, st: { def: 4, hp: 8 }, mat: { ore: 3 }, gold: 150 },
+  ring_scale: { slot: 'ring', n: 'Кольцо чешуи', e: '🐲', rarity: 'epic', lvl: 8, st: { dodge: 3, crit: 2 }, mat: { scale: 2, ore: 2 }, gold: 500 },
+  ring_ember: { slot: 'ring', n: 'Кольцо пламени', e: '🔥', rarity: 'epic', lvl: 10, st: { sp: 6, crit: 2 }, mat: { ember: 3, scale: 1 }, gold: 800 },
+  ring_star: { slot: 'ring', n: 'Кольцо звёздных дорог', e: '✨', rarity: 'legendary', lvl: 12, st: { dodge: 3, crit: 3, sp: 5 }, mat: { dust: 4 }, gold: 2000 }
+}
+// шанс выпадения снаряжения с монстров: id монстра -> [[предмет, шанс]]
+export const GEAR_DROPS = {
+  wolf: [['staff_fang', .04], ['ring_fang', .05]], goblin: [['amu_fang', .05], ['robe_hide', .04]],
+  slime: [['amu_slime', .05]], witch: [['robe_wolf', .04], ['amu_slime', .04]],
+  skel: [['robe_bone', .04], ['staff_ore', .03]], golem: [['ring_ore', .05], ['amu_crystal', .04]],
+  ele: [['amu_ember', .04], ['ring_ember', .03]], drake: [['robe_scale', .04], ['staff_scale', .03], ['ring_scale', .03]],
+  wraith: [['robe_star', .02], ['ring_star', .02]], sgolem: [['staff_star', .02], ['amu_star', .02]]
+}
+// статы экземпляра {id, up}: база × редкость × (1 + 12% за уровень улучшения)
+export function gearStats(inst) {
+  const it = EQUIP[inst.id], out = {}, m = RARITY[it.rarity].m * (1 + 0.12 * inst.up)
+  for (const [k, v] of Object.entries(it.st)) out[k] = Math.max(1, Math.round(v * m))
+  return out
+}
+// золото и материалы на следующее улучшение (up -> up+1)
+export function upCost(inst) {
+  const it = EQUIP[inst.id], [k, n] = Object.entries(it.mat)[0], t = inst.up + 1
+  return { gold: Math.round(it.gold * 0.3 * t), mat: { [k]: Math.max(1, Math.ceil(n / 2)) * t } }
+}
+export function gearValue(inst) {
+  const it = EQUIP[inst.id]
+  let v = it.gold; for (const [k, n] of Object.entries(it.mat)) v += MATS[k].base * n
+  return Math.round(v * 0.45 * (1 + 0.4 * inst.up))
+}

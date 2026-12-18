@@ -1,0 +1,62 @@
+<script setup>
+import { computed } from 'vue'
+import { useGame } from '../store'
+import { SLOTS, STAT, RARITY, EQUIP, GEAR_MAX_UP, GEAR_BAG, ITEMS, gearStats, upCost, gearValue } from '../data'
+const g = useGame(), S = g.S
+const T = computed(() => g.gearTotals)
+const line = inst => Object.entries(gearStats(inst)).map(([k, v]) => STAT[k].e + '+' + v + STAT[k].s).join(' ')
+const col = inst => RARITY[EQUIP[inst.id].rarity].c
+const title = inst => EQUIP[inst.id].n + (inst.up ? ' +' + inst.up : '')
+const cost = inst => upCost(inst)
+const matOf = inst => Object.entries(cost(inst).mat)[0]
+const canUp = inst => { if (inst.up >= GEAR_MAX_UP) return false; const c = cost(inst), [k, n] = matOf(inst); return S.gold >= c.gold && g.have(k) >= n }
+const sel = computed({ get: () => g.subs.gearSel || null, set: v => g.subs.gearSel = v })   // 's:slot' | 'b:index'
+const cur = computed(() => {
+  const v = sel.value; if (!v) return null
+  if (v[0] === 's') { const i = S.equip[v.slice(2)]; return i ? { inst: i, ref: v.slice(2), eq: true } : null }
+  const i = S.gear[+v.slice(2)]; return i ? { inst: i, ref: +v.slice(2), eq: false } : null
+})
+const lock = inst => S.lvl < EQUIP[inst.id].lvl
+const inFight = computed(() => !!S.fight)
+const sell = i => { g.act('sellGear', i); sel.value = null }
+</script>
+<template>
+  <div class="card"><h3>Снаряжение</h3>
+    <div class="gslots">
+      <div v-for="(sl, k) in SLOTS" :key="k" class="gslot" :style="S.equip[k] ? { borderColor: col(S.equip[k]) } : null" @click="sel = S.equip[k] ? 's:' + k : null">
+        <template v-if="S.equip[k]"><GI :n="'gear-' + S.equip[k].id" :s="40" :fb="EQUIP[S.equip[k].id].e" /><div class="gn" :style="{ color: col(S.equip[k]) }">{{ title(S.equip[k]) }}</div><div class="gst">{{ line(S.equip[k]) }}</div></template>
+        <template v-else><GI :n="'gear-slot-' + k" :s="40" :fb="sl.e" /><div class="mut gn">{{ sl.n }}: пусто</div></template>
+      </div>
+    </div>
+  </div>
+  <div class="card"><h3>Характеристики</h3>
+    <div class="mut" style="line-height:1.6">
+      ❤️ Здоровье: {{ g.maxHp }} · 🔷 Мана: {{ g.maxMp }}<br>
+      ✨ Сила заклинаний: +{{ T.sp }}% · 💥 Крит: {{ T.crit }}%<br>
+      🛡️ Защита: {{ T.def }} (−{{ Math.round(g.defCut * 100) }}% урона) · 💨 Уворот: {{ T.dodge }}%
+    </div>
+  </div>
+  <div v-if="cur" class="card" :style="{ borderColor: col(cur.inst) }">
+    <div class="row"><GI :n="'gear-' + cur.inst.id" :s="48" :fb="EQUIP[cur.inst.id].e" />
+      <div class="col"><b :style="{ color: col(cur.inst) }">{{ title(cur.inst) }}</b>
+        <div class="mut">{{ RARITY[EQUIP[cur.inst.id].rarity].n }} · {{ SLOTS[EQUIP[cur.inst.id].slot].n }} · ур. {{ EQUIP[cur.inst.id].lvl }}</div>
+        <div>{{ line(cur.inst) }}</div></div></div>
+    <div v-if="cur.inst.up < GEAR_MAX_UP" class="mut" style="margin:6px 0">Улучшение до +{{ cur.inst.up + 1 }}: {{ cost(cur.inst).gold }} <Icon name="pouch" :size="14" /> + <GI :n="matOf(cur.inst)[0]" :s="18" :fb="ITEMS[matOf(cur.inst)[0]].e" />{{ g.have(matOf(cur.inst)[0]) }}/{{ matOf(cur.inst)[1] }}</div>
+    <div v-else class="mut" style="margin:6px 0">Максимальное улучшение</div>
+    <div class="row">
+      <button v-if="cur.eq" class="btn s g col" :disabled="inFight" @click="g.act('unequip', cur.ref); sel = null">Снять</button>
+      <button v-else class="btn s ok col" :disabled="inFight || lock(cur.inst)" @click="g.act('equip', cur.ref); sel = null">Надеть</button>
+      <button class="btn s col" :disabled="!canUp(cur.inst)" @click="g.act('upgradeGear', cur.ref)">Улучшить</button>
+      <button v-if="!cur.eq" class="btn s g col" @click="sell(cur.ref)">Продать {{ gearValue(cur.inst) }}</button>
+    </div>
+    <div v-if="!cur.eq && lock(cur.inst)" class="mut" style="margin-top:4px">Нужен уровень героя {{ EQUIP[cur.inst.id].lvl }}</div>
+  </div>
+  <div class="card"><h3>Сумка ({{ S.gear.length }}/{{ GEAR_BAG }})</h3>
+    <div v-for="(it, i) in S.gear" :key="i" class="item" :class="{ lock: lock(it) }" @click="sel = 'b:' + i">
+      <GI :n="'gear-' + it.id" :s="34" :fb="EQUIP[it.id].e" />
+      <div class="col"><span :style="{ color: col(it) }">{{ title(it) }}</span><div class="gst">{{ line(it) }}</div></div>
+      <span class="tag">{{ lock(it) ? '🔒 ' : '' }}ур. {{ EQUIP[it.id].lvl }}</span>
+    </div>
+    <div v-if="!S.gear.length" class="mut">Пусто. Снаряжение создаётся в «Ремесло → Снаряжение» и изредка выпадает с монстров.</div>
+  </div>
+</template>

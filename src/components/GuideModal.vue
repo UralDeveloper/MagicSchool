@@ -32,7 +32,7 @@ const rw = r => [r.gold ? '+' + r.gold + ' 🪙' : '', r.gems ? '+' + r.gems + '
     <div v-for="[name, list] in groups" :key="name">
       <h4 class="ghead">{{ name }}</h4>
       <div v-for="u in list" :key="u.id" class="gopen" :class="{ lock: !u.ok }">
-        <GI :n="u.gi" :s="30" fb="✨" />
+        <GI :n="u.gi" :s="30" :fb="u.fb || '✨'" />
         <div class="col"><b>{{ u.ok ? u.title : '???' }}</b><div class="mut">{{ u.ok ? u.text : 'Откроется: ' + SRC_NAME[u.src] + ' ' + u.lvl }}</div></div>
         <button v-if="u.ok" class="btn s g" @click="go(u.tab)">›</button>
       </div>

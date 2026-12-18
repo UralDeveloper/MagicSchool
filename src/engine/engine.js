@@ -1,6 +1,6 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
-import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES } from '../data.js'
+import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, GEAR_DROPS, GEAR_MAX_UP, GEAR_BAG, CAP, gearStats, upCost, gearValue } from '../data.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
@@ -14,8 +14,8 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   v: 2, name, fac, lvl: 1, xp: 0, gold: 120, gems: 20, energy: 60, et: now, rep: 0,
   sk: { spell: { l: 1, xp: 0 }, potion: { l: 1, xp: 0 }, herb: { l: 1, xp: 0 } },
   inv: { moon: 2, dew: 2 }, plots: [null, null], queue: [], orders: [], biz: {}, bizAt: now,
-  hp: 50, mp: 25, ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
-  daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0 }
+  hp: 50, mp: 25, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
+  daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0 }
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -31,12 +31,28 @@ export function migrate(raw, now = Date.now()) {
     S.guide = guideState()
     if (S.name) { for (const st of STEPS) S.guide.done[st.id] = true; for (const u of UNLOCKS) if (unlocked(S, u)) S.guide.seen[u.id] = true; S.guide.done.__legacy = true }
   }
+  S.equip = cleanEquip(S.equip); S.gear = (Array.isArray(S.gear) ? S.gear : []).map(cleanInst).filter(Boolean).slice(0, GEAR_BAG)
+  if (!(raw && raw.equip)) for (const u of UNLOCKS) if (u.id.startsWith('gear:') && unlocked(S, u)) S.guide.seen[u.id] = true   // старичкам не показываем уже доступное снаряжение
   S.v = 2
   return S
 }
+const cleanInst = g => g && typeof g === 'object' && has(EQUIP, g.id) ? { id: g.id, up: Number.isInteger(g.up) ? Math.min(GEAR_MAX_UP, Math.max(0, g.up)) : 0 } : null
+function cleanEquip(e) {
+  const out = {}
+  for (const k of Object.keys(SLOTS)) { const g = cleanInst(e && e[k]); out[k] = g && EQUIP[g.id].slot === k ? g : null }
+  return out
+}
+// суммарные бонусы надетого снаряжения
+export function gearTotals(S) {
+  const t = { sp: 0, hp: 0, mp: 0, def: 0, dodge: 0, crit: 0 }
+  for (const k of Object.keys(SLOTS)) { const g = S.equip && S.equip[k]; if (g) for (const [a, v] of Object.entries(gearStats(g))) t[a] += v }
+  t.dodge = Math.min(CAP.dodge, t.dodge); t.crit = Math.min(CAP.crit, t.crit)
+  return t
+}
+export const defCut = S => { const d = gearTotals(S).def; return d / (d + 60) }   // доля поглощаемого урона
 export const maxEn = S => 100 + (S.lvl - 1) * 5
-export const maxHp = S => 50 + (S.lvl - 1) * 10
-export const maxMp = S => 20 + S.sk.spell.l * 5
+export const maxHp = S => 50 + (S.lvl - 1) * 10 + gearTotals(S).hp
+export const maxMp = S => 20 + S.sk.spell.l * 5 + gearTotals(S).mp
 export const regenMs = S => REGEN * (S.fac === 'air' ? 0.75 : 1)
 export const title = S => TITLES[Math.min(TITLES.length - 1, Math.floor((S.lvl - 1) / 3))]
 const have = (S, id) => S.inv[id] || 0
@@ -74,6 +90,7 @@ function spend(S, n) {
   S.energy -= n; return true
 }
 function hurt(S, n) { if (S.hp >= maxHp(S)) S.ht = NOW; S.hp = Math.max(0, S.hp - n) }
+const clampVitals = S => { S.hp = Math.min(S.hp, maxHp(S)); S.mp = Math.min(S.mp, maxMp(S)) }
 function useMp(S, n) { if (S.mp >= maxMp(S)) S.mt = NOW; S.mp -= n }
 function addEnergy(S, n) { S.energy = Math.min(maxEn(S), S.energy + n) }
 function gainXp(S, n) {
@@ -174,13 +191,22 @@ function startFight(S, z, ambush) {
   S.fight = { zone: z, mon: { ...m, cur: m.hp }, shield: 0, frozen: 0, evade: 0, over: null, reward: '', log: [m.e + ' ' + m.n + ' нападает!'] }
   if (ambush) { monsterTurn(S, S.fight); checkEnd(S, S.fight); next(S, 600, true) }
 }
+// удар героя: бонус силы заклинаний и шанс крита от снаряжения
+function heroHit(S, f, d, label, tone) {
+  const t = gearTotals(S); d = Math.round(d * (1 + t.sp / 100))
+  if (t.crit > 0 && RNG() < t.crit / 100) { d = Math.round(d * 1.5); label += ' (крит!)'; fx('crit', 'mon', 'Крит!') }
+  hit(f, Math.max(1, d), label, tone)
+}
 function hit(f, d, label, tone = 'phys') { f.mon.cur = Math.max(0, f.mon.cur - d); f.log.push(label + ': −' + d); fx('hit', 'mon', d, tone) }
 function monsterTurn(S, f) {
   if (f.mon.cur <= 0) return
   if (f.frozen > 0) { f.frozen--; f.log.push('❄️ ' + f.mon.n + ' скован льдом'); fx('freeze', 'mon', '❄️'); return }
   fx('lunge', 'mon'); next(S, 550, false)                 // замах врага
   if (f.evade > 0) { f.evade--; f.log.push('💨 Вы уклонились от удара'); fx('dodge', 'hero', 'Уворот!'); return }
+  const gt = gearTotals(S)
+  if (gt.dodge > 0 && RNG() < gt.dodge / 100) { f.log.push('💨 Вы увернулись от удара'); fx('dodge', 'hero', 'Уворот!'); return }
   let d = rnd(f.mon.atk[0], f.mon.atk[1])
+  if (gt.def > 0) d = Math.max(1, Math.round(d * (1 - defCut(S))))
   if (f.shield > 0) { const a = Math.min(f.shield, d); f.shield -= a; d -= a; f.log.push('🛡️ Щит поглотил ' + a); fx('block', 'hero', a) }
   if (d > 0) { hurt(S, d); f.log.push(f.mon.e + ' ' + f.mon.n + ' бьёт: −' + d + ' ❤️'); fx('hit', 'hero', d) }
 }
@@ -189,6 +215,10 @@ function checkEnd(S, f) {
   if (f.mon.cur <= 0) {
     const m = f.mon, g = rnd(m.gold[0], m.gold[1]), got = [], rolls = S.luck ? 2 : 1
     for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < ch) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n) }
+    for (const [id, ch] of GEAR_DROPS[m.id] || []) if (RNG() < ch * (rolls)) {
+      const inst = { id, up: 0 }
+      if (S.gear.length < GEAR_BAG) { S.gear.push(inst); got.push(EQUIP[id].e + ' ' + EQUIP[id].n) } else { const v = gearValue(inst); addGold(S, v); got.push(EQUIP[id].n + ' (сумка полна, продано за ' + v + ' 🪙)') }
+    }
     S.luck = false; addGold(S, g); gainXp(S, m.xp); S.stats.wins++
     f.over = 'win'; f.reward = '+' + g + ' 🪙, +' + m.xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
   } else if (S.hp <= 0) {
@@ -324,7 +354,7 @@ const A = {
       gainSkill(S, 'herb', 4); toast('⛏️ Добыто: ' + got.join(' '))
     } else { const g = rnd(5, 15) * Z.lvl; addGold(S, g); toast('Нашли немного золота: +' + g + ' 🪙') }
   },
-  attack(S) { return fightAct(S, f => { hit(f, rnd(3, 5) + S.lvl, 'Вы бьёте посохом', 'phys'); return true }) },
+  attack(S) { return fightAct(S, f => { heroHit(S, f, rnd(3, 5) + S.lvl, 'Вы бьёте посохом', 'phys'); return true }) },
   cast(S, W, id, scroll) {
     const sp = SPELLS.find(x => x.id === id); if (!sp) return err('Неверные данные')
     return fightAct(S, f => {
@@ -335,7 +365,7 @@ const A = {
       }
       if (scroll === true) take(S, sp.scroll, 1); else useMp(S, sp.mp)
       const lv = S.sk.spell.l
-      if (sp.kind === 'dmg') { hit(f, Math.round(sp.v + sp.per * lv), sp.e + ' ' + sp.n, sp.id); if (sp.freeze) { f.frozen = sp.freeze; f.log.push('❄️ Враг заморожен'); fx('freeze', 'mon', '❄️') } }
+      if (sp.kind === 'dmg') { heroHit(S, f, Math.round(sp.v + sp.per * lv), sp.e + ' ' + sp.n, sp.id); if (sp.freeze) { f.frozen = sp.freeze; f.log.push('❄️ Враг заморожен'); fx('freeze', 'mon', '❄️') } }
       else if (sp.kind === 'shield') { const v = Math.round(sp.v + sp.per * lv); f.shield += v; f.log.push('🛡️ Щит: ' + f.shield); fx('buff', 'hero', '🛡️ +' + v) }
       else if (sp.kind === 'evade') { f.evade += sp.v; f.log.push('🌀 Вы ускользаете от ударов'); fx('buff', 'hero', '💨 Уклон') }
       gainSkill(S, 'spell', 3); S.stats.casts++; return true
@@ -384,6 +414,43 @@ const A = {
     S.streak = S.daily === new Date(NOW - 864e5).toDateString() ? S.streak + 1 : 1; S.daily = d
     const g = 50 + S.streak * 10; addGold(S, g); S.gems += 3; S.energy = maxEn(S)
     toast('🎁 +' + g + ' 🪙, +3 💎, энергия полная')
+  },
+  craftGear(S, W, id) {
+    if (!has(EQUIP, id)) return err('Неверные данные')
+    const it = EQUIP[id]; if (S.lvl < it.lvl) return err('Нужен уровень героя ' + it.lvl)
+    if (S.gear.length >= GEAR_BAG) return err('Сумка снаряжения полна')
+    for (const [k, n] of Object.entries(it.mat)) if (have(S, k) < n) return err('Не хватает материалов')
+    if (S.gold < it.gold) return err('Не хватает золота')
+    for (const [k, n] of Object.entries(it.mat)) take(S, k, n)
+    S.gold -= it.gold; S.gear.push({ id, up: 0 }); S.stats.gcrafted++; toast(it.e + ' ' + it.n + ' создан')
+  },
+  equip(S, W, i) {
+    if (S.fight) return err('Нельзя менять снаряжение в бою')
+    if (!int(i, 0, S.gear.length - 1)) return err('Неверные данные')
+    const g = S.gear[i], it = EQUIP[g.id]; if (S.lvl < it.lvl) return err('Нужен уровень героя ' + it.lvl)
+    const old = S.equip[it.slot]; S.gear.splice(i, 1); if (old) S.gear.push(old)
+    S.equip[it.slot] = g; S.stats.equipped++; clampVitals(S); toast(it.e + ' ' + it.n + ' надет')
+  },
+  unequip(S, W, slot) {
+    if (S.fight) return err('Нельзя менять снаряжение в бою')
+    if (!has(SLOTS, slot) || !S.equip[slot]) return err('Неверные данные')
+    if (S.gear.length >= GEAR_BAG) return err('Сумка снаряжения полна')
+    S.gear.push(S.equip[slot]); S.equip[slot] = null; clampVitals(S)
+  },
+  // w — номер в сумке или название слота (надетый предмет)
+  upgradeGear(S, W, w) {
+    const g = typeof w === 'string' ? (has(SLOTS, w) ? S.equip[w] : null) : int(w, 0, S.gear.length - 1) ? S.gear[w] : null
+    if (!g) return err('Неверные данные')
+    if (g.up >= GEAR_MAX_UP) return err('Максимальное улучшение')
+    const c = upCost(g), [k, n] = Object.entries(c.mat)[0]
+    if (S.gold < c.gold) return err('Не хватает золота')
+    if (have(S, k) < n) return err('Не хватает материалов')
+    S.gold -= c.gold; take(S, k, n); g.up++; clampVitals(S)
+    toast(EQUIP[g.id].e + ' ' + EQUIP[g.id].n + ' +' + g.up)
+  },
+  sellGear(S, W, i) {
+    if (!int(i, 0, S.gear.length - 1)) return err('Неверные данные')
+    const g = S.gear[i], v = gearValue(g); S.gear.splice(i, 1); addGold(S, v); toast('+' + v + ' 🪙')
   },
   buyEnergy(S) { if (S.gems < 3) return err('Не хватает 💎'); S.gems -= 3; addEnergy(S, 50) }
 }

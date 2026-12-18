@@ -27,6 +27,8 @@ export const useGame = defineStore('game', () => {
   const maxEn = computed(() => E.maxEn(S))
   const maxHp = computed(() => E.maxHp(S))
   const maxMp = computed(() => E.maxMp(S))
+  const gearTotals = computed(() => E.gearTotals(S))
+  const defCut = computed(() => E.defCut(S))
   const regenMs = computed(() => E.regenMs(S))
   const title = computed(() => E.title(S))
   const have = id => S.inv[id] || 0
@@ -44,6 +46,7 @@ export const useGame = defineStore('game', () => {
   function fx({ kind, target, value, tone }) {
     const id = ++fightUi.n
     if (value !== undefined && value !== null) { fightUi.events.push({ id, kind, target, value, tone, x: rnd(30, 70) }); setTimeout(() => { fightUi.events = fightUi.events.filter(e => e.id !== id) }, 1400) }
+    if (kind === 'crit') { hap('medium'); return }
     if (kind === 'hit' && target === 'hero') hap('heavy')
     const a = target === 'mon' ? fightUi.monAnim : fightUi.heroAnim; a.type = ANIM[kind] || kind; a.n = id
   }
@@ -129,5 +132,5 @@ export const useGame = defineStore('game', () => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); poll() } })
   }
 
-  return { S, ready, loading, fightUi, lots, maxHp, maxMp, ZONES, SPELLS, clock, toasts, tab, subs, modal, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
+  return { S, ready, loading, fightUi, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
 })
