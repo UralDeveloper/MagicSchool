@@ -1,4 +1,8 @@
 <script setup>
+// портреты соперников: src/assets/arena/arena-bot-<n>.webp (боты) и arena-<факультет>.webp (игроки); нет файла — эмодзи
+const pics = import.meta.glob('../assets/arena/*.{webp,png,jpg,jpeg}', { eager: true, query: '?url', import: 'default' })
+const apic = id => Object.entries(pics).find(([k]) => k.split('/').pop().split('.')[0] === id)?.[1]
+
 import { computed, ref, watch, nextTick, onMounted } from 'vue'
 import { useGame } from '../store'
 import api from '../api'
@@ -35,6 +39,7 @@ onMounted(ensureList); watch(() => [R.value && R.value.cand, d.on, S.lvl], ensur
 
 // запись боя
 const b = computed(() => d.bars || { me: [1, 1, 1, 1, 0, 0], op: [1, 1, 1, 1, 0, 0] })
+const opPic = computed(() => d.op ? (d.op.bot ? apic('arena-bot-' + d.op.bi) : null) || apic('arena-' + d.op.fac) : null)
 const evs = t => ui.events.filter(e => e.target === t)
 const logEl = ref(null)
 watch(() => d.log.length, () => nextTick(() => { if (logEl.value) logEl.value.scrollTop = logEl.value.scrollHeight }), { flush: 'post' })
@@ -75,7 +80,7 @@ const ago = t => { const m = Math.max(0, Math.round((g.clock - t) / 60000)); ret
     <!-- Запись боя -->
     <template v-if="d.on && d.op">
       <div class="arena z-pvp" :class="{ flash: ui.heroAnim.type === 'hurt' }" :key="'p' + (ui.heroAnim.type === 'hurt' ? ui.heroAnim.n : 0)">
-        <div :key="ui.monAnim.n" class="monpic" :class="[ui.monAnim.type && 'a-' + ui.monAnim.type, { frozen: b.op[5] }]"><div class="big">{{ (FAC[d.op.fac] || FAC.fire).e }}</div></div>
+        <div :key="ui.monAnim.n" class="monpic" :class="[ui.monAnim.type && 'a-' + ui.monAnim.type, { frozen: b.op[5] }]"><img v-if="opPic" :src="opPic" alt="" draggable="false"><div v-else class="big">{{ (FAC[d.op.fac] || FAC.fire).e }}</div></div>
         <div class="fxl"><span v-for="e in evs('mon')" :key="e.id" class="fnum" :class="[e.kind, 't-' + e.tone]" :style="{ left: e.x + '%' }">{{ e.kind === 'hit' ? '−' : '' }}{{ e.value }}</span></div>
         <div class="mname"><b>{{ d.op.n }}</b> <span class="tag">{{ d.op.bot ? '🤖 бот' : 'ур. ' + d.op.lvl }}</span><div class="bar hp"><i :style="{ width: b.op[0] / b.op[1] * 100 + '%' }"></i></div>
           <div class="mut">{{ b.op[0] }}/{{ b.op[1] }} · <GI n="ui-mana" :s="12" fb="🔷" />{{ b.op[2] }}<span v-if="b.op[4]"> · <GI n="ui-shield" :s="12" fb="🛡️" />{{ b.op[4] }}</span><span v-if="b.op[5]"> · ❄️</span></div></div>

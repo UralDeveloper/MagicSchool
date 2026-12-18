@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --host",
     "monsters": "node scripts/optimize-monsters.mjs",
+    "arena": "node scripts/optimize-arena.mjs",
     "other": "node scripts/import-other.mjs"
   },
   "dependencies": {

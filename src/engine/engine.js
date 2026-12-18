@@ -612,7 +612,7 @@ const A = {
     R.tk--; R.vs[sid] = (has(R.vs, sid) ? R.vs[sid] : 0) + 1
     const me = fighterOf({ ...gearTotals(S), name: S.name, fac: S.fac, lvl: S.lvl, sl: S.sk.spell.l, hp: maxHp(S), mp: maxMp(S) }), op = fighterOf(opp)
     me.pots = ids.map(id => ({ id, r: RECIPES[id] }))
-    fx('duel', 'arena', { me: { n: me.n, fac: me.fac, lvl: me.lvl }, op: { n: op.n, fac: op.fac, lvl: op.lvl, bot: !!opp.bot, cups: opp.cups } })
+    fx('duel', 'arena', { me: { n: me.n, fac: me.fac, lvl: me.lvl }, op: { n: op.n, fac: op.fac, lvl: op.lvl, bot: !!opp.bot, bi: opp.bot ? Number(String(opp.sid).slice(1)) : -1, cups: opp.cups } })
     const win = simDuel(me, op)
     for (const id of me.used) take(S, id, 1)
     const cups0 = R.cups, dc = duelCups(cups0, opp.cups, win), rw = duelRewards(R.cups, opp, win)
