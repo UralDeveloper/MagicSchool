@@ -498,7 +498,7 @@ const A = {
       else {
         if (S.sk.spell.l < sp.lvl) return err('Нужен уровень ' + sp.lvl)
         if (S.mp < sp.mp) return err('🔷 Не хватает маны')
-        if (f.cd && f.cd[id] > 0) return err('Заклинание перезаряжается: ' + f.cd[id] + ' ход.')
+        if (f.cd && f.cd[id] > 0) return err('Заклинание перезаряжается, ходов: ' + f.cd[id])
       }
       if (scroll === true) take(S, sp.scroll, 1); else { useMp(S, sp.mp); if (sp.cd) (f.cd = f.cd || {})[id] = sp.cd + 1 }
       const lv = S.sk.spell.l
