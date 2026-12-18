@@ -194,3 +194,7 @@ body::before{content:'';position:fixed;top:0;bottom:0;left:50%;width:var(--w);tr
 .pv-sel{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .chip.on{outline:1.5px solid var(--ac2)}
 .pv-log{height:150px}
+
+/* кнопка цены в магазине: не сжимается, не переносится */
+.card .row>.btn.s{flex:none;white-space:nowrap;min-width:64px;display:inline-flex;align-items:center;justify-content:center;gap:4px;align-self:center}
+.card .row>.btn.s .gi{margin:0}
