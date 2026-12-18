@@ -25,6 +25,7 @@ const q = {
   ins: db.prepare('INSERT INTO players(tg_id,name,username,photo,created,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(tg_id) DO UPDATE SET username=excluded.username, photo=excluded.photo'),
   save: db.prepare('UPDATE players SET save=?, version=?, level=?, gold=?, name=?, updated=? WHERE tg_id=?'),
   top: db.prepare("SELECT tg_id, name, level, gold, photo, json_extract(save,'$.fac') AS fac FROM players WHERE save IS NOT NULL AND name <> '' ORDER BY level DESC, gold DESC LIMIT 20"),
+  atop: db.prepare("SELECT tg_id, name, level, photo, json_extract(save,'$.fac') AS fac, json_extract(save,'$.arena.cups') AS cups, json_extract(save,'$.arena.w') AS w, json_extract(save,'$.arena.l') AS l FROM players WHERE save IS NOT NULL AND name <> '' AND json_extract(save,'$.arena.cups') IS NOT NULL AND COALESCE(json_extract(save,'$.arena.w'),0) + COALESCE(json_extract(save,'$.arena.l'),0) > 0 ORDER BY cups DESC, level DESC LIMIT 20"),
   rank: db.prepare("SELECT COUNT(*) + 1 AS rank FROM players WHERE save IS NOT NULL AND name <> '' AND (level > ? OR (level = ? AND gold > ?))")
 }
 
@@ -106,7 +107,8 @@ http.createServer(async (req, res) => {
       const top = q.top.all().map(({ tg_id, ...r }) => ({ ...r, me: tg_id === me }))
       const mine = q.get.get(me)
       const rank = mine && mine.save && S.name ? q.rank.get(mine.level, mine.level, mine.gold).rank : null
-      return send(res, 200, { top, rank }, origin)
+      const arena = q.atop.all().map(({ tg_id, ...r }) => ({ ...r, me: tg_id === me }))
+      return send(res, 200, { top, rank, arena }, origin)
     }
     send(res, 404, { error: 'not found' }, origin)
   } catch (e) { console.error(e); send(res, 500, { error: 'server' }, origin) }

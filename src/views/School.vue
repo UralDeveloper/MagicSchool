@@ -21,6 +21,6 @@ const chance = k => Math.round(Math.min(.95, .5 + S.sk[k].l * .05) * 100)
       <GI :n="'spell-' + sp.id" :s="36" :fb="sp.e" /><div class="col">{{ sp.n }}<div class="mut">{{ sp.d }} · <GI n="ui-mana" :s="13" fb="🔷" />{{ sp.mp }}<template v-if="sp.kind === 'dmg'"> · урон {{ Math.round(sp.v + sp.per * S.sk.spell.l) }}</template><template v-else-if="sp.kind === 'shield'"> · щит {{ Math.round(sp.v + sp.per * S.sk.spell.l) }}</template></div></div>
       <span v-if="S.sk.spell.l >= sp.lvl" class="tag up">изучено</span><span v-else class="tag">🔒 ур. {{ sp.lvl }}</span>
     </div>
-    <div class="mut" style="margin-top:6px">Заклинания работают в бою на вкладке «Охота». Свитки кастуют заклинание без маны и без требования уровня.</div>
+    <div class="mut" style="margin-top:6px">Заклинания работают в бою на вкладке «Бои». Свитки кастуют заклинание без маны и без требования уровня.</div>
   </div>
 </template>

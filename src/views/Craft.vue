@@ -9,7 +9,7 @@ const slots = computed(() => 1 + Math.floor(S.sk.potion.l / 3))
 const plotCost = computed(() => Math.floor(100 * Math.pow(2.5, S.plots.length - 2)))
 const canGear = it => S.lvl >= it.lvl && S.gold >= it.gold && S.gear.length < GEAR_BAG && Object.entries(it.mat).every(([i, n]) => g.have(i) >= n)
 const gline = it => Object.entries(gearStats({ id: it.id, up: 0 })).map(([k, v]) => STAT[k].e + '+' + v + STAT[k].s).join(' ')
-const gearList = Object.entries(EQUIP).map(([id, it]) => ({ id, ...it })).sort((a, b) => a.lvl - b.lvl)
+const gearList = Object.entries(EQUIP).filter(([, it]) => !it.arena).map(([id, it]) => ({ id, ...it })).sort((a, b) => a.lvl - b.lvl)
 const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]) => g.have(i) >= n)
 </script>
 <template>

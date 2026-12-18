@@ -1,6 +1,6 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
-import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, GEAR_DROPS, GEAR_MAX_UP, GEAR_BAG, CAP, gearStats, upCost, gearValue } from '../data.js'
+import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, GEAR_BAG, CAP, gearStats, upCost, gearValue } from '../data.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
@@ -15,7 +15,8 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   sk: { spell: { l: 1, xp: 0 }, potion: { l: 1, xp: 0 }, herb: { l: 1, xp: 0 } },
   inv: { moon: 2, dew: 2 }, plots: [null, null], queue: [], orders: [], biz: {}, bizAt: now,
   hp: 50, mp: 25, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
-  daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0 }
+  daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0 },
+  arena: defaultArena(now), arenaTokens: 0
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -33,6 +34,7 @@ export function migrate(raw, now = Date.now()) {
   }
   S.equip = cleanEquip(S.equip); S.gear = (Array.isArray(S.gear) ? S.gear : []).map(cleanInst).filter(Boolean).slice(0, GEAR_BAG)
   if (!(raw && raw.equip)) for (const u of UNLOCKS) if (u.id.startsWith('gear:') && unlocked(S, u)) S.guide.seen[u.id] = true   // старичкам не показываем уже доступное снаряжение
+  S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.v = 2
   return S
 }
@@ -71,6 +73,7 @@ export function regenAll(S, now) {
   regen1(S, 'energy', maxEn(S), 'et', regenMs(S), now)
   regen1(S, 'hp', maxHp(S), 'ht', 8000, now)
   regen1(S, 'mp', maxMp(S), 'mt', 5000, now)
+  arenaTick(S, now)
 }
 export const takeInbox = S => { const m = S.inbox || []; S.inbox = []; return m }
 
@@ -147,6 +150,8 @@ const isHuman = id => id !== null && id !== undefined && id !== 'npc'
 // ход мира: ставки NPC и завершение торгов (вызывается раз в секунду)
 export function worldTick(W, ctx) {
   NOW = ctx.now; RNG = ctx.rng || Math.random; CTX = ctx
+  ensureArena(W)
+  if (NOW - W.arena.pr > 36e5) { W.arena.pr = NOW; for (const k of Object.keys(W.arena.snaps)) if (NOW - W.arena.snaps[k].ts > 30 * 864e5) delete W.arena.snaps[k] }
   const keep = []
   for (const l of W.lots) {
     const view = { ...l, has: !!l.leaderId }
@@ -236,6 +241,134 @@ function fightAct(S, fn) {
   return true
 }
 const usable = r => r && (r.use || r.hp || r.mp || r.luck || r.evade)
+
+/* ---------- арена: снимки, подбор, симуляция дуэли ---------- */
+const dayKey = t => Math.floor(t / 864e5)
+const seasonOf = t => Math.floor(t / ARENA.season)
+export const defaultArena = now => ({ cups: ARENA.cups0, best: ARENA.cups0, tk: ARENA.tk, tt: now, w: 0, l: 0, day: dayKey(now), vs: {}, cand: null, def: [], season: seasonOf(now) })
+const num = (v, min, max, d) => Number.isFinite(v) ? Math.min(max, Math.max(min, Math.floor(v))) : d
+const str = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f<>&"]/g, '').slice(0, n) : ''
+function cleanArena(a, now) {
+  const d = defaultArena(now); if (!a || typeof a !== 'object') return d
+  const o = { cups: num(a.cups, 0, 1e5, d.cups), best: num(a.best, 0, 1e5, d.best), tk: num(a.tk, 0, ARENA.tk, d.tk), tt: num(a.tt, 0, 1e15, now), w: num(a.w, 0, 1e9, 0), l: num(a.l, 0, 1e9, 0), day: num(a.day, 0, 1e9, d.day), season: num(a.season, 0, 1e9, d.season), vs: {}, cand: null, def: [] }
+  o.best = Math.max(o.best, o.cups)
+  if (a.vs && typeof a.vs === 'object') for (const k of Object.keys(a.vs)) if (/^[bs][\w-]{0,30}$/.test(k) && Number.isInteger(a.vs[k])) o.vs[k] = Math.min(99, Math.max(0, a.vs[k]))
+  if (Array.isArray(a.cand)) o.cand = a.cand.filter(c => c && typeof c.sid === 'string').slice(0, 3).map(c => ({ sid: str(c.sid, 30), name: str(c.name, 24), fac: has(FAC, c.fac) ? c.fac : 'fire', lvl: num(c.lvl, 1, 999, 1), cups: num(c.cups, 0, 1e5, 0), bot: !!c.bot, hp: num(c.hp, 0, 1e6, 0), sp: num(c.sp, 0, 1e4, 0), def: num(c.def, 0, 1e4, 0), crit: num(c.crit, 0, 100, 0), dodge: num(c.dodge, 0, 100, 0), sl: num(c.sl, 1, 999, 1) }))
+  if (Array.isArray(a.def)) o.def = a.def.filter(x => x && typeof x === 'object').slice(-10).map(x => ({ t: num(x.t, 0, 1e15, 0), who: str(x.who, 24), win: !!x.win }))
+  return o
+}
+// билеты, сутки и сезон — по времени
+function arenaTick(S, now) {
+  const R = S.arena; if (!R) return
+  if (R.tk >= ARENA.tk) { R.tk = ARENA.tk; R.tt = now } else { const g = Math.floor((now - R.tt) / ARENA.tkMs); if (g > 0) { R.tk = Math.min(ARENA.tk, R.tk + g); R.tt = R.tk >= ARENA.tk ? now : R.tt + g * ARENA.tkMs } else if (g < 0) R.tt = now }
+  if (R.day !== dayKey(now)) { R.day = dayKey(now); R.vs = {} }
+  const sn = seasonOf(now)
+  if (R.season < sn) {
+    const tok = LEAGUES[leagueIdx(R.cups)].tok; R.season = sn
+    if (S.arenaTokens !== undefined) S.arenaTokens += tok
+    R.cups = Math.max(ARENA.cups0, Math.floor(R.cups * 0.6)); R.cand = null
+    if (S.inbox) S.inbox.push('🏟️ Сезон арены завершён: кубки сжаты' + (tok ? ', награда лиги ' + tok + ' жетонов' : ''))
+  }
+}
+export const duelCups = (me, opp, win) => {
+  const ex = 1 / (1 + Math.pow(10, (opp - me) / 400))
+  if (win) return me - opp >= ARENA.weak ? 0 : Math.max(1, Math.round(ARENA.K * (1 - ex)))
+  return -Math.max(1, Math.round(ARENA.K * ex))
+}
+export function duelRewards(cups, opp, win) {
+  const weak = win && cups - opp.cups >= ARENA.weak
+  let gold = win ? 40 + opp.lvl * 12 : 10 + opp.lvl * 2
+  if (weak) gold = Math.round(gold * 0.25)
+  const tok = win ? (weak ? 1 : 3 + leagueIdx(cups) + (opp.cups - cups >= 100 ? 1 : 0)) : 1
+  return { gold, tok, xp: win ? 10 + opp.lvl * 3 : 5, weak }
+}
+// боты арены: фиксированные снимки разной силы
+const BOT_NAMES = ['Стажёр Лиан', 'Охотник Рэй', 'Адепт Мирон', 'Дуэлянт Тарк', 'Чародейка Вея', 'Страж Орлан', 'Магистр Ксандр', 'Ведьма Ниара', 'Лорд Мор', 'Архонт Силен', 'Хранитель Ост', 'Тень Лунариса']
+const BOT_CUPS = [90, 170, 260, 370, 500, 680, 900, 1180, 1520, 1920, 2400, 3000]
+export const BOTS = BOT_NAMES.map((name, i) => {
+  const lvl = 5 + Math.round(i * 1.6), sl = 3 + Math.round(i * 0.9), gear = { hp: 3 * i, mp: 2 * i }
+  return { sid: 'b' + i, pid: null, bot: true, name, fac: ['fire', 'water', 'earth', 'air'][i % 4], lvl, sl, hp: 50 + (lvl - 1) * 10 + gear.hp, mp: 20 + sl * 5 + gear.mp, sp: Math.round(2.2 * i), def: Math.round(1.6 * i), dodge: Math.min(20, Math.round(1.5 * i)), crit: Math.min(30, Math.round(2.5 * i)), cups: BOT_CUPS[i], ts: 0 }
+})
+function ensureArena(W) {
+  if (!W.arena || typeof W.arena !== 'object') W.arena = {}
+  if (!W.arena.snaps || typeof W.arena.snaps !== 'object') W.arena.snaps = {}
+  if (typeof W.arena.pr !== 'number') W.arena.pr = 0
+}
+// снимок игрока обновляется при каждом его действии (в локальной игре снимков нет — только боты)
+function snapArena(S, W, id) {
+  if (!S.name || !S.arena || S.lvl < ARENA.lvl || id === null || id === undefined || id === 'local') return
+  ensureArena(W); const k = String(id), g = gearTotals(S), old = W.arena.snaps[k]
+  W.arena.snaps[k] = { sid: old ? old.sid : 's' + uid(), pid: id, name: S.name, fac: S.fac, lvl: S.lvl, sl: S.sk.spell.l, hp: maxHp(S), mp: maxMp(S), sp: g.sp, def: g.def, dodge: g.dodge, crit: g.crit, cups: S.arena.cups, ts: NOW }
+}
+function findSnap(W, sid) {
+  ensureArena(W)
+  return BOTS.find(b => b.sid === sid) || Object.values(W.arena.snaps).find(x => x.sid === sid) || null
+}
+const pubSnap = s => ({ sid: s.sid, name: s.name, fac: s.fac, lvl: s.lvl, cups: s.cups, bot: !!s.bot, hp: s.hp, sp: s.sp, def: s.def, crit: s.crit, dodge: s.dodge, sl: s.sl })
+// три соперника, ближайших по кубкам (с небольшим разбросом), без исчерпавших суточный лимит
+function pickCands(S, W) {
+  ensureArena(W); const R = S.arena
+  const pool = [...BOTS, ...Object.values(W.arena.snaps).filter(x => x.pid !== ME)].filter(x => !(has(R.vs, x.sid) && R.vs[x.sid] >= ARENA.day))
+  return pool.map(x => ({ x, k: Math.abs(x.cups - R.cups) + RNG() * 80 })).sort((a, b) => a.k - b.k).slice(0, 3).map(o => pubSnap(o.x)).sort((a, b) => a.cups - b.cups)
+}
+const fighterOf = x => ({ n: x.name, fac: x.fac, lvl: x.lvl, sl: x.sl, hp: x.hp, max: x.hp, mp: x.mp, mpMax: x.mp, sp: x.sp || 0, def: x.def || 0, dodge: x.dodge || 0, crit: x.crit || 0, shield: 0, sc: 0, thaw: 0, frozen: 0, evade: 0, pots: [], used: [] })
+const say = t => OUT.cur.events.push({ kind: 'say', target: 'arena', value: t })
+const barsOf = f => [Math.max(0, f.hp), f.max, Math.max(0, f.mp), f.mpMax, f.shield, f.frozen > 0 ? 1 : 0]
+const bars = (me, op) => OUT.cur.events.push({ kind: 'bars', target: 'arena', value: { me: barsOf(me), op: barsOf(op) } })
+// удар: уворот, крит (сила заклинаний и крит атакующего), защита и щит цели; урон в PvP снижен множителем ARENA.dmg
+function duelHit(A, D, dt, raw, label, tone) {
+  if (D.evade > 0) { D.evade--; say('💨 ' + D.n + ' уклоняется'); fx('dodge', dt, 'Уворот!'); return }
+  if (D.dodge > 0 && RNG() < D.dodge / 100) { say('💨 ' + D.n + ' уворачивается от «' + label + '»'); fx('dodge', dt, 'Уворот!'); return }
+  let d = Math.round(raw * (1 + A.sp / 100)), crit = A.crit > 0 && RNG() < A.crit / 100
+  if (crit) { d = Math.round(d * 1.5); fx('crit', dt, 'Крит!') }
+  d = Math.max(1, Math.round(d * ARENA.dmg))
+  if (D.def > 0) d = Math.max(1, Math.round(d * (1 - D.def / (D.def + 60))))
+  let ab = 0
+  if (D.shield > 0) { ab = Math.min(D.shield, d); D.shield -= ab; d -= ab; fx('block', dt, ab) }
+  D.hp = Math.max(0, D.hp - d); if (d > 0) fx('hit', dt, d, tone)
+  say(A.n + ': ' + label + ' −' + d + (ab ? ' (щит поглотил ' + ab + ')' : '') + (crit ? ' (крит!)' : ''))
+}
+// ход бойца по общим правилам: зелье при нужде -> щит -> лучшее по мане заклинание -> обычная атака
+function duelTurn(A, D, mine, round) {
+  const at = mine ? 'hero' : 'mon', dt = mine ? 'mon' : 'hero', sp = SPELLS.filter(s => A.sl >= s.lvl)
+  A.mp = Math.min(A.mpMax, A.mp + Math.max(1, Math.round(A.mpMax * 0.04)))   // небольшое восстановление маны каждый ход
+  if (A.frozen > 0) { A.frozen--; A.thaw = 1; say('❄️ ' + A.n + ' скован льдом'); fx('freeze', at, '❄️'); return }
+  A.thaw = 0   // сразу после заморозки иммунитет: нельзя держать в вечной заморозке
+  const minCost = Math.min(...sp.filter(s => s.kind === 'dmg').map(s => s.mp), 99)
+  const pot = A.pots.find(p => (p.r.hp && A.hp < A.max * 0.4) || (p.r.mp && A.mp < minCost))
+  if (pot) {
+    A.pots.splice(A.pots.indexOf(pot), 1); A.used.push(pot.id)
+    if (pot.r.hp) { const n = Math.min(pot.r.hp, A.max - A.hp); A.hp += n; fx('heal', at, '+' + n); say(pot.r.e + ' ' + A.n + ' пьёт ' + pot.r.n) }
+    else { const n = Math.min(pot.r.mp, A.mpMax - A.mp); A.mp += n; fx('buff', at, '🔷 +' + n); say(pot.r.e + ' ' + A.n + ' пьёт ' + pot.r.n) }
+    return
+  }
+  const sh = sp.find(s => s.kind === 'shield'), st = sp.find(s => s.kind === 'evade')
+  if (sh && A.shield <= 0 && A.sc < 2 && A.mp >= sh.mp + (round === 1 ? 0 : minCost) && (round === 1 || A.hp < A.max * 0.6)) { A.sc++; const v = Math.round(sh.v + sh.per * A.sl); A.mp -= sh.mp; A.shield += v; fx('buff', at, '🛡️ +' + v); say('🛡️ ' + A.n + ' ставит щит: ' + v); return }
+  if (st && A.evade <= 0 && A.mp >= st.mp && A.hp < A.max * 0.5) { A.mp -= st.mp; A.evade += st.v; fx('buff', at, '💨 Уклон'); say('🌀 ' + A.n + ' ускользает от ударов'); return }
+  let best = null, bs = -1
+  for (const s of sp) if (s.kind === 'dmg' && A.mp >= s.mp) { const sc = s.v + s.per * A.sl + (s.freeze && D.frozen <= 0 && !D.thaw ? 10 : 0); if (sc > bs) { bs = sc; best = s } }
+  if (!mine) { fx('lunge', 'mon'); next(null, 550, false) }
+  if (best) {
+    A.mp -= best.mp; duelHit(A, D, dt, Math.round(best.v + best.per * A.sl), best.e + ' ' + best.n, best.id)
+    if (best.freeze && D.hp > 0 && D.frozen <= 0 && !D.thaw) { D.frozen = best.freeze; fx('freeze', dt, '❄️') }
+  } else duelHit(A, D, dt, rnd(5, 8) + Math.round(A.lvl * 1.5), 'удар посохом', 'phys')
+}
+// полная симуляция; возвращает true, если победил me. События и паузы пишутся в фазы ответа
+function simDuel(me, op) {
+  for (const p of me.pots.filter(p => p.r.evade)) { me.pots.splice(me.pots.indexOf(p), 1); me.used.push(p.id); me.evade += p.r.evade; fx('buff', 'hero', '👻 Невидимость'); say(p.r.e + ' ' + me.n + ' пьёт ' + p.r.n) }
+  bars(me, op); next(null, 900, false)
+  let round = 0
+  while (me.hp > 0 && op.hp > 0 && round < ARENA.rounds) {
+    round++
+    duelTurn(me, op, true, round); bars(me, op); next(null, 750, false)
+    if (op.hp <= 0) break
+    duelTurn(op, me, false, round); bars(me, op); next(null, 650, false)
+  }
+  const win = op.hp <= 0 || (me.hp > 0 && me.hp / me.max > op.hp / op.max)
+  say(win ? '🏆 ' + me.n + ' побеждает!' : round >= ARENA.rounds && me.hp > 0 && op.hp > 0 ? '⌛ Время вышло: победа за ' + op.n : '💀 ' + me.n + ' повержен')
+  fx('die', win ? 'mon' : 'hero'); next(null, 700, false)
+  return win
+}
 
 /* ---------- путеводитель ---------- */
 function checkGuide(S) {
@@ -417,7 +550,8 @@ const A = {
   },
   craftGear(S, W, id) {
     if (!has(EQUIP, id)) return err('Неверные данные')
-    const it = EQUIP[id]; if (S.lvl < it.lvl) return err('Нужен уровень героя ' + it.lvl)
+    const it = EQUIP[id]; if (it.arena) return err('Это снаряжение продаётся в магазине арены')
+    if (S.lvl < it.lvl) return err('Нужен уровень героя ' + it.lvl)
     if (S.gear.length >= GEAR_BAG) return err('Сумка снаряжения полна')
     for (const [k, n] of Object.entries(it.mat)) if (have(S, k) < n) return err('Не хватает материалов')
     if (S.gold < it.gold) return err('Не хватает золота')
@@ -452,6 +586,55 @@ const A = {
     if (!int(i, 0, S.gear.length - 1)) return err('Неверные данные')
     const g = S.gear[i], v = gearValue(g); S.gear.splice(i, 1); addGold(S, v); toast('+' + v + ' 🪙')
   },
+  arenaFind(S, W) {
+    if (!S.arena || S.lvl < ARENA.lvl) return err('Арена открывается с ' + ARENA.lvl + ' уровня')
+    S.arena.cand = pickCands(S, W)
+    if (!S.arena.cand.length) toast('Соперников пока нет')
+  },
+  // sid — соперник из текущего списка, a/b — до двух расходников из запаса (зелья лечения/маны/невидимости)
+  arenaFight(S, W, sid, a, b) {
+    const R = S.arena; if (!R || S.lvl < ARENA.lvl) return err('Арена открывается с ' + ARENA.lvl + ' уровня')
+    if (S.fight) return err('Сначала закончите бой')
+    if (typeof sid !== 'string') return err('Неверные данные')
+    const c = (R.cand || []).find(x => x.sid === sid); if (!c) return err('Выберите соперника из списка')
+    if (R.tk < 1) return err('Нет билетов')
+    if (has(R.vs, sid) && R.vs[sid] >= ARENA.day) return err('С этим соперником больше ' + ARENA.day + ' боёв в сутки нельзя')
+    const ids = [a, b].filter(x => x !== null && x !== undefined && x !== '')
+    for (const id of ids) if (typeof id !== 'string' || !has(RECIPES, id) || !(RECIPES[id].hp || RECIPES[id].mp || RECIPES[id].evade)) return err('Это нельзя взять на арену')
+    for (const id of new Set(ids)) if (have(S, id) < ids.filter(x => x === id).length) return err('Нет предмета')
+    const opp = findSnap(W, sid); if (!opp) { R.cand = null; return err('Соперник недоступен — обновите список') }
+    // билет
+    if (R.tk >= ARENA.tk) R.tt = NOW
+    R.tk--; R.vs[sid] = (has(R.vs, sid) ? R.vs[sid] : 0) + 1
+    const me = fighterOf({ ...gearTotals(S), name: S.name, fac: S.fac, lvl: S.lvl, sl: S.sk.spell.l, hp: maxHp(S), mp: maxMp(S) }), op = fighterOf(opp)
+    me.pots = ids.map(id => ({ id, r: RECIPES[id] }))
+    fx('duel', 'arena', { me: { n: me.n, fac: me.fac, lvl: me.lvl }, op: { n: op.n, fac: op.fac, lvl: op.lvl, bot: !!opp.bot, cups: opp.cups } })
+    const win = simDuel(me, op)
+    for (const id of me.used) take(S, id, 1)
+    const cups0 = R.cups, dc = duelCups(cups0, opp.cups, win), rw = duelRewards(R.cups, opp, win)
+    R.cups = Math.max(0, R.cups + dc); R.best = Math.max(R.best, R.cups); win ? R.w++ : R.l++
+    addGold(S, rw.gold); S.arenaTokens += rw.tok; gainXp(S, rw.xp); S.stats.duels++; if (win) S.stats.wins++
+    const l0 = leagueIdx(cups0), l1 = leagueIdx(R.cups)
+    fx('result', 'arena', { win, dc, cups: R.cups, gold: rw.gold, tok: rw.tok, xp: rw.xp, weak: rw.weak, used: me.used.length, league: l1, up: l1 > l0 ? 1 : l1 < l0 ? -1 : 0 })
+    next(null, 0, false)
+    if (l1 > l0) toast(LEAGUES[l1].e + ' Новая лига: ' + LEAGUES[l1].n + '!')
+    if (opp.pid !== null && opp.pid !== undefined) {
+      const P = CTX.players(opp.pid)
+      if (P && P.arena) { P.arena.def.push({ t: NOW, who: S.name, win: !win }); if (P.arena.def.length > 10) P.arena.def.shift(); CTX.touch(opp.pid); mail(opp.pid, '🛡️ ' + S.name + (win ? ' победил вас на арене (кубки целы)' : ' проиграл вам на арене') ) }
+    }
+    R.cand = pickCands(S, W)
+  },
+  arenaBuy(S, W, id) {
+    if (!S.arena || typeof id !== 'string') return err('Неверные данные')
+    if (has(EQUIP, id) && EQUIP[id].arena) {
+      const it = EQUIP[id]; if (S.gear.length >= GEAR_BAG) return err('Сумка снаряжения полна')
+      if (S.arenaTokens < it.tok) return err('Не хватает жетонов арены')
+      S.arenaTokens -= it.tok; S.gear.push({ id, up: 0 }); toast(it.e + ' ' + it.n + ' куплен')
+    } else if (has(ARENA_SHOP, id)) {
+      const o = ARENA_SHOP[id]; if (S.arenaTokens < o.tok) return err('Не хватает жетонов арены')
+      S.arenaTokens -= o.tok; give(S, o.item, o.qty); toast(ITEMS[o.item].e + ' ' + ITEMS[o.item].n + ' ×' + o.qty)
+    } else return err('Неверные данные')
+  },
   buyEnergy(S) { if (S.gems < 3) return err('Не хватает 💎'); S.gems -= 3; addEnergy(S, 50) }
 }
 
@@ -467,6 +650,7 @@ export function act(S, W, name, args, ctx) {
       if (S.name) { regenAll(S, NOW); tickOrders(S, NOW, RNG) }
       A[name](S, W, ...args)
       checkGuide(S)
+      snapArena(S, W, ME)
     }
   } catch (e) { OUT.failed = true; OUT.toasts.push('Ошибка действия'); console.error('act', name, e) }
   const last = OUT.phases[OUT.phases.length - 1]

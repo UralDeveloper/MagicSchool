@@ -51,3 +51,14 @@ text, letters, watermark, frame, border, multiple objects, cropped, blurry, phot
 - **gear-ring_scale** — Кольцо чешуи (эпический, ур. 8): `a ring formed from small dragon scales with a green-gold sheen and a thin golden band, strong purple magical aura with sparks`
 - **gear-ring_ember** — Кольцо пламени (эпический, ур. 10): `a black metal ring with a glowing orange ember gem and small flames licking up from the setting, strong purple magical aura with sparks`
 - **gear-ring_star** — Кольцо звёздных дорог (легендарный, ур. 12): `a legendary silver ring with a glowing star-dust gem and a thin ring of stars orbiting it, cosmic purple glow, brilliant golden aura, radiant light rays and floating sparkles`
+
+## ⚔️ Снаряжение арены (покупается за жетоны, PvP)
+
+Общий стиль тот же; сверху гладиаторский мотив: тёмная сталь, алый и золотой акценты, арена-эмблема (скрещённые жезлы) на каждом предмете.
+
+- **gear-staff_duel** — Посох дуэлянта (эпический, ур. 8, 120 жетонов): `a dueling mage staff of dark steel with a crimson crystal and a small golden crossed-wands emblem near the head, sharp elegant shape, strong purple magical aura with sparks`
+- **gear-staff_champ** — Посох чемпиона (легендарный, ур. 12, 380 жетонов): `a legendary champion's staff topped with a golden laurel wreath around a blazing white-gold orb, arena crest on the shaft, brilliant golden aura, radiant light rays and floating sparkles`
+- **gear-robe_duel** — Мантия бойца арены (эпический, ур. 8, 120 жетонов): `a combat mage robe with dark steel shoulder guards, crimson lining and a gold arena emblem on the chest, battle-worn but ornate, strong purple magical aura with sparks`
+- **gear-robe_champ** — Мантия чемпиона (легендарный, ур. 12, 380 жетонов): `a legendary champion's royal robe, deep crimson and gold with a flowing cape, laurel embroidery and a glowing crown emblem, brilliant golden aura, radiant light rays and floating sparkles`
+- **gear-amu_duel** — Амулет гладиатора (эпический, ур. 9, 100 жетонов): `a round gladiator medallion of dark steel with a gold lion head and a red gem in the center, on a thick chain, strong purple magical aura with sparks`
+- **gear-ring_champ** — Кольцо победителя (легендарный, ур. 12, 350 жетонов): `a legendary golden victor's ring shaped like a laurel wreath with a radiant white-gold gem, tiny sparks around, brilliant golden aura, radiant light rays and floating sparkles`

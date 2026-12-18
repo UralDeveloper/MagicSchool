@@ -135,7 +135,14 @@ export const EQUIP = {
   ring_ore: { slot: 'ring', n: 'Рудное кольцо', e: '⛏️', rarity: 'rare', lvl: 5, st: { def: 4, hp: 8 }, mat: { ore: 3 }, gold: 150 },
   ring_scale: { slot: 'ring', n: 'Кольцо чешуи', e: '🐲', rarity: 'epic', lvl: 8, st: { dodge: 3, crit: 2 }, mat: { scale: 2, ore: 2 }, gold: 500 },
   ring_ember: { slot: 'ring', n: 'Кольцо пламени', e: '🔥', rarity: 'epic', lvl: 10, st: { sp: 6, crit: 2 }, mat: { ember: 3, scale: 1 }, gold: 800 },
-  ring_star: { slot: 'ring', n: 'Кольцо звёздных дорог', e: '✨', rarity: 'legendary', lvl: 12, st: { dodge: 3, crit: 3, sp: 5 }, mat: { dust: 4 }, gold: 2000 }
+  ring_star: { slot: 'ring', n: 'Кольцо звёздных дорог', e: '✨', rarity: 'legendary', lvl: 12, st: { dodge: 3, crit: 3, sp: 5 }, mat: { dust: 4 }, gold: 2000 },
+  // снаряжение арены: покупается за жетоны (tok), не крафтится; mat/gold — только для расчёта улучшения и цены продажи
+  staff_duel: { slot: 'weapon', n: 'Посох дуэлянта', e: '⚔️', rarity: 'epic', lvl: 8, st: { sp: 14, crit: 4 }, mat: { scale: 2 }, gold: 700, arena: true, tok: 120 },
+  staff_champ: { slot: 'weapon', n: 'Посох чемпиона', e: '🏆', rarity: 'legendary', lvl: 12, st: { sp: 14, crit: 4, mp: 12 }, mat: { dust: 3 }, gold: 2200, arena: true, tok: 380 },
+  robe_duel: { slot: 'robe', n: 'Мантия бойца арены', e: '🛡️', rarity: 'epic', lvl: 8, st: { hp: 28, def: 7, dodge: 2 }, mat: { scale: 2 }, gold: 700, arena: true, tok: 120 },
+  robe_champ: { slot: 'robe', n: 'Мантия чемпиона', e: '👑', rarity: 'legendary', lvl: 12, st: { hp: 28, def: 6, mp: 10, dodge: 2 }, mat: { dust: 3 }, gold: 2200, arena: true, tok: 380 },
+  amu_duel: { slot: 'amulet', n: 'Амулет гладиатора', e: '🏅', rarity: 'epic', lvl: 9, st: { sp: 9, def: 4, hp: 12 }, mat: { ember: 3 }, gold: 750, arena: true, tok: 100 },
+  ring_champ: { slot: 'ring', n: 'Кольцо победителя', e: '🥇', rarity: 'legendary', lvl: 12, st: { sp: 6, crit: 3, dodge: 3 }, mat: { dust: 3 }, gold: 2100, arena: true, tok: 350 }
 }
 // шанс выпадения снаряжения с монстров: id монстра -> [[предмет, шанс]]
 export const GEAR_DROPS = {
@@ -160,4 +167,25 @@ export function gearValue(inst) {
   const it = EQUIP[inst.id]
   let v = it.gold; for (const [k, n] of Object.entries(it.mat)) v += MATS[k].base * n
   return Math.round(v * 0.45 * (1 + 0.4 * inst.up))
+}
+
+/* ---------- арена (PvP) ---------- */
+// lvl — доступ; tk/tkMs — билеты и их восстановление; day — боёв в сутки с одним соперником; K — шаг рейтинга; weak — разница, с которой победа не даёт кубков
+export const ARENA = { lvl: 5, tk: 5, tkMs: 30 * 60000, day: 3, cups0: 100, K: 32, weak: 300, rounds: 20, dmg: 0.6, season: 14 * 864e5 }
+export const LEAGUES = [
+  { id: 'bronze', n: 'Бронза', e: '🥉', min: 0, tok: 0 },
+  { id: 'silver', n: 'Серебро', e: '🥈', min: 300, tok: 10 },
+  { id: 'gold', n: 'Золото', e: '🥇', min: 700, tok: 25 },
+  { id: 'platinum', n: 'Платина', e: '💠', min: 1200, tok: 50 },
+  { id: 'diamond', n: 'Алмаз', e: '💎', min: 1900, tok: 90 },
+  { id: 'archmage', n: 'Архимаг', e: '👑', min: 2800, tok: 150 }
+]
+export const leagueIdx = c => { let i = 0; LEAGUES.forEach((l, k) => { if (c >= l.min) i = k }); return i }
+// магазин расходников за жетоны: item — что выдаётся, qty — сколько
+export const ARENA_SHOP = {
+  a_hp: { item: 'hp_big', qty: 3, tok: 15 },
+  a_mp: { item: 'mp_big', qty: 3, tok: 15 },
+  a_invis: { item: 'invis', qty: 2, tok: 30 },
+  a_meteor: { item: 's_meteor', qty: 1, tok: 40 },
+  a_dust: { item: 'dust', qty: 2, tok: 35 }
 }

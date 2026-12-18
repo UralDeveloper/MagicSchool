@@ -17,7 +17,7 @@ import Biz from './views/Biz.vue'
 import Me from './views/Me.vue'
 
 const g = useGame()
-const NAV = [['school', 'school', 'Школа', School], ['hunt', 'trophy', 'Охота', Hunt], ['craft', 'craft', 'Ремесло', Craft], ['market', 'market', 'Рынок', Market], ['biz', 'business', 'Бизнес', Biz], ['me', 'chest', 'Профиль', Me]]
+const NAV = [['school', 'school', 'Школа', School], ['hunt', 'trophy', 'Бои', Hunt], ['craft', 'craft', 'Ремесло', Craft], ['market', 'market', 'Рынок', Market], ['biz', 'business', 'Бизнес', Biz], ['me', 'chest', 'Профиль', Me]]
 const view = ref(null), top = ref(null)
 const hint = computed(() => { const s = STEPS.find(x => !g.S.guide.done[x.id]); return s && s.tab })
 onMounted(() => g.init())

@@ -43,7 +43,16 @@ export const useGame = defineStore('game', () => {
   /* ---- анимации боя (не сохраняются) ---- */
   const fightUi = reactive({ busy: false, monAnim: { type: '', n: 0 }, heroAnim: { type: '', n: 0 }, events: [], n: 0 })
   const ANIM = { hit: 'hurt', block: 'block', dodge: 'dodge', heal: 'heal', freeze: 'freeze', buff: 'buff', lunge: 'lunge', die: 'die' }
+  // запись дуэли на арене: панель боя, шкалы, лог и итог (не сохраняются)
+  const duel = reactive({ on: false, me: null, op: null, bars: null, log: [], res: null })
+  function duelFx(kind, value) {
+    if (kind === 'duel') { resetFx(); Object.assign(duel, { on: true, me: value.me, op: value.op, bars: null, log: [], res: null }) }
+    else if (kind === 'bars') duel.bars = value
+    else if (kind === 'say') duel.log.push(value)
+    else if (kind === 'result') duel.res = value
+  }
   function fx({ kind, target, value, tone }) {
+    if (target === 'arena') return duelFx(kind, value)
     const id = ++fightUi.n
     if (value !== undefined && value !== null) { fightUi.events.push({ id, kind, target, value, tone, x: rnd(30, 70) }); setTimeout(() => { fightUi.events = fightUi.events.filter(e => e.id !== id) }, 1400) }
     if (kind === 'crit') { hap('medium'); return }
@@ -132,5 +141,5 @@ export const useGame = defineStore('game', () => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); poll() } })
   }
 
-  return { S, ready, loading, fightUi, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
+  return { S, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
 })

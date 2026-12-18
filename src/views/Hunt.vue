@@ -3,6 +3,7 @@ import { computed, ref, watch, nextTick } from 'vue'
 import { useGame } from '../store'
 import { ZONES, SPELLS, RECIPES, ITEMS } from '../data'
 import Avatar from '../components/Avatar.vue'
+import Arena from '../components/Arena.vue'
 // картинки монстров: src/assets/monsters/<id>.webp (если файла нет — показываем эмодзи на фоне зоны)
 const pics = import.meta.glob('../assets/monsters/*.{webp,png,jpg,jpeg}', { eager: true, query: '?url', import: 'default' })
 const pic = id => Object.entries(pics).find(([k]) => k.split('/').pop().split('.')[0] === id)?.[1]
@@ -14,12 +15,18 @@ const f = computed(() => S.fight)
 const mine = computed(() => SPELLS.filter(s => S.sk.spell.l >= s.lvl))
 const scrolls = computed(() => SPELLS.filter(s => s.scroll && g.have(s.scroll)))
 const potions = computed(() => Object.keys(S.inv).filter(k => RECIPES[k] && (RECIPES[k].hp || RECIPES[k].mp || RECIPES[k].use || RECIPES[k].evade || RECIPES[k].luck)))
+const mode = computed({ get: () => g.subs.hunt || 'hunt', set: v => g.subs.hunt = v })
 const logEl = ref(null)
 watch(() => f.value && f.value.log.length, () => nextTick(() => { if (logEl.value) logEl.value.scrollTop = logEl.value.scrollHeight }), { flush: 'post' })
 const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
 </script>
 <template>
-  <Banner v-if="!f" title="Охота" sub="Монстры, добыча и опыт" icon="trophy" />
+  <Banner v-if="!f && mode === 'hunt'" title="Охота" sub="Монстры, добыча и опыт" icon="trophy" />
+  <div v-if="!f" class="tabs">
+    <button :class="{ on: mode === 'hunt' }" @click="mode = 'hunt'"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>
+    <button :class="{ on: mode === 'arena' }" @click="mode = 'arena'"><GI n="ui-arena" :s="20" fb="🏟️" /> Арена</button>
+  </div>
+  <Arena v-if="!f && mode === 'arena'" />
   <!-- Бой -->
   <template v-if="f">
     <div class="arena" :class="['z-' + f.zone, { flash: ui.heroAnim.type === 'hurt' }]" :key="'a' + (ui.heroAnim.type === 'hurt' ? ui.heroAnim.n : 0)">
@@ -61,7 +68,7 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
   </template>
 
   <!-- Выбор зоны -->
-  <template v-else>
+  <template v-else-if="mode === 'hunt'">
     <div class="card"><div class="mut">Охота стоит 8 энергии, добыча 6 (с шансом засады). Заклинания и щит работают только в бою. Здоровье и мана восстанавливаются со временем, быстрее — зельями.<span v-if="S.luck"><br>🍀 Удача: следующая победа даёт двойную добычу</span></div></div>
     <div v-for="(z, k) in ZONES" :key="k" class="card" :class="{ lock: S.lvl < z.lvl }">
       <div class="row sp"><h3><GI :n="'zone-' + k" :s="34" :fb="z.e" /> {{ z.n }}</h3><span class="tag">{{ S.lvl < z.lvl ? '🔒 ' : '' }}ур. {{ z.lvl }}</span></div>
