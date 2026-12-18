@@ -95,7 +95,7 @@ const ago = t => { const m = Math.max(0, Math.round((g.clock - t) / 60000)); ret
           <div>Награда: +{{ d.res.gold }} 🪙, +{{ d.res.tok }} <GI n="ui-token" :s="16" fb="🪙" /> жетонов, +{{ d.res.xp }} опыта</div>
           <div v-if="d.res.weak" class="mut">Соперник заметно слабее: кубки не начислены, золота меньше.</div>
           <div v-if="d.res.used" class="mut">Израсходовано зелий: {{ d.res.used }}</div>
-          <div v-if="d.res.up" style="color:var(--ac2)">{{ d.res.up > 0 ? 'Новая лига: ' : 'Вы перешли в лигу: ' }}{{ LEAGUES[d.res.league].e }} {{ LEAGUES[d.res.league].n }}</div>
+          <div v-if="d.res.up" style="color:var(--ac2)">{{ d.res.up > 0 ? 'Новая лига: ' : 'Вы перешли в лигу: ' }}<GI :n="'league-' + LEAGUES[d.res.league].id" :s="20" :fb="LEAGUES[d.res.league].e" /> {{ LEAGUES[d.res.league].n }}</div>
         </div>
         <button class="btn" style="width:100%;margin-top:8px" @click="done">Продолжить</button>
       </div>
@@ -114,7 +114,7 @@ const ago = t => { const m = Math.max(0, Math.round((g.clock - t) / 60000)); ret
         <div v-for="c in cands" :key="c.sid" class="pv-cand">
           <div class="ava">{{ (FAC[c.fac] || FAC.fire).e }}</div>
           <div class="col"><b>{{ c.name }}</b> <span v-if="c.bot" class="tag">🤖 бот</span>
-            <div class="mut" style="font-size:12px">ур. {{ c.lvl }} · {{ LEAGUES[leagueIdx(c.cups)].e }} {{ c.cups }} · ❤️{{ c.hp }} ✨{{ c.sp }}% 🛡️{{ c.def }}</div>
+            <div class="mut" style="font-size:12px">ур. {{ c.lvl }} · <GI :n="'league-' + LEAGUES[leagueIdx(c.cups)].id" :s="16" :fb="LEAGUES[leagueIdx(c.cups)].e" /> {{ c.cups }} · ❤️{{ c.hp }} ✨{{ c.sp }}% 🛡️{{ c.def }}</div>
             <div class="mut" style="font-size:12px"><span style="color:#5fd39a">+{{ pv(c).w }}</span> / <span style="color:#ff5a70">{{ pv(c).l }}</span> кубков · +{{ pv(c).r.gold }} 🪙 · +{{ pv(c).r.tok }} жет. · осталось сегодня {{ left(c) }}</div></div>
           <button class="btn s" :disabled="ui.busy || R.tk < 1 || left(c) < 1" @click="fight(c)">В бой</button>
         </div>
@@ -160,7 +160,7 @@ const ago = t => { const m = Math.max(0, Math.round((g.clock - t) / 60000)); ret
           <div v-for="(p, i) in top" :key="i" class="item" :class="{ meRow: p.me }">
             <span class="rk">{{ i + 1 }}</span><Avatar :photo="p.photo" :fac="p.fac" :size="34" />
             <div class="col">{{ p.name }}<div class="mut">ур. {{ p.level }} · {{ p.w || 0 }}/{{ p.l || 0 }}</div></div>
-            <span class="tag">{{ LEAGUES[leagueIdx(p.cups)].e }} {{ p.cups }}</span>
+            <span class="tag"><GI :n="'league-' + LEAGUES[leagueIdx(p.cups)].id" :s="16" :fb="LEAGUES[leagueIdx(p.cups)].e" /> {{ p.cups }}</span>
           </div>
           <div v-if="!top.length" class="mut">Пока никто не сражался.</div>
         </template>
