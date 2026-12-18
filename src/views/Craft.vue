@@ -26,7 +26,7 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
           <template v-for="(v, k) in HERBS" :key="k"><span v-if="v.lvl <= S.sk.herb.l" class="chip" @click="g.act('plant', i, k)"><GI :n="k" :s="22" :fb="v.e" /> {{ v.seed }}<Icon name="pouch" :size="14" /></span></template>
         </template>
         <template v-else-if="p.ready - g.clock > 0">
-          <div class="e"><GI n="herb" :s="48" fb="🌱" /></div><b>{{ HERBS[p.h].n }}</b>
+          <div class="e"><GI :n="p.h" :s="48" :fb="HERBS[p.h].e" /></div><b>{{ HERBS[p.h].n }}</b>
           <div class="bar"><i :style="{ width: (p.t - (p.ready - g.clock)) / p.t * 100 + '%' }"></i></div>
           <div class="mut">{{ tm(p.ready - g.clock) }}</div>
           <button class="btn s g" @click="g.act('fast', 'plot', i)"><GI n="ui-fast" :s="16" fb="⏩" /> 1<Icon name="diamond" :size="14" /></button>
