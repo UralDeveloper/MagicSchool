@@ -1,6 +1,9 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { fmt } from '../utils'
+import { CATS, entries, sources } from '../almanac.js'
+// клик по ингредиенту: переходим к ближайшему доступному месту, где его добыть (как из Альманаха)
+const fetchIng = id => { const e = CATS.flatMap(c => entries(c[0])).find(x => x.id === id && (x.cat === 'herb' || x.cat === 'mat')); if (!e) return; const rows = sources(g, e).filter(r => r.t), r = rows.find(r => !r.lock) || rows[0]; if (r) g.goTo(r.t) }
 import { useGame } from '../store'
 import { HERBS, RECIPES, ITEMS, SK, EQUIP, SLOTS, STAT, RARITY, GEAR_BAG, gearStats } from '../data'
 import { tm } from '../utils'
@@ -61,8 +64,8 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
         <button class="btn s" :disabled="!can(r)" @click.stop="g.act('brew', k)">Создать</button>
       </div>
       <div v-if="openR === 'r' + k" class="rdet">
-        <div class="mut">Нужно:</div>
-        <div class="ings"><div v-for="(n, i) in r.ing" :key="i" class="ing" :class="{ no: g.have(i) < n }"><GI :n="i" :s="52" :fb="ITEMS[i].e" /><b>{{ ITEMS[i].n }}</b><span>{{ g.have(i) }}/{{ n }}</span></div></div>
+        <div class="mut">Нужно (нажмите на ингредиент, чтобы перейти к месту добычи):</div>
+        <div class="ings"><div v-for="(n, i) in r.ing" :key="i" class="ing" :class="{ no: g.have(i) < n }" @click.stop="fetchIng(i)"><GI :n="i" :s="52" :fb="ITEMS[i].e" /><b>{{ ITEMS[i].n }}</b><span>{{ g.have(i) }}/{{ n }}</span></div></div>
         <div class="mut">Время: {{ r.time }} с · Энергия: <Icon name="energy" :size="14" /> 5 · Цена на рынке ~{{ g.price(k) }} <Icon name="pouch" :size="14" /></div>
       </div>
     </div>
@@ -79,8 +82,8 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
         <button class="btn s" :disabled="!canGear(it)" @click.stop="g.act('craftGear', it.id)">Создать</button>
       </div>
       <div v-if="openR === 'g' + it.id" class="rdet">
-        <div class="mut">Нужно:</div>
-        <div class="ings"><div v-for="(n, i) in it.mat" :key="i" class="ing" :class="{ no: g.have(i) < n }"><GI :n="i" :s="52" :fb="ITEMS[i].e" /><b>{{ ITEMS[i].n }}</b><span>{{ g.have(i) }}/{{ n }}</span></div>
+        <div class="mut">Нужно (нажмите на ингредиент, чтобы перейти к месту добычи):</div>
+        <div class="ings"><div v-for="(n, i) in it.mat" :key="i" class="ing" :class="{ no: g.have(i) < n }" @click.stop="fetchIng(i)"><GI :n="i" :s="52" :fb="ITEMS[i].e" /><b>{{ ITEMS[i].n }}</b><span>{{ g.have(i) }}/{{ n }}</span></div>
           <div class="ing" :class="{ no: S.gold < it.gold }"><Icon name="pouch" :size="40" /><b>Золото</b><span>{{ fmt(S.gold) }}/{{ it.gold }}</span></div></div>
         <div class="mut">{{ gline(it) }} · мин. уровень {{ it.lvl }}</div>
       </div>
