@@ -1,9 +1,11 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { fmt } from '../utils'
 import { useGame } from '../store'
 import { HERBS, RECIPES, ITEMS, SK, EQUIP, SLOTS, STAT, RARITY, GEAR_BAG, gearStats } from '../data'
 import { tm } from '../utils'
 const g = useGame(), S = g.S
+const openR = ref(''), tog = k => openR.value = openR.value === k ? '' : k
 const sub = computed({ get: () => g.subs.craft || 'garden', set: v => g.subs.craft = v })
 const slots = computed(() => 1 + Math.floor(S.sk.potion.l / 3))
 const plotCost = computed(() => Math.floor(100 * Math.pow(2.5, S.plots.length - 2)))
@@ -52,11 +54,16 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
       <div v-if="!S.queue.length" class="mut">Котлы пусты</div>
     </div>
     <div v-for="(r, k) in RECIPES" :key="k" class="card" :class="{ lock: S.sk[r.skill].l < r.lvl }">
-      <div class="row"><GI :n="k" :s="44" :fb="r.e" />
+      <div class="row" style="cursor:pointer" @click="tog('r' + k)"><GI :n="k" :s="44" :fb="r.e" />
         <div class="col"><b>{{ r.n }}</b> <span class="tag"><Icon :name="r.skill === 'spell' ? 'book' : 'potions'" :size="14" /> ур. {{ r.lvl }}</span>
-          <div class="mut"><span v-for="(n, i) in r.ing" :key="i" style="margin-right:8px"><GI :n="i" :s="18" :fb="ITEMS[i].e" />{{ g.have(i) }}/{{ n }}</span>· ⏱{{ r.time }}с · ~{{ g.price(k) }}<Icon name="pouch" :size="14" /></div>
+          <div class="mut"><span v-for="(n, i) in r.ing" :key="i" style="margin-right:8px"><GI :n="i" :s="18" :fb="ITEMS[i].e" />{{ g.have(i) }}/{{ n }}</span>· ⏱{{ r.time }}с · <Icon name="energy" :size="14" />5</div>
         </div>
-        <button class="btn s" :disabled="!can(r)" @click="g.act('brew', k)">Создать</button>
+        <button class="btn s" :disabled="!can(r)" @click.stop="g.act('brew', k)">Создать</button>
+      </div>
+      <div v-if="openR === 'r' + k" class="rdet">
+        <div class="mut">Нужно:</div>
+        <div class="ings"><div v-for="(n, i) in r.ing" :key="i" class="ing" :class="{ no: g.have(i) < n }"><GI :n="i" :s="52" :fb="ITEMS[i].e" /><b>{{ ITEMS[i].n }}</b><span>{{ g.have(i) }}/{{ n }}</span></div></div>
+        <div class="mut">Время: {{ r.time }} с · Энергия: <Icon name="energy" :size="14" /> 5 · Цена на рынке ~{{ g.price(k) }} <Icon name="pouch" :size="14" /></div>
       </div>
     </div>
   </template>
@@ -64,12 +71,18 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
   <template v-else-if="sub === 'gear'">
     <div class="mut" style="margin-bottom:8px">Создаётся мгновенно из материалов с охоты. Надевать и улучшать — в «Профиль → Герой». В сумке {{ S.gear.length }}/{{ GEAR_BAG }}.</div>
     <div v-for="it in gearList" :key="it.id" class="card" :class="{ lock: S.lvl < it.lvl }">
-      <div class="row"><GI :n="'gear-' + it.id" :s="44" :fb="it.e" />
+      <div class="row" style="cursor:pointer" @click="tog('g' + it.id)"><GI :n="'gear-' + it.id" :s="44" :fb="it.e" />
         <div class="col"><b :style="{ color: RARITY[it.rarity].c }">{{ it.n }}</b> <span class="tag">{{ SLOTS[it.slot].n }} · ур. {{ it.lvl }}</span>
           <div class="gst">{{ gline(it) }}</div>
           <div class="mut"><span v-for="(n, i) in it.mat" :key="i" style="margin-right:8px"><GI :n="i" :s="18" :fb="ITEMS[i].e" />{{ g.have(i) }}/{{ n }}</span>· {{ it.gold }}<Icon name="pouch" :size="14" /></div>
         </div>
-        <button class="btn s" :disabled="!canGear(it)" @click="g.act('craftGear', it.id)">Создать</button>
+        <button class="btn s" :disabled="!canGear(it)" @click.stop="g.act('craftGear', it.id)">Создать</button>
+      </div>
+      <div v-if="openR === 'g' + it.id" class="rdet">
+        <div class="mut">Нужно:</div>
+        <div class="ings"><div v-for="(n, i) in it.mat" :key="i" class="ing" :class="{ no: g.have(i) < n }"><GI :n="i" :s="52" :fb="ITEMS[i].e" /><b>{{ ITEMS[i].n }}</b><span>{{ g.have(i) }}/{{ n }}</span></div>
+          <div class="ing" :class="{ no: S.gold < it.gold }"><Icon name="pouch" :size="40" /><b>Золото</b><span>{{ fmt(S.gold) }}/{{ it.gold }}</span></div></div>
+        <div class="mut">{{ gline(it) }} · мин. уровень {{ it.lvl }}</div>
       </div>
     </div>
   </template>

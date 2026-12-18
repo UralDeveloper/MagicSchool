@@ -204,3 +204,9 @@ body::before{content:'';position:fixed;top:0;bottom:0;left:50%;width:var(--w);tr
 .btn.g,.tabs button:not(.on){filter:saturate(.55) brightness(.8);color:#efe3c8}
 .tabs button{padding:10px 12px;font-size:14px}
 .btn:disabled{opacity:.55;filter:grayscale(.7) brightness(.8)}
+
+/* развёрнутый рецепт */
+.rdet{padding:6px 4px 4px;border-top:1px solid #d9a85a33;margin-top:6px}
+.ings{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 8px}
+.ing{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:74px;padding:6px;border-radius:10px;background:#ffffff0d;font-size:12px;text-align:center}
+.ing.no span{color:var(--bad)}.ing:not(.no) span{color:var(--ok)}
