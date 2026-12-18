@@ -125,25 +125,38 @@ export const useGame = defineStore('game', () => {
   function applyItem(id, f) {
     const r = RECIPES[id], msg = []
     if (r.use) { addEnergy(r.use); msg.push('⚡+' + r.use) }
-    if (r.hp) { S.hp = Math.min(maxHp.value, S.hp + r.hp); msg.push('❤️+' + r.hp) }
+    if (r.hp) { S.hp = Math.min(maxHp.value, S.hp + r.hp); msg.push('❤️+' + r.hp); if (f) fx('heal', 'hero', '+' + r.hp) }
     if (r.mp) { S.mp = Math.min(maxMp.value, S.mp + r.mp); msg.push('🔷+' + r.mp) }
     if (r.luck) { S.luck = true; msg.push('🍀 удача на след. победу') }
     if (r.evade) { f.evade += r.evade; msg.push('👻 невидимость') }
     toast(r.e + ' ' + msg.join(' ')); if (f) f.log.push(r.e + ' ' + r.n + ': ' + msg.join(' '))
   }
+  // анимации боя (не сохраняются): событие = всплывающая цифра/надпись над целью, anim = класс-анимация картинки/панели героя
+  const fightUi = reactive({ busy: false, monAnim: { type: '', n: 0 }, heroAnim: { type: '', n: 0 }, events: [], n: 0 })
+  const sleep = ms => new Promise(r => setTimeout(r, ms))
+  const ANIM = { hit: 'hurt', block: 'block', dodge: 'dodge', heal: 'heal', freeze: 'freeze', buff: 'buff', lunge: 'lunge', die: 'die' }
+  function fx(kind, target, value, tone) {
+    const id = ++fightUi.n
+    if (value !== undefined) { fightUi.events.push({ id, kind, target, value, tone, x: rnd(30, 70) }); setTimeout(() => { fightUi.events = fightUi.events.filter(e => e.id !== id) }, 1400) }
+    if (kind === 'hit' && target === 'hero') hap('heavy')
+    const a = target === 'mon' ? fightUi.monAnim : fightUi.heroAnim; a.type = ANIM[kind] || kind; a.n = id
+  }
   function startFight(z, ambush) {
     const Z = ZONES[z], m = Z.mons[rnd(0, Z.mons.length - 1)]
     S.fight = { zone: z, mon: { ...m, cur: m.hp }, shield: 0, frozen: 0, evade: 0, over: null, reward: '', log: [m.e + ' ' + m.n + ' нападает!'] }
-    if (ambush) { monsterTurn(S.fight); checkEnd(S.fight) }
+    fightUi.monAnim.type = ''; fightUi.heroAnim.type = ''; fightUi.events = []
+    if (ambush) { const f = S.fight; fightUi.busy = true; monsterTurn(f).then(() => checkEnd(f)).finally(() => { fightUi.busy = false }) }
   }
-  function hit(f, d, label) { f.mon.cur = Math.max(0, f.mon.cur - d); f.log.push(label + ': −' + d) }
-  function monsterTurn(f) {
+  function hit(f, d, label, tone = 'phys') { f.mon.cur = Math.max(0, f.mon.cur - d); f.log.push(label + ': −' + d); fx('hit', 'mon', d, tone) }
+  async function monsterTurn(f) {
     if (f.mon.cur <= 0) return
-    if (f.frozen > 0) { f.frozen--; f.log.push('❄️ ' + f.mon.n + ' скован льдом'); return }
-    if (f.evade > 0) { f.evade--; f.log.push('💨 Вы уклонились от удара'); return }
+    if (f.frozen > 0) { f.frozen--; f.log.push('❄️ ' + f.mon.n + ' скован льдом'); fx('freeze', 'mon', '❄️'); await sleep(700); return }
+    fx('lunge', 'mon'); await sleep(550)                  // враг замахивается (увеличивается)
+    if (f.evade > 0) { f.evade--; f.log.push('💨 Вы уклонились от удара'); fx('dodge', 'hero', 'Уворот!'); await sleep(600); return }
     let d = rnd(f.mon.atk[0], f.mon.atk[1])
-    if (f.shield > 0) { const a = Math.min(f.shield, d); f.shield -= a; d -= a; f.log.push('🛡️ Щит поглотил ' + a) }
-    if (d > 0) { hurt(d); f.log.push(f.mon.e + ' ' + f.mon.n + ' бьёт: −' + d + ' ❤️') }
+    if (f.shield > 0) { const a = Math.min(f.shield, d); f.shield -= a; d -= a; f.log.push('🛡️ Щит поглотил ' + a); fx('block', 'hero', a) }
+    if (d > 0) { hurt(d); f.log.push(f.mon.e + ' ' + f.mon.n + ' бьёт: −' + d + ' ❤️'); fx('hit', 'hero', d) }
+    await sleep(600)
   }
   function checkEnd(f) {
     if (f.over) return
@@ -157,12 +170,17 @@ export const useGame = defineStore('game', () => {
       f.over = 'lose'; f.reward = 'Вы потеряли ' + lost + ' 🪙'; hap('heavy')
     }
   }
-  function fightAct(fn) {
-    const f = S.fight; if (!f || f.over) return
-    if (fn(f) === false) return
-    f.log = f.log.slice(-8)
-    if (f.mon.cur > 0) monsterTurn(f)
-    checkEnd(f); f.log = f.log.slice(-8)
+  async function fightAct(fn) {
+    const f = S.fight; if (!f || f.over || fightUi.busy) return
+    fightUi.busy = true
+    try {
+      if (fn(f) === false) return
+      f.log = f.log.slice(-8)
+      await sleep(850)                                    // пауза между моим ударом и ответом врага
+      if (f.mon.cur > 0) await monsterTurn(f)
+      else { fx('die', 'mon'); await sleep(700) }
+      checkEnd(f); f.log = f.log.slice(-8)
+    } finally { fightUi.busy = false }
   }
 
   /* ---- действия ---- */
@@ -251,7 +269,7 @@ export const useGame = defineStore('game', () => {
       } else { const g = rnd(5, 15) * Z.lvl; addGold(g); toast('Нашли немного золота: +' + g + ' 🪙') }
       hap()
     },
-    attack() { fightAct(f => { const d = rnd(3, 5) + S.lvl; hit(f, d, 'Вы бьёте посохом'); return true }) },
+    attack() { fightAct(f => { const d = rnd(3, 5) + S.lvl; hit(f, d, 'Вы бьёте посохом', 'phys'); return true }) },
     cast(id, scroll) {
       const sp = SPELLS.find(x => x.id === id)
       fightAct(f => {
@@ -261,9 +279,9 @@ export const useGame = defineStore('game', () => {
         }
         if (scroll) take(sp.scroll, 1); else useMp(sp.mp)
         const lv = S.sk.spell.l
-        if (sp.kind === 'dmg') { hit(f, Math.round(sp.v + sp.per * lv), sp.e + ' ' + sp.n); if (sp.freeze) { f.frozen = sp.freeze; f.log.push('❄️ Враг заморожен') } }
-        else if (sp.kind === 'shield') { f.shield += Math.round(sp.v + sp.per * lv); f.log.push('🛡️ Щит: ' + f.shield) }
-        else if (sp.kind === 'evade') { f.evade += sp.v; f.log.push('🌀 Вы ускользаете от ударов') }
+        if (sp.kind === 'dmg') { hit(f, Math.round(sp.v + sp.per * lv), sp.e + ' ' + sp.n, sp.id); if (sp.freeze) { f.frozen = sp.freeze; f.log.push('❄️ Враг заморожен'); fx('freeze', 'mon', '❄️') } }
+        else if (sp.kind === 'shield') { const v = Math.round(sp.v + sp.per * lv); f.shield += v; f.log.push('🛡️ Щит: ' + f.shield); fx('buff', 'hero', '🛡️ +' + v) }
+        else if (sp.kind === 'evade') { f.evade += sp.v; f.log.push('🌀 Вы ускользаете от ударов'); fx('buff', 'hero', '💨 Уклон') }
         gainSkill('spell', 3); return true
       })
     },
@@ -274,11 +292,11 @@ export const useGame = defineStore('game', () => {
       })
     },
     flee() {
-      const f = S.fight; if (!f || f.over) return
+      const f = S.fight; if (!f || f.over || fightUi.busy) return
       if (f.evade > 0 || Math.random() < 0.7) { f.over = 'flee'; f.log.push('🏃 Вы сбежали') }
-      else { f.log.push('Не удалось сбежать!'); monsterTurn(f); checkEnd(f) }
+      else { f.log.push('Не удалось сбежать!'); fightUi.busy = true; monsterTurn(f).then(() => checkEnd(f)).finally(() => { fightUi.busy = false }) }
     },
-    closeFight() { if (S.fight && S.fight.over) S.fight = null },
+    closeFight() { if (S.fight && S.fight.over) { S.fight = null; fightUi.events = []; fightUi.monAnim.type = ''; fightUi.heroAnim.type = '' } },
     bid(u) {
       const l = S.lots.find(x => x.uid === u); if (!l || l.leader === 'me') return
       const b = nextBid(l); if (S.gold < b) return toast('Не хватает золота')
@@ -346,5 +364,5 @@ export const useGame = defineStore('game', () => {
   }
   const act = (name, ...args) => { A[name](...args); if (ready.value) { tickOrders(); api.save(S) } }
 
-  return { S, ready, loading, maxHp, maxMp, refreshVitals, ZONES, SPELLS, clock, toasts, tab, subs, modal, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
+  return { S, ready, loading, fightUi, maxHp, maxMp, refreshVitals, ZONES, SPELLS, clock, toasts, tab, subs, modal, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
 })

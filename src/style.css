@@ -57,7 +57,7 @@ label{display:block}
 /* ---- графика интерфейса ---- */
 .ic-img{display:inline-block;vertical-align:middle;object-fit:contain}
 .bar{height:15px;padding:3px 6px;background:url(./assets/ui/progress/track.webp) center/100% 100% no-repeat;border-radius:0;overflow:visible}
-.bar i{display:block;height:100%;min-width:4px;border-radius:6px;background:url(./assets/ui/progress/fill.webp) left center/auto 100% repeat-x;max-width:100%;transition:width .3s}
+.bar i{display:block;height:100%;min-width:4px;border-radius:6px;background:url(./assets/ui/progress/fill.webp) left center/100% 100% no-repeat;max-width:100%;transition:width .3s}
 .bar.en i{filter:hue-rotate(-120deg) saturate(1.4)}
 .bar.hp i{filter:hue-rotate(75deg) saturate(1.6)}
 .bar.mp i{filter:hue-rotate(-45deg) saturate(1.3)}
@@ -113,3 +113,38 @@ select,input{border-color:#d9a85a66;background:linear-gradient(#2a2050,#1e1738)}
 .pbanner .av{position:absolute;left:15%;top:44%;width:15.6%;aspect-ratio:1;transform:translate(-50%,-50%);display:block}
 .pbanner .av .avatar{width:100%!important;height:100%!important;border:0;box-shadow:none;font-size:38px!important}
 .pbanner .pi{position:absolute;left:29%;top:20%;right:20%;line-height:1.3;text-shadow:0 2px 4px #000}.pbanner .pi b{font-size:18px;color:var(--ac2)}
+
+/* ---- арена боя и анимации ---- */
+.arena{position:relative;aspect-ratio:4/3;border-radius:16px;overflow:hidden;border:2px solid #d9a85a;box-shadow:0 0 18px #a77bff44,inset 0 0 30px #000a;margin-bottom:10px;background:#120d24}
+.arena.z-forest{background:linear-gradient(#1c3a2a,#0d1b14)}.arena.z-swamp{background:linear-gradient(#2c3a2a,#141c18)}.arena.z-caves{background:linear-gradient(#2a2c4a,#12121e)}.arena.z-volcano{background:linear-gradient(#5a2212,#1c0c08)}.arena.z-ruins{background:linear-gradient(#2a2060,#0e0a24)}
+.arena::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(transparent 55%,#000a)}
+.arena.flash::before{content:'';position:absolute;inset:0;z-index:4;background:radial-gradient(transparent 30%,#ff203077);animation:flash .5s ease-out forwards;pointer-events:none}
+.monpic{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transform-origin:50% 70%}
+.monpic img{width:100%;height:100%;object-fit:cover}.monpic .big{font-size:110px;filter:drop-shadow(0 6px 10px #000)}
+.monpic.frozen{filter:saturate(.5) hue-rotate(160deg) brightness(1.1)}
+.a-lunge{animation:lunge .55s ease-in-out}
+.a-hurt{animation:hurt .5s ease-out}
+.a-die{animation:die .7s ease-in forwards}
+.a-freeze{animation:freeze .5s ease-out}
+.mname{position:absolute;left:10px;right:10px;bottom:8px;z-index:3;text-shadow:0 2px 4px #000}
+.mname .mut{color:#e9e2ff;font-size:12px}
+.hero{position:relative;display:flex;align-items:center;gap:10px;padding:8px 10px;margin-bottom:10px;border:1.5px solid #d9a85a66;border-radius:14px;background:linear-gradient(#2a2050,#1a1334)}
+.h-hurt{animation:shakeX .45s;border-color:#ff5a70;box-shadow:0 0 14px #ff5a7088}
+.h-block{animation:pulse .45s;border-color:#6bb7ff;box-shadow:0 0 14px #6bb7ff88}
+.h-dodge{animation:dodge .5s}
+.h-heal,.h-buff{animation:pulse .5s;border-color:#5fd39a;box-shadow:0 0 14px #5fd39a77}
+.fxl{position:absolute;inset:0;pointer-events:none;z-index:6}
+.fnum{position:absolute;top:35%;transform:translateX(-50%);font-size:30px;font-weight:800;color:#fff;text-shadow:0 2px 0 #000,0 0 10px #000;animation:floatUp 1.3s ease-out forwards;white-space:nowrap}
+.hero .fxl .fnum{top:-6px;font-size:24px}
+.fnum.hit{color:#ff5a70}.fnum.hit.t-spark,.fnum.hit.t-meteor,.fnum.hit.t-fireball{color:#ffa23a}.fnum.hit.t-frost{color:#7fd8ff}.fnum.hit.t-phys{color:#fff}
+.hero .fnum.hit{color:#ff5a70}
+.fnum.block{color:#6bb7ff}.fnum.dodge{color:#ffe27a}.fnum.heal,.fnum.buff{color:#5fd39a;font-size:20px}.fnum.freeze{color:#7fd8ff}
+@keyframes lunge{0%{transform:scale(1)}45%{transform:scale(1.22)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+@keyframes hurt{0%{transform:scale(1);filter:none}20%{transform:scale(.88) translateX(-10px);filter:brightness(2) sepia(1) hue-rotate(-40deg) saturate(5)}45%{transform:scale(.92) translateX(8px)}70%{transform:scale(.96) translateX(-4px)}100%{transform:scale(1);filter:none}}
+@keyframes die{0%{transform:scale(1);opacity:1}100%{transform:scale(.7) translateY(30px);opacity:0;filter:grayscale(1)}}
+@keyframes freeze{0%{filter:brightness(2) hue-rotate(160deg)}100%{filter:none}}
+@keyframes shakeX{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+@keyframes dodge{0%{transform:translateX(0);opacity:1}30%{transform:translateX(-22px);opacity:.45}70%{transform:translateX(-22px);opacity:.45}100%{transform:translateX(0);opacity:1}}
+@keyframes pulse{0%{transform:scale(1)}40%{transform:scale(1.03)}100%{transform:scale(1)}}
+@keyframes floatUp{0%{transform:translate(-50%,10px) scale(.6);opacity:0}15%{transform:translate(-50%,0) scale(1.2);opacity:1}100%{transform:translate(-50%,-60px) scale(1);opacity:0}}
+@keyframes flash{0%{opacity:1}100%{opacity:0}}
