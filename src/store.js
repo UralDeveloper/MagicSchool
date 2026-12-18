@@ -9,7 +9,7 @@ const fresh = (name = '', fac = 'fire') => ({
   v: 1, name, fac, lvl: 1, xp: 0, gold: 120, gems: 20, energy: 60, et: Date.now(), rep: 0,
   sk: { spell: { l: 1, xp: 0 }, potion: { l: 1, xp: 0 }, herb: { l: 1, xp: 0 } },
   inv: { moon: 2, dew: 2 }, plots: [null, null], queue: [], orders: [], biz: {}, bizAt: Date.now(),
-  hp: 60, mp: 25, ht: Date.now(), mt: Date.now(), fight: null, luck: false,
+  hp: 50, mp: 25, ht: Date.now(), mt: Date.now(), fight: null, luck: false,
   lots: [], daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0 }
 })
 
@@ -52,7 +52,7 @@ export const useGame = defineStore('game', () => {
     const g = Math.floor((t - S[key]) / ms)
     if (g > 0) { S[cur] = Math.min(max, S[cur] + g); S[key] += g * ms; if (S[cur] >= max) S[key] = t }
   }
-  const refreshVitals = () => { regen('hp', maxHp.value, 'ht', 8000); regen('mp', maxMp.value, 'mt', 5000) }
+  const refreshVitals = () => { S.hp = Math.min(S.hp, maxHp.value); S.mp = Math.min(S.mp, maxMp.value); regen('hp', maxHp.value, 'ht', 8000); regen('mp', maxMp.value, 'mt', 5000) }
   function hurt(n) { refreshVitals(); if (S.hp >= maxHp.value) S.ht = Date.now(); S.hp = Math.max(0, S.hp - n) }
   function useMp(n) { refreshVitals(); if (S.mp >= maxMp.value) S.mt = Date.now(); S.mp -= n }
   function addEnergy(n) { refreshEnergy(); S.energy = Math.min(maxEn.value, S.energy + n) }
