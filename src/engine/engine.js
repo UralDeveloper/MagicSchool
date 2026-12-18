@@ -1,6 +1,7 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
 import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES } from '../data.js'
+import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
 const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max
@@ -13,8 +14,8 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   v: 2, name, fac, lvl: 1, xp: 0, gold: 120, gems: 20, energy: 60, et: now, rep: 0,
   sk: { spell: { l: 1, xp: 0 }, potion: { l: 1, xp: 0 }, herb: { l: 1, xp: 0 } },
   inv: { moon: 2, dew: 2 }, plots: [null, null], queue: [], orders: [], biz: {}, bizAt: now,
-  hp: 50, mp: 25, ht: now, mt: now, fight: null, luck: false, inbox: [],
-  daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0 }
+  hp: 50, mp: 25, ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
+  daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0 }
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -25,6 +26,11 @@ export function migrate(raw, now = Date.now()) {
   }
   delete S.ts
   if (!Array.isArray(S.inbox)) S.inbox = []
+  S.stats = { ...newState().stats, ...(raw && raw.stats) }
+  if (!(raw && raw.guide)) {  // сохранение до путеводителя: не показываем старичкам уже пройденное и не выдаём награды
+    S.guide = guideState()
+    if (S.name) { for (const st of STEPS) S.guide.done[st.id] = true; for (const u of UNLOCKS) if (unlocked(S, u)) S.guide.seen[u.id] = true; S.guide.done.__legacy = true }
+  }
   S.v = 2
   return S
 }
@@ -183,7 +189,7 @@ function checkEnd(S, f) {
   if (f.mon.cur <= 0) {
     const m = f.mon, g = rnd(m.gold[0], m.gold[1]), got = [], rolls = S.luck ? 2 : 1
     for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < ch) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n) }
-    S.luck = false; addGold(S, g); gainXp(S, m.xp)
+    S.luck = false; addGold(S, g); gainXp(S, m.xp); S.stats.wins++
     f.over = 'win'; f.reward = '+' + g + ' 🪙, +' + m.xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
   } else if (S.hp <= 0) {
     const lost = Math.floor(S.gold * 0.1); S.gold -= lost; S.hp = Math.ceil(maxHp(S) * 0.3)
@@ -201,21 +207,34 @@ function fightAct(S, fn) {
 }
 const usable = r => r && (r.use || r.hp || r.mp || r.luck || r.evade)
 
+/* ---------- путеводитель ---------- */
+function checkGuide(S) {
+  if (!S.name || !S.guide) return
+  for (const st of STEPS) {
+    if (S.guide.done[st.id] || !st.done(S)) continue
+    S.guide.done[st.id] = true
+    const r = st.reward || {}; if (r.gold) addGold(S, r.gold); if (r.gems) S.gems += r.gems
+    toast('📖 Задание выполнено: ' + st.title + (r.gold ? ' · +' + r.gold + ' 🪙' : '') + (r.gems ? ' · +' + r.gems + ' 💎' : ''))
+  }
+  for (const u of UNLOCKS) if (!S.guide.seen[u.id] && unlocked(S, u)) { S.guide.seen[u.id] = true; S.guide.news.push(u.id) }
+}
+
 /* ---------- действия ---------- */
 const A = {
   create(S, W, name, fac) {
     if (S.name) return err('Герой уже создан')
     if (!has(FAC, fac) || typeof name !== 'string') return err('Неверные данные')
     const n = name.replace(/[\u0000-\u001f<>&"]/g, '').trim().slice(0, 16) || 'Волшебник'
-    Object.assign(S, newState(n, fac, NOW)); tickOrders(S, NOW, RNG)
+    Object.assign(S, newState(n, fac, NOW)); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
   },
+  ackNews(S, W, id) { if (typeof id !== 'string') return err('Неверные данные'); S.guide.news = S.guide.news.filter(x => x !== id) },
   reset(S) { for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW)) },
   lesson(S, W, k, t) {
     if (!has(SK, k) || !has(LESSONS, t)) return err('Неверные данные')
     const c = LESSONS[t], l = S.sk[k].l
     if (S.gold < c[1]) return err('Не хватает золота')
     if (!spend(S, c[0])) return
-    S.gold -= c[1]
+    S.gold -= c[1]; S.stats.lessons++
     if (t === 'exam') {
       if (RNG() < Math.min(0.95, 0.5 + l * 0.05)) { gainSkill(S, k, c[2]); S.gems += 1; toast('🎓 Экзамен сдан! +' + c[2] + ' опыта, +1 💎') }
       else { gainSkill(S, k, 10); toast('Экзамен провален… +10 опыта') }
@@ -227,12 +246,12 @@ const A = {
     if (S.gold < H.seed) return err('Не хватает золота')
     if (!spend(S, 2)) return; S.gold -= H.seed
     const t = H.grow * 1000 * Math.pow(0.97, S.sk.herb.l) * (S.fac === 'earth' ? 0.9 : 1)
-    S.plots[i] = { h, ready: NOW + t, t }
+    S.plots[i] = { h, ready: NOW + t, t }; S.stats.planted++
   },
   harvest(S, W, i) {
     if (!int(i, 0, S.plots.length - 1)) return err('Неверные данные')
     const p = S.plots[i]; if (!p || p.ready > NOW) return err('Ещё не созрело')
-    const n = rnd(2, 3) + Math.floor(S.sk.herb.l / 4); give(S, p.h, n); S.plots[i] = null
+    const n = rnd(2, 3) + Math.floor(S.sk.herb.l / 4); give(S, p.h, n); S.plots[i] = null; S.stats.harvested++
     gainSkill(S, 'herb', Math.round((6 + HERBS[p.h].lvl * 3) * (S.fac === 'earth' ? 1.1 : 1))); toast(HERBS[p.h].e + ' +' + n)
   },
   buyPlot(S) {
@@ -319,7 +338,7 @@ const A = {
       if (sp.kind === 'dmg') { hit(f, Math.round(sp.v + sp.per * lv), sp.e + ' ' + sp.n, sp.id); if (sp.freeze) { f.frozen = sp.freeze; f.log.push('❄️ Враг заморожен'); fx('freeze', 'mon', '❄️') } }
       else if (sp.kind === 'shield') { const v = Math.round(sp.v + sp.per * lv); f.shield += v; f.log.push('🛡️ Щит: ' + f.shield); fx('buff', 'hero', '🛡️ +' + v) }
       else if (sp.kind === 'evade') { f.evade += sp.v; f.log.push('🌀 Вы ускользаете от ударов'); fx('buff', 'hero', '💨 Уклон') }
-      gainSkill(S, 'spell', 3); return true
+      gainSkill(S, 'spell', 3); S.stats.casts++; return true
     })
   },
   item(S, W, id) {
@@ -338,7 +357,7 @@ const A = {
     if (l.sellerId === ME) return err('Нельзя ставить на свой лот')
     const b = l.leaderId ? Math.ceil(l.bid * 1.1) : l.bid; if (S.gold < b) return err('Не хватает золота')
     if (isHuman(l.leaderId)) payTo(l.leaderId, l.bid, '📉 Вашу ставку перебили: ' + ITEMS[l.id].n)
-    S.gold -= b; l.bid = b; l.leaderId = ME; if (l.end - NOW < 15000) l.end += 15000
+    S.stats.bids++; S.gold -= b; l.bid = b; l.leaderId = ME; if (l.end - NOW < 15000) l.end += 15000
   },
   cancelLot(S, W, u) {
     const l = W.lots.find(x => x.uid === u)
@@ -350,7 +369,7 @@ const A = {
     if (qty > have(S, id)) return err('Нет столько предметов')
     if (W.lots.filter(x => x.sellerId === ME).length >= 5) return err('Не больше 5 своих лотов')
     take(S, id, qty)
-    W.lots.push({ uid: uid(), id, qty, seller: S.name, sellerId: ME, bid: p, leaderId: null, end: NOW + sec * 1000 })
+    W.lots.push({ uid: uid(), id, qty, seller: S.name, sellerId: ME, bid: p, leaderId: null, end: NOW + sec * 1000 }); S.stats.lots++
     toast('Лот выставлен')
   },
   buyBiz(S, W, id) {
@@ -380,6 +399,7 @@ export function act(S, W, name, args, ctx) {
     else {
       if (S.name) { regenAll(S, NOW); tickOrders(S, NOW, RNG) }
       A[name](S, W, ...args)
+      checkGuide(S)
     }
   } catch (e) { OUT.failed = true; OUT.toasts.push('Ошибка действия'); console.error('act', name, e) }
   const last = OUT.phases[OUT.phases.length - 1]

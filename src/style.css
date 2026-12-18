@@ -155,3 +155,26 @@ select,input{border-color:#d9a85a66;background:linear-gradient(#2a2050,#1e1738)}
 .mchip{display:inline-flex;align-items:center;gap:4px;margin-right:8px}.mthumb{width:22px;height:22px;border-radius:50%;object-fit:cover;border:1px solid #d9a85a88}
 .btn .gi,.chip .gi,.tabs .gi{margin-top:-2px}
 .plot .e .gi{filter:drop-shadow(0 3px 4px #000a)}
+
+/* Широкие экраны (ПК, планшет, горизонтальный режим): игра живёт в центральной колонке */
+:root{--w:min(100vw,560px)}
+#top,#nav,#view{left:50%;right:auto;width:var(--w);transform:translateX(-50%);box-sizing:border-box}
+body::before{content:'';position:fixed;top:0;bottom:0;left:50%;width:var(--w);transform:translateX(-50%);background:#0d0919a6;pointer-events:none;z-index:0}
+@media (min-width:600px){
+  body::before{border-left:1px solid #d9a85a44;border-right:1px solid #d9a85a44;box-shadow:0 0 60px #000a}
+}
+/* низкая высота (телефон горизонтально): компактнее */
+@media (max-height:480px){
+  #nav{height:calc(52px + env(safe-area-inset-bottom))}
+  #nav button{padding-top:4px}
+  #view{bottom:calc(52px + env(safe-area-inset-bottom))}
+}
+
+/* путеводитель */
+.goal{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:8px 12px;border:1.5px solid #d9a85a77;border-radius:12px;background:#2a2050cc}
+.gstep,.gopen{padding:8px 10px;margin-bottom:6px;border-radius:10px;background:#ffffff0d}
+.gstep.ok{opacity:.55}.gopen{display:flex;align-items:center;gap:10px}.gopen.lock{opacity:.5}
+.ghead{margin:10px 0 6px;color:var(--ac2);font-size:14px}.gtopic{margin-bottom:6px}
+.gdot{position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:var(--bad);animation:gp 1.2s infinite}
+@keyframes gp{50%{transform:scale(1.5);opacity:.6}}
+#nav button.hint::after{content:'';position:absolute;top:6px;right:22%;width:9px;height:9px;border-radius:50%;background:var(--ac2);animation:gp 1.2s infinite;z-index:2}
