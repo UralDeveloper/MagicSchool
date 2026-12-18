@@ -85,3 +85,9 @@ label{display:block}
 .chip .ic-img{margin-top:-2px}
 
 .loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--ac2)}
+
+.avatar{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;background:var(--card2);flex:none;border:2px solid #d9a85a;box-shadow:0 0 8px #a77bff55;vertical-align:middle}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.pbanner .av .avatar{border-width:2px}
+.rk{width:22px;text-align:center;color:var(--ac2);font-weight:700}
+.meRow{background:#a77bff22;border-radius:10px;margin:0 -6px;padding-left:6px;padding-right:6px}

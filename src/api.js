@@ -12,6 +12,7 @@ export default {
   load() { try { return JSON.parse(localStorage.getItem(KEY)) } catch (e) { return null } },
   save(s) { localStorage.setItem(KEY, JSON.stringify(s)) },
   reset() { localStorage.removeItem(KEY) },
+  async top() { const r = await call('GET', '/top'); if (r.status !== 200) throw new Error('top ' + r.status); return r },
   async pull() { const r = await call('GET', '/save'); if (r.status !== 200) throw new Error('pull ' + r.status); version = r.version || 0; return r.save },
   // вернёт { conflict: сохранение с сервера }, если на сервере версия новее
   async push(s, keepalive = false) {

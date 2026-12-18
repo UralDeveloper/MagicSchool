@@ -17,11 +17,13 @@ CREATE TABLE IF NOT EXISTS players(
   tg_id INTEGER PRIMARY KEY, name TEXT, username TEXT, save TEXT, version INTEGER DEFAULT 0,
   level INTEGER DEFAULT 1, gold INTEGER DEFAULT 0, created INTEGER, updated INTEGER);
 CREATE INDEX IF NOT EXISTS players_level ON players(level DESC, gold DESC);`)
+try { db.exec('ALTER TABLE players ADD COLUMN photo TEXT') } catch { /* колонка уже есть */ }
 const q = {
   get: db.prepare('SELECT * FROM players WHERE tg_id=?'),
-  ins: db.prepare('INSERT INTO players(tg_id,name,username,created,updated) VALUES(?,?,?,?,?) ON CONFLICT(tg_id) DO UPDATE SET name=excluded.name, username=excluded.username'),
+  ins: db.prepare('INSERT INTO players(tg_id,name,username,photo,created,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(tg_id) DO UPDATE SET username=excluded.username, photo=excluded.photo'),
   save: db.prepare('UPDATE players SET save=?, version=?, level=?, gold=?, name=?, updated=? WHERE tg_id=?'),
-  top: db.prepare('SELECT name, level, gold FROM players WHERE save IS NOT NULL ORDER BY level DESC, gold DESC LIMIT 20')
+  top: db.prepare("SELECT tg_id, name, level, gold, photo, json_extract(save,'$.fac') AS fac FROM players WHERE save IS NOT NULL AND name <> '' ORDER BY level DESC, gold DESC LIMIT 20"),
+  rank: db.prepare("SELECT COUNT(*) + 1 AS rank FROM players WHERE save IS NOT NULL AND name <> '' AND (level > ? OR (level = ? AND gold > ?))")
 }
 
 /* ---- проверка initData (https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app) ---- */
@@ -37,6 +39,8 @@ function verify(initData) {
   if (Date.now() / 1000 - +p.get('auth_date') > 86400) return null
   try { return JSON.parse(p.get('user')) } catch { return null }
 }
+
+const safePhoto = u => (typeof u === 'string' && /^https:\/\/(t\.me|[a-z0-9-]+\.telegram-cdn\.org|cdn\d*\.telegram-cdn\.org)\//i.test(u) ? u : null)
 
 /* ---- HTTP ---- */
 const send = (res, code, obj, origin) => {
@@ -55,7 +59,7 @@ http.createServer(async (req, res) => {
     const user = verify(m && m[1])
     if (!user) return send(res, 401, { error: 'auth' }, origin)
     const now = Date.now()
-    q.ins.run(user.id, [user.first_name, user.last_name].filter(Boolean).join(' '), user.username || null, now, now)
+    q.ins.run(user.id, [user.first_name, user.last_name].filter(Boolean).join(' '), user.username || null, safePhoto(user.photo_url), now, now)
 
     if (path === '/api/save' && req.method === 'GET') {
       const r = q.get.get(user.id)
@@ -69,7 +73,12 @@ http.createServer(async (req, res) => {
       q.save.run(JSON.stringify(s), v, Math.max(1, s.lvl | 0), Math.max(0, s.gold | 0), String(s.name || '').slice(0, 24), now, user.id)
       return send(res, 200, { version: v }, origin)
     }
-    if (path === '/api/top') return send(res, 200, { top: q.top.all() }, origin)
+    if (path === '/api/top') {
+      const top = q.top.all().map(({ tg_id, ...r }) => ({ ...r, me: tg_id === user.id }))
+      const mine = q.get.get(user.id)
+      const rank = mine && mine.save ? q.rank.get(mine.level, mine.level, mine.gold).rank : null
+      return send(res, 200, { top, rank }, origin)
+    }
     send(res, 404, { error: 'not found' }, origin)
   } catch (e) { console.error(e); send(res, 500, { error: 'server' }, origin) }
 }).listen(PORT, '127.0.0.1', () => console.log('API на 127.0.0.1:' + PORT))
