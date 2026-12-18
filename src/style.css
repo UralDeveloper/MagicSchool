@@ -210,3 +210,12 @@ body::before{content:'';position:fixed;top:0;bottom:0;left:50%;width:var(--w);tr
 .ings{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 8px}
 .ing{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:74px;padding:6px;border-radius:10px;background:#ffffff0d;font-size:12px;text-align:center}
 .ing.no span{color:var(--bad)}.ing:not(.no) span{color:var(--ok)}
+
+/* скроллбары в стиле игры */
+*{scrollbar-width:thin;scrollbar-color:#8a6a3a #1a1230}
+*::-webkit-scrollbar{width:8px;height:6px}
+*::-webkit-scrollbar-track{background:#150f2c88;border-radius:6px}
+*::-webkit-scrollbar-thumb{background:linear-gradient(#d9a85a,#8a6a3a);border-radius:6px;border:1px solid #1a1230}
+*::-webkit-scrollbar-thumb:hover{background:linear-gradient(#ffd36b,#b88a3e)}
+*::-webkit-scrollbar-corner{background:transparent}
+.tabs{scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
