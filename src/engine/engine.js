@@ -193,7 +193,7 @@ function applyItem(S, id, f) {
 }
 function startFight(S, z, ambush) {
   const Z = ZONES[z], m = Z.mons[rnd(0, Z.mons.length - 1)]
-  S.fight = { zone: z, mon: { ...m, cur: m.hp }, shield: 0, frozen: 0, evade: 0, over: null, reward: '', log: [m.e + ' ' + m.n + ' нападает!'] }
+  S.fight = { zone: z, mon: { ...m, cur: m.hp }, shield: 0, frozen: 0, evade: 0, cd: {}, over: null, reward: '', log: [m.e + ' ' + m.n + ' нападает!'] }
   if (ambush) { monsterTurn(S, S.fight); checkEnd(S, S.fight); next(S, 600, true) }
 }
 // удар героя: бонус силы заклинаний и шанс крита от снаряжения
@@ -235,6 +235,8 @@ function checkEnd(S, f) {
 function fightAct(S, fn) {
   const f = S.fight; if (!f || f.over) return err('Бой не идёт')
   if (fn(f) === false) return false
+  if (!f.cd) f.cd = {}
+  for (const k of Object.keys(f.cd)) if (--f.cd[k] <= 0) delete f.cd[k]
   f.log = f.log.slice(-30)
   if (f.mon.cur > 0) { next(S, 850, true); monsterTurn(S, f); checkEnd(S, f); f.log = f.log.slice(-30); next(S, 600, true) }
   else { next(S, 500, true); fx('die', 'mon'); next(S, 700, false); checkEnd(S, f); f.log = f.log.slice(-30) }
@@ -333,6 +335,7 @@ function duelTurn(A, D, mine, round) {
   const at = mine ? 'hero' : 'mon', dt = mine ? 'mon' : 'hero', sp = SPELLS.filter(s => A.sl >= s.lvl)
   A.mp = Math.min(A.mpMax, A.mp + Math.max(1, Math.round(A.mpMax * 0.04)))   // небольшое восстановление маны каждый ход
   if (A.frozen > 0) { A.frozen--; A.thaw = 1; say('❄️ ' + A.n + ' скован льдом'); fx('freeze', at, '❄️'); return }
+  A.cd = A.cd || {}; for (const k of Object.keys(A.cd)) if (--A.cd[k] <= 0) delete A.cd[k]
   A.thaw = 0   // сразу после заморозки иммунитет: нельзя держать в вечной заморозке
   const minCost = Math.min(...sp.filter(s => s.kind === 'dmg').map(s => s.mp), 99)
   const pot = A.pots.find(p => (p.r.hp && A.hp < A.max * 0.4) || (p.r.mp && A.mp < minCost))
@@ -346,10 +349,10 @@ function duelTurn(A, D, mine, round) {
   if (sh && A.shield <= 0 && A.sc < 2 && A.mp >= sh.mp + (round === 1 ? 0 : minCost) && (round === 1 || A.hp < A.max * 0.6)) { A.sc++; const v = Math.round(sh.v + sh.per * A.sl); A.mp -= sh.mp; A.shield += v; fx('buff', at, '🛡️ +' + v); say('🛡️ ' + A.n + ' ставит щит: ' + v); return }
   if (st && A.evade <= 0 && A.mp >= st.mp && A.hp < A.max * 0.5) { A.mp -= st.mp; A.evade += st.v; fx('buff', at, '💨 Уклон'); say('🌀 ' + A.n + ' ускользает от ударов'); return }
   let best = null, bs = -1
-  for (const s of sp) if (s.kind === 'dmg' && A.mp >= s.mp) { const sc = s.v + s.per * A.sl + (s.freeze && D.frozen <= 0 && !D.thaw ? 10 : 0); if (sc > bs) { bs = sc; best = s } }
+  for (const s of sp) if (s.kind === 'dmg' && A.mp >= s.mp && !(A.cd && A.cd[s.id] > 0)) { const sc = s.v + s.per * A.sl + (s.freeze && D.frozen <= 0 && !D.thaw ? 10 : 0); if (sc > bs) { bs = sc; best = s } }
   if (!mine) { fx('lunge', 'mon'); next(null, 550, false) }
   if (best) {
-    A.mp -= best.mp; duelHit(A, D, dt, Math.round(best.v + best.per * A.sl), best.e + ' ' + best.n, best.id)
+    A.mp -= best.mp; if (best.cd) A.cd[best.id] = best.cd + 1; duelHit(A, D, dt, Math.round(best.v + best.per * A.sl), best.e + ' ' + best.n, best.id)
     if (best.freeze && D.hp > 0 && D.frozen <= 0 && !D.thaw) { D.frozen = best.freeze; fx('freeze', dt, '❄️') }
   } else duelHit(A, D, dt, rnd(5, 8) + Math.round(A.lvl * 1.5), 'удар посохом', 'phys')
 }
@@ -495,8 +498,9 @@ const A = {
       else {
         if (S.sk.spell.l < sp.lvl) return err('Нужен уровень ' + sp.lvl)
         if (S.mp < sp.mp) return err('🔷 Не хватает маны')
+        if (f.cd && f.cd[id] > 0) return err('Заклинание перезаряжается: ' + f.cd[id] + ' ход.')
       }
-      if (scroll === true) take(S, sp.scroll, 1); else useMp(S, sp.mp)
+      if (scroll === true) take(S, sp.scroll, 1); else { useMp(S, sp.mp); if (sp.cd) (f.cd = f.cd || {})[id] = sp.cd + 1 }
       const lv = S.sk.spell.l
       if (sp.kind === 'dmg') { heroHit(S, f, Math.round(sp.v + sp.per * lv), sp.e + ' ' + sp.n, sp.id); if (sp.freeze) { f.frozen = sp.freeze; f.log.push('❄️ Враг заморожен'); fx('freeze', 'mon', '❄️') } }
       else if (sp.kind === 'shield') { const v = Math.round(sp.v + sp.per * lv); f.shield += v; f.log.push('🛡️ Щит: ' + f.shield); fx('buff', 'hero', '🛡️ +' + v) }

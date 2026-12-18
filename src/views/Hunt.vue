@@ -12,6 +12,7 @@ const g = useGame(), S = g.S
 const ui = g.fightUi
 const evs = t => ui.events.filter(e => e.target === t)
 const f = computed(() => S.fight)
+const cd = s => (S.fight && S.fight.cd && S.fight.cd[s.id] || 0) - 0
 const mine = computed(() => SPELLS.filter(s => S.sk.spell.l >= s.lvl))
 const scrolls = computed(() => SPELLS.filter(s => s.scroll && g.have(s.scroll)))
 const potions = computed(() => Object.keys(S.inv).filter(k => RECIPES[k] && (RECIPES[k].hp || RECIPES[k].mp || RECIPES[k].use || RECIPES[k].evade || RECIPES[k].luck)))
@@ -54,7 +55,7 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
     <template v-else>
       <div class="card"><h3>Действия</h3><div class="acts">
         <button class="btn s" :disabled="ui.busy" @click="g.act('attack')"><GI n="ui-attack" :s="18" fb="🗡️" /> Атака</button>
-        <button v-for="s in mine" :key="s.id" class="btn s g" :disabled="ui.busy || S.mp < s.mp" @click="g.act('cast', s.id, false)"><GI :n="'spell-' + s.id" :s="20" :fb="s.e" /> {{ s.n }}<br><span class="mut" style="font-size:11px"><GI n="ui-mana" :s="12" fb="🔷" />{{ s.mp }}<template v-if="s.kind === 'dmg'"> · {{ dmg(s) }}</template></span></button>
+        <button v-for="s in mine" :key="s.id" class="btn s g" :disabled="ui.busy || S.mp < s.mp || cd(s) > 0" @click="g.act('cast', s.id, false)"><GI :n="'spell-' + s.id" :s="20" :fb="s.e" /> {{ s.n }}<br><span class="mut" style="font-size:11px"><GI n="ui-mana" :s="12" fb="🔷" />{{ s.mp }}<template v-if="s.kind === 'dmg'"> · {{ dmg(s) }}</template> · <template v-if="cd(s) > 0">⏳{{ cd(s) }}</template><template v-else>КД {{ s.cd }}</template></span></button>
         <button class="btn s g" :disabled="ui.busy" @click="g.act('flee')"><GI n="ui-flee" :s="18" fb="🏃" /> Бежать</button>
       </div></div>
       <div v-if="scrolls.length" class="card"><h3><Icon name="scroll" :size="24" /> Свитки</h3><div class="acts">

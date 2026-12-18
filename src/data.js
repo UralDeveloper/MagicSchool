@@ -46,12 +46,12 @@ export const MATS = {
 export const ITEMS = { ...HERBS, ...MATS, ...RECIPES }
 // kind: dmg | shield | evade; урон = dmg + per * уровень заклинаний; scroll — свиток, который кастует заклинание без маны и без требования уровня
 export const SPELLS = [
-  { id: 'spark', lvl: 1, n: 'Искра', e: '✨', mp: 3, kind: 'dmg', v: 8, per: 2, scroll: 's_spark', d: 'Удар магией' },
-  { id: 'shield', lvl: 3, n: 'Щит', e: '🛡️', mp: 6, kind: 'shield', v: 12, per: 3, scroll: 's_shield', d: 'Поглощает урон' },
-  { id: 'frost', lvl: 5, n: 'Ледяная стрела', e: '❄️', mp: 10, kind: 'dmg', v: 12, per: 2.5, freeze: 1, scroll: 's_frost', d: 'Урон и заморозка на ход' },
-  { id: 'fireball', lvl: 8, n: 'Огненный шар', e: '🔥', mp: 16, kind: 'dmg', v: 28, per: 3, scroll: 's_fireball', d: 'Мощный урон' },
-  { id: 'meteor', lvl: 12, n: 'Метеор', e: '☄️', mp: 30, kind: 'dmg', v: 60, per: 4, scroll: 's_meteor', d: 'Разрушительный удар' },
-  { id: 'step', lvl: 16, n: 'Пространственный шаг', e: '🌀', mp: 14, kind: 'evade', v: 2, per: 0, d: 'Уклон от двух атак' }
+  { id: 'spark', cd: 1, lvl: 1, n: 'Искра', e: '✨', mp: 3, kind: 'dmg', v: 8, per: 2, scroll: 's_spark', d: 'Удар магией' },
+  { id: 'shield', cd: 2, lvl: 3, n: 'Щит', e: '🛡️', mp: 6, kind: 'shield', v: 12, per: 3, scroll: 's_shield', d: 'Поглощает урон' },
+  { id: 'frost', cd: 2, lvl: 5, n: 'Ледяная стрела', e: '❄️', mp: 10, kind: 'dmg', v: 12, per: 2.5, freeze: 1, scroll: 's_frost', d: 'Урон и заморозка на ход' },
+  { id: 'fireball', cd: 3, lvl: 8, n: 'Огненный шар', e: '🔥', mp: 16, kind: 'dmg', v: 28, per: 3, scroll: 's_fireball', d: 'Мощный урон' },
+  { id: 'meteor', cd: 3, lvl: 12, n: 'Метеор', e: '☄️', mp: 30, kind: 'dmg', v: 60, per: 4, scroll: 's_meteor', d: 'Разрушительный удар' },
+  { id: 'step', cd: 3, lvl: 16, n: 'Пространственный шаг', e: '🌀', mp: 14, kind: 'evade', v: 2, per: 0, d: 'Уклон от двух атак' }
 ]
 export const ZONES = {
   forest: { n: 'Тёмный лес', e: '🌲', lvl: 1,
