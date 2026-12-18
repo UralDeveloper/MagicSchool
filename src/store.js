@@ -175,11 +175,11 @@ export const useGame = defineStore('game', () => {
     fightUi.busy = true
     try {
       if (fn(f) === false) return
-      f.log = f.log.slice(-8)
+      f.log = f.log.slice(-30)
       await sleep(850)                                    // пауза между моим ударом и ответом врага
       if (f.mon.cur > 0) await monsterTurn(f)
       else { fx('die', 'mon'); await sleep(700) }
-      checkEnd(f); f.log = f.log.slice(-8)
+      checkEnd(f); f.log = f.log.slice(-30)
     } finally { fightUi.busy = false }
   }
 

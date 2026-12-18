@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
 import { useGame } from '../store'
 import { ZONES, SPELLS, RECIPES, ITEMS } from '../data'
 import Avatar from '../components/Avatar.vue'
@@ -14,6 +14,8 @@ const f = computed(() => S.fight)
 const mine = computed(() => SPELLS.filter(s => S.sk.spell.l >= s.lvl))
 const scrolls = computed(() => SPELLS.filter(s => s.scroll && g.have(s.scroll)))
 const potions = computed(() => Object.keys(S.inv).filter(k => RECIPES[k] && (RECIPES[k].hp || RECIPES[k].mp || RECIPES[k].use || RECIPES[k].evade || RECIPES[k].luck)))
+const logEl = ref(null)
+watch(() => f.value && f.value.log.length, () => nextTick(() => { if (logEl.value) logEl.value.scrollTop = logEl.value.scrollHeight }), { flush: 'post' })
 const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
 </script>
 <template>
@@ -36,7 +38,6 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
       </div>
       <div class="fxl"><span v-for="e in evs('hero')" :key="e.id" class="fnum" :class="[e.kind]" :style="{ left: e.x + '%' }">{{ e.kind === 'hit' ? '−' : e.kind === 'block' ? '🛡️ −' : '' }}{{ e.value }}</span></div>
     </div>
-    <div class="card log"><div v-for="(l, i) in f.log" :key="i">{{ l }}</div></div>
 
     <div v-if="f.over" class="card">
       <h3>{{ f.over === 'win' ? '🏆 Победа!' : f.over === 'lose' ? '💀 Поражение' : '🏃 Бегство' }}</h3>
@@ -56,6 +57,7 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
         <button v-for="k in potions" :key="k" class="btn s g" :disabled="ui.busy" @click="g.act('item', k)">{{ ITEMS[k].e }} {{ ITEMS[k].n }} ×{{ S.inv[k] }}</button>
       </div></div>
     </template>
+    <div class="card"><div ref="logEl" class="log"><div v-for="(l, i) in f.log" :key="i">{{ l }}</div></div></div>
   </template>
 
   <!-- Выбор зоны -->
