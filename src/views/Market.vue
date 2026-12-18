@@ -5,8 +5,8 @@ import { HERBS, ITEMS } from '../data'
 import { tm } from '../utils'
 const g = useGame(), S = g.S
 const sub = computed({ get: () => g.subs.market || 'shop', set: v => g.subs.market = v })
-const mine = computed(() => S.lots.filter(l => l.mine))
-const oth = computed(() => S.lots.filter(l => !l.mine).sort((a, b) => a.end - b.end))
+const mine = computed(() => g.lots.filter(l => l.mine))
+const oth = computed(() => g.lots.filter(l => !l.mine))
 const first = computed(() => Object.keys(S.inv)[0])
 </script>
 <template>
@@ -35,8 +35,8 @@ const first = computed(() => Object.keys(S.inv)[0])
     <div class="card"><div class="row sp"><h3>Мои лоты</h3><button class="btn s" :disabled="!first" @click="g.modal = { type: 'list', id: first }">+ Выставить</button></div>
       <div v-for="l in mine" :key="l.uid" class="item">
         <GI :n="l.id" :s="34" :fb="ITEMS[l.id].e" />
-        <div class="col">{{ ITEMS[l.id].n }} ×{{ l.qty }}<div class="mut">{{ l.leader ? 'ставка ' + l.bid : 'от ' + l.bid }} <Icon name="pouch" :size="14" /> · {{ tm(l.end - g.clock) }}</div></div>
-        <span v-if="l.leader" class="tag up">есть ставка</span><button v-else class="btn s g" @click="g.act('cancelLot', l.uid)">Снять</button>
+        <div class="col">{{ ITEMS[l.id].n }} ×{{ l.qty }}<div class="mut">{{ l.has ? 'ставка ' + l.bid : 'от ' + l.bid }} <Icon name="pouch" :size="14" /> · {{ tm(l.end - g.clock) }}</div></div>
+        <span v-if="l.has" class="tag up">есть ставка</span><button v-else class="btn s g" @click="g.act('cancelLot', l.uid)">Снять</button>
       </div>
       <div v-if="!mine.length" class="mut">Нет лотов. Выставьте предмет со склада.</div>
     </div>
@@ -44,8 +44,8 @@ const first = computed(() => Object.keys(S.inv)[0])
       <div v-for="l in oth" :key="l.uid" class="item">
         <GI :n="l.id" :s="34" :fb="ITEMS[l.id].e" />
         <div class="col">{{ ITEMS[l.id].n }} ×{{ l.qty }}<div class="mut">{{ l.seller }} · ⏱{{ tm(l.end - g.clock) }} · цена ~{{ g.lotValue(l) }}</div>
-          <div><span v-if="l.leader === 'me'" class="up">Ваша ставка {{ l.bid }}</span><template v-else>Ставка {{ l.bid }}</template> <Icon name="pouch" :size="14" /> <span v-if="g.nextBid(l) < g.lotValue(l) * .9" class="tag up">выгодно</span></div></div>
-        <span v-if="l.leader === 'me'" class="tag up">лидер</span><button v-else class="btn s y" @click="g.act('bid', l.uid)">{{ g.nextBid(l) }} <Icon name="pouch" :size="14" /></button>
+          <div><span v-if="l.lead" class="up">Ваша ставка {{ l.bid }}</span><template v-else>Ставка {{ l.bid }}</template> <Icon name="pouch" :size="14" /> <span v-if="g.nextBid(l) < g.lotValue(l) * .9" class="tag up">выгодно</span></div></div>
+        <span v-if="l.lead" class="tag up">лидер</span><button v-else class="btn s y" @click="g.act('bid', l.uid)">{{ g.nextBid(l) }} <Icon name="pouch" :size="14" /></button>
       </div>
     </div>
   </template>

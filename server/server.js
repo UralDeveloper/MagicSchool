@@ -3,6 +3,7 @@
 import http from 'node:http'
 import crypto from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import * as E from '../src/engine/engine.js'
 
 const TOKEN = process.env.TG_BOT_TOKEN
 if (!TOKEN) { console.error('TG_BOT_TOKEN не задан'); process.exit(1) }
@@ -16,6 +17,7 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS players(
   tg_id INTEGER PRIMARY KEY, name TEXT, username TEXT, save TEXT, version INTEGER DEFAULT 0,
   level INTEGER DEFAULT 1, gold INTEGER DEFAULT 0, created INTEGER, updated INTEGER);
+CREATE TABLE IF NOT EXISTS world(k TEXT PRIMARY KEY, v TEXT);
 CREATE INDEX IF NOT EXISTS players_level ON players(level DESC, gold DESC);`)
 try { db.exec('ALTER TABLE players ADD COLUMN photo TEXT') } catch { /* колонка уже есть */ }
 const q = {
@@ -42,12 +44,36 @@ function verify(initData) {
 
 const safePhoto = u => (typeof u === 'string' && /^https:\/\/(t\.me|[a-z0-9-]+\.telegram-cdn\.org|cdn\d*\.telegram-cdn\.org)\//i.test(u) ? u : null)
 
+/* ---- Игровой мир: игроки в памяти (источник истины на сервере), мир аукциона ---- */
+const qw = { get: db.prepare("SELECT v FROM world WHERE k='main'"), set: db.prepare("INSERT INTO world(k,v) VALUES('main',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v") }
+let W = { lots: [] }
+try { const r = qw.get.get(); if (r) W = JSON.parse(r.v) } catch { /* новый мир */ }
+const cache = new Map(), dirty = new Set()
+function getPlayer(id) {
+  if (cache.has(id)) return cache.get(id)
+  const r = q.get.get(id); if (!r) return null
+  let S; try { S = E.migrate(r.save ? JSON.parse(r.save) : null) } catch { S = E.migrate(null) }
+  cache.set(id, S); return S
+}
+const touch = id => dirty.add(id)
+function persist(id) {
+  const S = cache.get(id); if (!S) return
+  const r = q.get.get(id); if (!r) return
+  q.save.run(JSON.stringify(S), (r.version || 0) + 1, Math.max(1, S.lvl | 0), Math.max(0, Math.floor(S.gold)), String(S.name || '').slice(0, 24), Date.now(), id)
+  dirty.delete(id)
+}
+const ctxFor = me => ({ now: Date.now(), rng: Math.random, me, players: getPlayer, touch })
+setInterval(() => { try { E.worldTick(W, ctxFor(null)); for (const id of [...dirty]) persist(id); qw.set.run(JSON.stringify(W)) } catch (e) { console.error('tick', e) } }, 1000)
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { for (const id of cache.keys()) persist(id); qw.set.run(JSON.stringify(W)) } catch {} process.exit(0) })
+
 /* ---- HTTP ---- */
 const send = (res, code, obj, origin) => {
-  res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': origin || '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,PUT,POST,OPTIONS', vary: 'origin' })
+  res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': origin || '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS', vary: 'origin' })
   res.end(JSON.stringify(obj))
 }
-const body = req => new Promise((ok, no) => { let s = ''; req.on('data', c => { s += c; if (s.length > 1e6) { req.destroy(); no(new Error('big')) } }); req.on('end', () => ok(s)); req.on('error', no) })
+const body = req => new Promise((ok, no) => { let s = ''; req.on('data', c => { s += c; if (s.length > 1e5) { req.destroy(); no(new Error('big')) } }); req.on('end', () => ok(s)); req.on('error', no) })
+const lastAct = new Map()
+const packState = (S, me) => { const out = { state: S, lots: E.viewLots(W, me), now: Date.now() }; return out }
 
 http.createServer(async (req, res) => {
   const origin = ORIGINS.includes(req.headers.origin) ? req.headers.origin : ORIGINS[0]
@@ -58,25 +84,28 @@ http.createServer(async (req, res) => {
     const m = /^tma (.+)$/.exec(req.headers.authorization || '')
     const user = verify(m && m[1])
     if (!user) return send(res, 401, { error: 'auth' }, origin)
-    const now = Date.now()
-    q.ins.run(user.id, [user.first_name, user.last_name].filter(Boolean).join(' '), user.username || null, safePhoto(user.photo_url), now, now)
+    const now = Date.now(), me = user.id
+    q.ins.run(me, [user.first_name, user.last_name].filter(Boolean).join(' '), user.username || null, safePhoto(user.photo_url), now, now)
+    const S = getPlayer(me)
 
-    if (path === '/api/save' && req.method === 'GET') {
-      const r = q.get.get(user.id)
-      return send(res, 200, { save: r.save ? JSON.parse(r.save) : null, version: r.version }, origin)
+    if (path === '/api/state' && req.method === 'GET') {
+      let toasts = []
+      if (S.name) { E.regenAll(S, now); E.tickOrders(S, now); toasts = E.takeInbox(S); persist(me) }
+      return send(res, 200, { ...packState(S, me), toasts }, origin)
     }
-    if (path === '/api/save' && req.method === 'PUT') {
-      const b = JSON.parse(await body(req)), r = q.get.get(user.id)
-      if (!b.save || typeof b.save !== 'object') return send(res, 400, { error: 'bad' }, origin)
-      if ((b.version || 0) < r.version) return send(res, 409, { error: 'conflict', save: JSON.parse(r.save), version: r.version }, origin)
-      const v = r.version + 1, s = b.save
-      q.save.run(JSON.stringify(s), v, Math.max(1, s.lvl | 0), Math.max(0, s.gold | 0), String(s.name || '').slice(0, 24), now, user.id)
-      return send(res, 200, { version: v }, origin)
+    if (path === '/api/act' && req.method === 'POST') {
+      if (now - (lastAct.get(me) || 0) < 80) return send(res, 429, { error: 'slow' }, origin)
+      lastAct.set(me, now)
+      const b = JSON.parse(await body(req))
+      const inbox = S.name ? E.takeInbox(S) : []
+      const r = E.act(S, W, String(b.name), b.args || [], ctxFor(me))
+      persist(me)
+      return send(res, 200, { ...r, toasts: [...inbox, ...r.toasts], lots: E.viewLots(W, me), now: Date.now() }, origin)
     }
     if (path === '/api/top') {
-      const top = q.top.all().map(({ tg_id, ...r }) => ({ ...r, me: tg_id === user.id }))
-      const mine = q.get.get(user.id)
-      const rank = mine && mine.save ? q.rank.get(mine.level, mine.level, mine.gold).rank : null
+      const top = q.top.all().map(({ tg_id, ...r }) => ({ ...r, me: tg_id === me }))
+      const mine = q.get.get(me)
+      const rank = mine && mine.save && S.name ? q.rank.get(mine.level, mine.level, mine.gold).rank : null
       return send(res, 200, { top, rank }, origin)
     }
     send(res, 404, { error: 'not found' }, origin)
