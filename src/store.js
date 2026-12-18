@@ -16,6 +16,7 @@ const fresh = (name = '', fac = 'fire') => ({
 export const useGame = defineStore('game', () => {
   const S = reactive(fresh())
   const ready = ref(false)        // герой создан
+  const loading = ref(api.remote) // ждём ответ сервера (только в Telegram)
   const clock = ref(Date.now())   // общий «тик» для таймеров
   const toasts = ref([])
   const tab = ref('school')
@@ -304,7 +305,7 @@ export const useGame = defineStore('game', () => {
       toast('🎁 +' + g + ' 🪙, +3 💎, энергия полная'); hap('heavy')
     },
     buyEnergy() { if (S.gems < 3) return toast('Не хватает 💎'); S.gems -= 3; addEnergy(50) },
-    reset() { api.reset(); Object.assign(S, fresh()); ready.value = false; tab.value = 'school' }
+    reset() { api.reset(); if (api.remote) api.push(fresh()).catch(() => {}); Object.assign(S, fresh()); ready.value = false; tab.value = 'school' }
   }
 
   /* ---- жизненный цикл ---- */
@@ -313,15 +314,37 @@ export const useGame = defineStore('game', () => {
     clock.value = Date.now(); refreshEnergy(); refreshVitals(); tickOrders(); tickLots()
   }
   function create(name, fac) {
-    Object.assign(S, fresh(name.trim() || 'Волшебник', fac)); ready.value = true; tickOrders(); tickLots(); api.save(S); hap('medium')
+    Object.assign(S, fresh(name.trim() || 'Волшебник', fac)); ready.value = true; tickOrders(); tickLots(); api.save(S); syncRemote(true); hap('medium')
   }
-  function init() {
+  const apply = d => { Object.assign(S, fresh(), d); ready.value = true; tickOrders(); tickLots() }
+  let lastJson = '', pushing = false
+  async function syncRemote(force, keepalive) {
+    if (!api.remote || !ready.value || pushing) return
+    const j = JSON.stringify({ ...S, ts: 0, et: 0, ht: 0, mt: 0 }); if (!force && j === lastJson) return
+    pushing = true
+    try {
+      S.ts = Date.now()
+      const r = await api.push(S, keepalive)
+      if (r.conflict) apply(r.conflict); else lastJson = j
+    } catch (e) { /* нет связи — попробуем позже */ } finally { pushing = false }
+  }
+  async function init() {
     const d = api.load()
-    if (d && d.name) { Object.assign(S, fresh(), d); ready.value = true; tickOrders(); tickLots() }
-    setInterval(() => { tick(); if (ready.value) api.save(S) }, 1000)
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) tick() })
+    if (d && d.name) apply(d)
+    setInterval(() => { tick(); if (ready.value) { S.ts = S.ts || Date.now(); api.save(S) } }, 1000)
+    setInterval(() => syncRemote(false), 8000)
+    document.addEventListener('visibilitychange', () => { if (document.hidden) syncRemote(false, true); else tick() })
+    if (api.remote) {
+      try {
+        const srv = await api.pull()
+        if (srv && srv.name && (!ready.value || (srv.ts || 0) >= (S.ts || 0))) apply(srv)
+        lastJson = srv ? JSON.stringify({ ...srv, ts: 0, et: 0, ht: 0, mt: 0 }) : ''
+        if (ready.value) syncRemote(false)
+      } catch (e) { /* сервер недоступен — играем локально */ }
+      loading.value = false
+    }
   }
   const act = (name, ...args) => { A[name](...args); if (ready.value) { tickOrders(); api.save(S) } }
 
-  return { S, ready, maxHp, maxMp, refreshVitals, ZONES, SPELLS, clock, toasts, tab, subs, modal, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
+  return { S, ready, loading, maxHp, maxMp, refreshVitals, ZONES, SPELLS, clock, toasts, tab, subs, modal, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
 })
