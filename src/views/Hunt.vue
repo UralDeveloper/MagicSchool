@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch, nextTick } from 'vue'
 import { useGame } from '../store'
+import Rich from '../components/Rich.vue'
 import { ZONES, SPELLS, RECIPES, ITEMS } from '../data'
 import Avatar from '../components/Avatar.vue'
 import Arena from '../components/Arena.vue'
@@ -49,7 +50,7 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
 
     <div v-if="f.over" class="card">
       <h3>{{ f.over === 'win' ? '🏆 Победа!' : f.over === 'lose' ? '💀 Поражение' : '🏃 Бегство' }}</h3>
-      <div class="mut" style="margin-bottom:8px">{{ f.reward || 'Бой окончен' }}</div>
+      <div class="mut" style="margin-bottom:8px"><Rich :t="f.reward || 'Бой окончен'" /></div>
       <button class="btn" style="width:100%" @click="g.act('closeFight')">Продолжить</button>
     </div>
     <template v-else>

@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import { useGame } from '../store'
 import { STEPS, UNLOCKS, TOPICS, SRC_NAME, unlocked } from '../guide.js'
+import Rich from './Rich.vue'
 import GI from './GI.vue'
 const g = useGame(), S = g.S
 const tab = ref('tasks'), open = ref(-1)
@@ -23,7 +24,7 @@ const rw = r => [r.gold ? '+' + r.gold + ' 🪙' : '', r.gems ? '+' + r.gems + '
   </div>
   <template v-if="tab === 'tasks'">
     <div v-for="s in STEPS" :key="s.id" class="gstep" :class="{ ok: S.guide.done[s.id] }">
-      <div class="row sp"><b>{{ S.guide.done[s.id] ? '✅' : '▫️' }} {{ s.title }}</b><span class="mut">{{ rw(s.reward) }}</span></div>
+      <div class="row sp"><b>{{ S.guide.done[s.id] ? '✅' : '▫️' }} {{ s.title }}</b><span class="mut"><Rich :t="rw(s.reward)" /></span></div>
       <div class="mut">{{ s.text }}</div>
       <button v-if="!S.guide.done[s.id]" class="btn s" style="margin-top:6px" @click="go(s.tab)">Перейти</button>
     </div>

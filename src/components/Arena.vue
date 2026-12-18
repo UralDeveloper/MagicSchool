@@ -1,4 +1,5 @@
 <script setup>
+import Rich from './Rich.vue'
 // портреты соперников: src/assets/arena/arena-bot-<n>.webp (боты) и arena-<факультет>.webp (игроки); нет файла — эмодзи
 const pics = import.meta.glob('../assets/arena/*.{webp,png,jpg,jpeg}', { eager: true, query: '?url', import: 'default' })
 const apic = id => Object.entries(pics).find(([k]) => k.split('/').pop().split('.')[0] === id)?.[1]
@@ -97,7 +98,7 @@ const ago = t => { const m = Math.max(0, Math.round((g.clock - t) / 60000)); ret
         <h3>{{ d.res.win ? '🏆 Победа!' : '💀 Поражение' }}</h3>
         <div style="line-height:1.7">
           <div>Кубки: <b :style="{ color: d.res.dc > 0 ? '#5fd39a' : d.res.dc < 0 ? '#ff5a70' : 'inherit' }">{{ d.res.dc > 0 ? '+' : '' }}{{ d.res.dc }}</b> (теперь {{ d.res.cups }})</div>
-          <div>Награда: +{{ d.res.gold }} 🪙, +{{ d.res.tok }} <GI n="ui-token" :s="16" fb="🪙" /> жетонов, +{{ d.res.xp }} опыта</div>
+          <div>Награда: +{{ d.res.gold }} <Rich t="🪙" />, +{{ d.res.tok }} <GI n="ui-token" :s="16" fb="🪙" /> жетонов, +{{ d.res.xp }} опыта</div>
           <div v-if="d.res.weak" class="mut">Соперник заметно слабее: кубки не начислены, золота меньше.</div>
           <div v-if="d.res.used" class="mut">Израсходовано зелий: {{ d.res.used }}</div>
           <div v-if="d.res.up" style="color:var(--ac2)">{{ d.res.up > 0 ? 'Новая лига: ' : 'Вы перешли в лигу: ' }}<GI :n="'league-' + LEAGUES[d.res.league].id" :s="20" :fb="LEAGUES[d.res.league].e" /> {{ LEAGUES[d.res.league].n }}</div>
