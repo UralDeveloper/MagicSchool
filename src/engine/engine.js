@@ -80,9 +80,11 @@ export const takeInbox = S => { const m = S.inbox || []; S.inbox = []; return m 
 /* ---------- вывод действия: уведомления и фазы анимации ---------- */
 const toast = t => { if (OUT) OUT.toasts.push(t) }
 const err = t => { if (OUT) { OUT.toasts.push(t); OUT.failed = true } return false }
-const fx = (kind, target, value, tone) => OUT.cur.events.push({ kind, target, value, tone })
+let QUIET = false   // быстрая охота: бой считается без анимаций и пауз
+const fx = (kind, target, value, tone) => { if (!QUIET) OUT.cur.events.push({ kind, target, value, tone }) }
 const snap = S => JSON.parse(JSON.stringify(S))
 function next(S, wait, withState) {
+  if (QUIET) return
   OUT.cur.wait = wait; if (withState) OUT.cur.state = snap(S)
   OUT.cur = { events: [], wait: 0 }; OUT.phases.push(OUT.cur)
 }
@@ -193,7 +195,7 @@ function applyItem(S, id, f) {
 }
 function startFight(S, z, ambush) {
   const Z = ZONES[z], m = Z.mons[rnd(0, Z.mons.length - 1)]
-  S.fight = { zone: z, mon: { ...m, cur: m.hp }, shield: 0, frozen: 0, evade: 0, cd: {}, over: null, reward: '', log: [m.e + ' ' + m.n + ' нападает!'] }
+  S.fight = { zone: z, mon: { ...m, cur: m.hp }, shield: 0, frozen: 0, evade: 0, cd: {}, over: null, reward: '', loot: null, log: [m.e + ' ' + m.n + ' нападает!'] }
   if (ambush) { monsterTurn(S, S.fight); checkEnd(S, S.fight); next(S, 600, true) }
 }
 // удар героя: бонус силы заклинаний и шанс крита от снаряжения
@@ -215,21 +217,57 @@ function monsterTurn(S, f) {
   if (f.shield > 0) { const a = Math.min(f.shield, d); f.shield -= a; d -= a; f.log.push('🛡️ Щит поглотил ' + a); fx('block', 'hero', a) }
   if (d > 0) { hurt(S, d); f.log.push(f.mon.e + ' ' + f.mon.n + ' бьёт: −' + d + ' ❤️'); fx('hit', 'hero', d) }
 }
+// награда за победу: общая для обычного и быстрого боя; структурированная добыча кладётся в f.loot
+function winFight(S, f) {
+  const m = f.mon, g = rnd(m.gold[0], m.gold[1]), got = [], rolls = S.luck ? 2 : 1, loot = { gold: g, xp: m.xp, items: {}, gear: [], lost: 0 }
+  for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < ch) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
+  for (const [id, ch] of GEAR_DROPS[m.id] || []) if (RNG() < ch * (rolls)) {
+    const inst = { id, up: 0 }
+    if (S.gear.length < GEAR_BAG) { S.gear.push(inst); got.push(EQUIP[id].e + ' ' + EQUIP[id].n); loot.gear.push({ id }) }
+    else { const v = gearValue(inst); addGold(S, v); got.push(EQUIP[id].n + ' (сумка полна, продано за ' + v + ' 🪙)'); loot.gear.push({ id, sold: v }) }
+  }
+  S.luck = false; addGold(S, g); gainXp(S, m.xp); S.stats.wins++
+  f.over = 'win'; f.loot = loot; f.reward = '+' + g + ' 🪙, +' + m.xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
+}
+function loseFight(S, f) {
+  const lost = Math.floor(S.gold * 0.1); S.gold -= lost; S.hp = Math.ceil(maxHp(S) * 0.3)
+  f.over = 'lose'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost }; f.reward = 'Вы потеряли ' + lost + ' 🪙'
+}
 function checkEnd(S, f) {
   if (f.over) return
-  if (f.mon.cur <= 0) {
-    const m = f.mon, g = rnd(m.gold[0], m.gold[1]), got = [], rolls = S.luck ? 2 : 1
-    for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < ch) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n) }
-    for (const [id, ch] of GEAR_DROPS[m.id] || []) if (RNG() < ch * (rolls)) {
-      const inst = { id, up: 0 }
-      if (S.gear.length < GEAR_BAG) { S.gear.push(inst); got.push(EQUIP[id].e + ' ' + EQUIP[id].n) } else { const v = gearValue(inst); addGold(S, v); got.push(EQUIP[id].n + ' (сумка полна, продано за ' + v + ' 🪙)') }
+  if (f.mon.cur <= 0) winFight(S, f)
+  else if (S.hp <= 0) loseFight(S, f)
+}
+// быстрая охота: автобой до конца по правилам арены (без зелий): щит -> лучшее по мане заклинание -> атака посохом
+function autoFight(S, f) {
+  QUIET = true
+  try {
+    const sp = SPELLS.filter(s => S.sk.spell.l >= s.lvl), lv = S.sk.spell.l, mpMax = maxMp(S)
+    const minCost = Math.min(...sp.filter(s => s.kind === 'dmg').map(s => s.mp), 99)
+    let round = 0, thaw = 0, sc = 0
+    while (!f.over && round < ARENA.rounds * 2) {
+      round++
+      S.mp = Math.min(mpMax, S.mp + Math.max(1, Math.round(mpMax * 0.04)))
+      for (const k of Object.keys(f.cd)) if (--f.cd[k] <= 0) delete f.cd[k]
+      const sh = sp.find(x => x.kind === 'shield'), st = sp.find(x => x.kind === 'evade'), mh = maxHp(S)
+      let act = false
+      if (sh && f.shield <= 0 && sc < 2 && S.mp >= sh.mp + (round === 1 ? 0 : minCost) && (round === 1 || S.hp < mh * 0.6)) { sc++; useMp(S, sh.mp); f.shield += Math.round(sh.v + sh.per * lv); S.stats.casts++; gainSkill(S, 'spell', 3); f.log.push('🛡️ Щит: ' + f.shield); act = true }
+      else if (st && f.evade <= 0 && S.mp >= st.mp && S.hp < mh * 0.5) { useMp(S, st.mp); f.evade += st.v; S.stats.casts++; gainSkill(S, 'spell', 3); f.log.push('🌀 Вы ускользаете от ударов'); act = true }
+      if (!act) {
+        let best = null, bs = -1
+        for (const x of sp) if (x.kind === 'dmg' && S.mp >= x.mp && !(f.cd[x.id] > 0)) { const c = x.v + x.per * lv + (x.freeze && f.frozen <= 0 && !thaw ? 10 : 0); if (c > bs) { bs = c; best = x } }
+        if (best) {
+          useMp(S, best.mp); if (best.cd) f.cd[best.id] = best.cd + 1
+          heroHit(S, f, Math.round(best.v + best.per * lv), best.e + ' ' + best.n, best.id)
+          if (best.freeze && f.mon.cur > 0 && f.frozen <= 0 && !thaw) { f.frozen = best.freeze; f.log.push('❄️ Враг заморожен') }
+          S.stats.casts++; gainSkill(S, 'spell', 3)
+        } else heroHit(S, f, rnd(3, 5) + S.lvl, 'Вы бьёте посохом', 'phys')
+      }
+      if (f.mon.cur > 0) { thaw = f.frozen > 0 ? 1 : 0; monsterTurn(S, f) }
+      checkEnd(S, f); f.log = f.log.slice(-30)
     }
-    S.luck = false; addGold(S, g); gainXp(S, m.xp); S.stats.wins++
-    f.over = 'win'; f.reward = '+' + g + ' 🪙, +' + m.xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
-  } else if (S.hp <= 0) {
-    const lost = Math.floor(S.gold * 0.1); S.gold -= lost; S.hp = Math.ceil(maxHp(S) * 0.3)
-    f.over = 'lose'; f.reward = 'Вы потеряли ' + lost + ' 🪙'
-  }
+    if (!f.over) { f.over = 'flee'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.reward = 'Бой затянулся, вы отступили'; f.log.push('🏃 Бой затянулся') }
+  } finally { QUIET = false }
 }
 // ход боя: моё действие -> пауза -> ответ врага; результат отдаётся фазами для анимации
 function fightAct(S, fn) {
@@ -240,6 +278,12 @@ function fightAct(S, fn) {
   f.log = f.log.slice(-30)
   if (f.mon.cur > 0) { next(S, 850, true); monsterTurn(S, f); checkEnd(S, f); f.log = f.log.slice(-30); next(S, 600, true) }
   else { next(S, 500, true); fx('die', 'mon'); next(S, 700, false); checkEnd(S, f); f.log = f.log.slice(-30) }
+  return true
+}
+// проверки перед новой охотой из итогового окна: при отказе окно просто закрывается
+function huntReady(S, z) {
+  const bad = S.lvl < ZONES[z].lvl ? 'Нужен уровень ' + ZONES[z].lvl : S.hp < 1 ? 'Вы без сил — восстановитесь' : S.energy < 8 ? 'Не хватает энергии' : ''
+  if (bad) { if (S.fight && S.fight.over) S.fight = null; err(bad); return false }
   return true
 }
 const usable = r => r && (r.use || r.hp || r.mp || r.luck || r.evade)
@@ -490,6 +534,19 @@ const A = {
       gainSkill(S, 'herb', 4); toast('⛏️ Добыто: ' + got.join(' '))
     } else { const g = rnd(5, 15) * Z.lvl; addGold(S, g); toast('Нашли немного золота: +' + g + ' 🪙') }
   },
+  // быстрая охота: автобой; можно запускать и из итогового окна прошлого боя (оно закрывается)
+  quickHunt(S, W, z) {
+    if (!has(ZONES, z)) return err('Неверные данные')
+    if (S.fight && !S.fight.over) return err('Сначала закончите бой')
+    if (!huntReady(S, z)) return
+    S.fight = null; spend(S, 8); startFight(S, z, false); autoFight(S, S.fight)
+  },
+  continueHunt(S, W, z) {
+    if (!has(ZONES, z)) return err('Неверные данные')
+    if (!S.fight || !S.fight.over) return err('Бой не окончен')
+    if (!huntReady(S, z)) return
+    S.fight = null; spend(S, 8); startFight(S, z, false)
+  },
   attack(S) { return fightAct(S, f => { heroHit(S, f, rnd(3, 5) + S.lvl, 'Вы бьёте посохом', 'phys'); return true }) },
   cast(S, W, id, scroll) {
     const sp = SPELLS.find(x => x.id === id); if (!sp) return err('Неверные данные')
@@ -514,7 +571,7 @@ const A = {
   },
   flee(S) {
     const f = S.fight; if (!f || f.over) return err('Бой не идёт')
-    if (f.evade > 0 || RNG() < 0.7) { f.over = 'flee'; f.log.push('🏃 Вы сбежали') }
+    if (f.evade > 0 || RNG() < 0.7) { f.over = 'flee'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.log.push('🏃 Вы сбежали') }
     else { f.log.push('Не удалось сбежать!'); monsterTurn(S, f); checkEnd(S, f); next(S, 600, true) }
   },
   closeFight(S) { if (S.fight && S.fight.over) S.fight = null },

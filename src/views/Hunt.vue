@@ -4,6 +4,7 @@ import { useGame } from '../store'
 import Rich from '../components/Rich.vue'
 import { ZONES, SPELLS, RECIPES, ITEMS } from '../data'
 import Avatar from '../components/Avatar.vue'
+import FightResult from '../components/FightResult.vue'
 import Arena from '../components/Arena.vue'
 // картинки монстров: src/assets/monsters/<id>.webp (если файла нет — показываем эмодзи на фоне зоны)
 const pics = import.meta.glob('../assets/monsters/*.{webp,png,jpg,jpeg}', { eager: true, query: '?url', import: 'default' })
@@ -48,12 +49,8 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
       <div class="fxl"><span v-for="e in evs('hero')" :key="e.id" class="fnum" :class="[e.kind]" :style="{ left: e.x + '%' }">{{ e.kind === 'hit' ? '−' : e.kind === 'block' ? '−' : '' }}{{ e.value }}</span></div>
     </div>
 
-    <div v-if="f.over" class="card">
-      <h3>{{ f.over === 'win' ? '🏆 Победа!' : f.over === 'lose' ? '💀 Поражение' : '🏃 Бегство' }}</h3>
-      <div class="mut" style="margin-bottom:8px"><Rich :t="f.reward || 'Бой окончен'" /></div>
-      <button class="btn" style="width:100%" @click="g.act('closeFight')">Продолжить</button>
-    </div>
-    <template v-else>
+    <FightResult />
+    <template v-if="!f.over">
       <div class="card"><h3>Действия</h3><div class="acts">
         <button class="btn s" :disabled="ui.busy" @click="g.act('attack')"><GI n="ui-attack" :s="18" fb="🗡️" /> Атака</button>
         <button v-for="s in mine" :key="s.id" class="btn s g" :disabled="ui.busy || S.mp < s.mp || cd(s) > 0" @click="g.act('cast', s.id, false)"><GI :n="'spell-' + s.id" :s="20" :fb="s.e" /> {{ s.n }}<br><span class="mut" style="font-size:11px"><GI n="ui-mana" :s="12" fb="🔷" />{{ s.mp }}<template v-if="s.kind === 'dmg'"> · {{ dmg(s) }}</template> · <template v-if="cd(s) > 0">⏳{{ cd(s) }}</template><template v-else>КД {{ s.cd }}</template></span></button>
