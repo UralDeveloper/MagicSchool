@@ -198,3 +198,9 @@ body::before{content:'';position:fixed;top:0;bottom:0;left:50%;width:var(--w);tr
 /* кнопка цены в магазине: не сжимается, не переносится */
 .card .row>.btn.s{flex:none;white-space:nowrap;min-width:64px;display:inline-flex;align-items:center;justify-content:center;gap:4px;align-self:center}
 .card .row>.btn.s .gi{margin:0}
+
+/* Единый стиль кнопок: везде одна рамка action.webp; вторичные (.g, неактивные вкладки) — приглушённый тон */
+.btn,.btn.g,.btn.y,.btn.ok,.tabs button,.tabs button.on{background:url(./assets/ui/buttons/action.webp) center/100% 100% no-repeat;border:0;border-radius:0;color:#fff;font-weight:600;text-shadow:0 1px 2px #000a}
+.btn.g,.tabs button:not(.on){filter:saturate(.55) brightness(.8);color:#efe3c8}
+.tabs button{padding:10px 12px;font-size:14px}
+.btn:disabled{opacity:.55;filter:grayscale(.7) brightness(.8)}
