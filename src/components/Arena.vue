@@ -132,7 +132,7 @@ const ago = t => { const m = Math.max(0, Math.round((g.clock - t) / 60000)); ret
     <!-- Магазин -->
     <template v-else-if="sub === 'shop'">
       <div class="card"><div class="mut">Жетоны арены: <b>{{ fmt(tokens) }}</b>. Снаряжение арены нельзя создать в мастерской, только купить здесь. Сумка: {{ S.gear.length }}/{{ GEAR_BAG }}.</div></div>
-      <div v-for="it in gearShop" :key="it.id" class="card" :style="{ borderColor: RARITY[it.rarity].c }">
+      <div v-for="it in gearShop" :key="it.id" class="card" :data-hint="'arenashop:' + it.id" :style="{ borderColor: RARITY[it.rarity].c }">
         <div class="row"><GI :n="'gear-' + it.id" :s="48" :fb="it.e" />
           <div class="col"><b :style="{ color: RARITY[it.rarity].c }">{{ it.n }}</b>
             <div class="mut">{{ RARITY[it.rarity].n }} · {{ SLOTS[it.slot].n }} · ур. {{ it.lvl }}</div><div>{{ gline(it) }}</div></div>
@@ -140,7 +140,7 @@ const ago = t => { const m = Math.max(0, Math.round((g.clock - t) / 60000)); ret
         </div>
       </div>
       <div class="card"><h3>Расходники и редкости</h3>
-        <div v-for="o in consum" :key="o.id" class="item"><GI :n="o.item" :s="34" :fb="ITEMS[o.item].e" />
+        <div v-for="o in consum" :key="o.id" class="item" :data-hint="'arenashop:' + o.id"><GI :n="o.item" :s="34" :fb="ITEMS[o.item].e" />
           <div class="col">{{ ITEMS[o.item].n }} ×{{ o.qty }}<div class="mut" style="font-size:12px">у вас: {{ g.have(o.item) }}</div></div>
           <button class="btn s" :disabled="tokens < o.tok" @click="g.act('arenaBuy', o.id)">{{ o.tok }} <GI n="ui-token" :s="14" fb="🪙" /></button></div>
       </div>

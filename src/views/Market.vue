@@ -23,7 +23,7 @@ const first = computed(() => Object.keys(S.inv)[0])
       <div v-if="!first" class="mut">Склад пуст</div>
     </div>
     <div class="card"><h3>Купить травы</h3>
-      <div v-for="(v, id) in HERBS" :key="id" class="item">
+      <div v-for="(v, id) in HERBS" :key="id" class="item" :data-hint="'buyherb:' + id">
         <GI :n="id" :s="34" :fb="v.e" />
         <div class="col">{{ v.n }}<div class="mut">рынок {{ g.price(id) }} <span :class="g.trend(id) >= 0 ? 'up' : 'dn'">{{ g.trend(id) >= 0 ? '▲' : '▼' }}</span></div></div>
         <button class="btn s g" @click="g.act('buy', id)">{{ Math.round(g.price(id) * 1.35) }} <Icon name="pouch" :size="14" /></button>
@@ -40,7 +40,7 @@ const first = computed(() => Object.keys(S.inv)[0])
       </div>
       <div v-if="!mine.length" class="mut">Нет лотов. Выставьте предмет со склада.</div>
     </div>
-    <div class="card"><h3>Торги</h3>
+    <div class="card" data-hint="auction"><h3>Торги</h3>
       <div v-for="l in oth" :key="l.uid" class="item">
         <GI :n="l.id" :s="34" :fb="ITEMS[l.id].e" />
         <div class="col">{{ ITEMS[l.id].n }} ×{{ l.qty }}<div class="mut">{{ l.seller }} · ⏱{{ tm(l.end - g.clock) }} · цена ~{{ g.lotValue(l) }}</div>

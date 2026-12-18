@@ -21,11 +21,11 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
   </div>
 
   <template v-if="sub === 'garden'">
-    <div class="grid">
+    <div class="grid" data-hint="garden">
       <div v-for="(p, i) in S.plots" :key="i" class="plot">
         <template v-if="!p">
           <div class="mut">Пусто</div>
-          <template v-for="(v, k) in HERBS" :key="k"><span v-if="v.lvl <= S.sk.herb.l" class="chip" @click="g.act('plant', i, k)"><GI :n="k" :s="22" :fb="v.e" /> {{ v.seed }}<Icon name="pouch" :size="14" /></span></template>
+          <template v-for="(v, k) in HERBS" :key="k"><span v-if="v.lvl <= S.sk.herb.l" class="chip" :data-hint="'plant:' + k" @click="g.act('plant', i, k)"><GI :n="k" :s="22" :fb="v.e" /> {{ v.seed }}<Icon name="pouch" :size="14" /></span></template>
         </template>
         <template v-else-if="p.ready - g.clock > 0">
           <div class="e"><GI :n="p.h" :s="48" :fb="HERBS[p.h].e" /></div><b>{{ HERBS[p.h].n }}</b>
@@ -53,7 +53,7 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
       </div>
       <div v-if="!S.queue.length" class="mut">Котлы пусты</div>
     </div>
-    <div v-for="(r, k) in RECIPES" :key="k" class="card" :class="{ lock: S.sk[r.skill].l < r.lvl }">
+    <div v-for="(r, k) in RECIPES" :key="k" class="card" :class="{ lock: S.sk[r.skill].l < r.lvl }" :data-hint="'recipe:' + k">
       <div class="row" style="cursor:pointer" @click="tog('r' + k)"><GI :n="k" :s="44" :fb="r.e" />
         <div class="col"><b>{{ r.n }}</b> <span class="tag"><Icon :name="r.skill === 'spell' ? 'book' : 'potions'" :size="14" /> ур. {{ r.lvl }}</span>
           <div class="mut"><span v-for="(n, i) in r.ing" :key="i" style="margin-right:8px"><GI :n="i" :s="18" :fb="ITEMS[i].e" />{{ g.have(i) }}/{{ n }}</span>· ⏱{{ r.time }}с · <Icon name="energy" :size="14" />5</div>
@@ -70,7 +70,7 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
 
   <template v-else-if="sub === 'gear'">
     <div class="mut" style="margin-bottom:8px">Создаётся мгновенно из материалов с охоты. Надевать и улучшать — в «Профиль → Герой». В сумке {{ S.gear.length }}/{{ GEAR_BAG }}.</div>
-    <div v-for="it in gearList" :key="it.id" class="card" :class="{ lock: S.lvl < it.lvl }">
+    <div v-for="it in gearList" :key="it.id" class="card" :class="{ lock: S.lvl < it.lvl }" :data-hint="'craftgear:' + it.id">
       <div class="row" style="cursor:pointer" @click="tog('g' + it.id)"><GI :n="'gear-' + it.id" :s="44" :fb="it.e" />
         <div class="col"><b :style="{ color: RARITY[it.rarity].c }">{{ it.n }}</b> <span class="tag">{{ SLOTS[it.slot].n }} · ур. {{ it.lvl }}</span>
           <div class="gst">{{ gline(it) }}</div>

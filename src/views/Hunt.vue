@@ -26,7 +26,7 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
   <Banner v-if="!f && mode === 'hunt'" title="Охота" sub="Монстры, добыча и опыт" icon="trophy" />
   <div v-if="!f" class="tabs">
     <button :class="{ on: mode === 'hunt' }" @click="mode = 'hunt'"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>
-    <button :class="{ on: mode === 'arena' }" @click="mode = 'arena'"><GI n="ui-arena" :s="20" fb="🏟️" /> Арена</button>
+    <button data-hint="arena" :class="{ on: mode === 'arena' }" @click="mode = 'arena'"><GI n="ui-arena" :s="20" fb="🏟️" /> Арена</button>
   </div>
   <Arena v-if="!f && mode === 'arena'" />
   <!-- Бой -->
@@ -72,12 +72,12 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
   <!-- Выбор зоны -->
   <template v-else-if="mode === 'hunt'">
     <div class="card"><div class="mut">Охота стоит 8 энергии, добыча 6 (с шансом засады). Заклинания и щит работают только в бою. Здоровье и мана восстанавливаются со временем, быстрее — зельями.<span v-if="S.luck"><br>🍀 Удача: следующая победа даёт двойную добычу</span></div></div>
-    <div v-for="(z, k) in ZONES" :key="k" class="card" :class="{ lock: S.lvl < z.lvl }">
+    <div v-for="(z, k) in ZONES" :key="k" class="card" :class="{ lock: S.lvl < z.lvl }" :data-hint="'zone:' + k">
       <div class="row sp"><h3><GI :n="'zone-' + k" :s="34" :fb="z.e" /> {{ z.n }}</h3><span class="tag">{{ S.lvl < z.lvl ? '🔒 ' : '' }}ур. {{ z.lvl }}</span></div>
       <div class="mut">Монстры: <span v-for="m in z.mons" :key="m.id" class="mchip"><img v-if="pic(m.id)" :src="pic(m.id)" class="mthumb"><template v-else>{{ m.e }}</template> {{ m.n }}</span><br>Ресурсы: <GI v-for="r in z.gather" :key="r[0]" :n="r[0]" :s="22" :fb="ITEMS[r[0]].e" /></div>
       <div class="row" style="margin-top:8px">
-        <button class="btn col" :disabled="S.lvl < z.lvl" @click="g.act('hunt', k)"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>
-        <button class="btn g col" :disabled="S.lvl < z.lvl" @click="g.act('gather', k)"><GI n="ui-gather" :s="20" fb="⛏️" /> Добыча</button>
+        <button class="btn col" :data-hint="'hunt:' + k" :disabled="S.lvl < z.lvl" @click="g.act('hunt', k)"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>
+        <button class="btn g col" :data-hint="'gather:' + k" :disabled="S.lvl < z.lvl" @click="g.act('gather', k)"><GI n="ui-gather" :s="20" fb="⛏️" /> Добыча</button>
       </div>
     </div>
   </template>

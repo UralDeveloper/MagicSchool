@@ -18,6 +18,7 @@ export const useGame = defineStore('game', () => {
   const tab = ref('school')
   const subs = reactive({})
   const modal = ref(null)
+  const hint = ref(null)          // подсветка на экране: {tab, subs, sel, fb, text, until}
   const ready = computed(() => !!S.name)
   let skew = 0                    // серверное время минус локальное
   let W = { lots: [] }            // мир аукциона (только локальный режим)
@@ -60,6 +61,14 @@ export const useGame = defineStore('game', () => {
     const a = target === 'mon' ? fightUi.monAnim : fightUi.heroAnim; a.type = ANIM[kind] || kind; a.n = id
   }
   const resetFx = () => { fightUi.events = []; fightUi.monAnim.type = ''; fightUi.heroAnim.type = '' }
+
+  /* ---- переход с подсветкой (Альманах и т.п.): t = {tab, subs?, sel, fb?, text} ---- */
+  function goTo(t) {
+    tab.value = t.tab
+    for (const [k, v] of Object.entries(t.subs || {})) subs[k] = v
+    modal.value = null
+    hint.value = { ...t, subs: { ...(t.subs || {}) }, until: Date.now() + 8000 }
+  }
 
   /* ---- применение состояния ---- */
   function apply(state) {
@@ -141,5 +150,5 @@ export const useGame = defineStore('game', () => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); poll() } })
   }
 
-  return { S, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
+  return { S, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, hint, goTo, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
 })

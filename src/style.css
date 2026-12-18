@@ -219,3 +219,12 @@ body::before{content:'';position:fixed;top:0;bottom:0;left:50%;width:var(--w);tr
 *::-webkit-scrollbar-thumb:hover{background:linear-gradient(#ffd36b,#b88a3e)}
 *::-webkit-scrollbar-corner{background:transparent}
 .tabs{scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+
+/* альманах и подсветка «нажмите здесь» */
+.alm{padding:8px 10px;margin-bottom:8px;border-radius:12px;background:#ffffff0d}
+.alm-src{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin-top:6px;padding:7px 9px;border-radius:9px;border:1px solid #d9a85a33;background:#2a205099;color:var(--tx);font:inherit;font-size:13px}
+.alm-src:active{background:var(--ac)}.alm-src.lock{opacity:.6}.alm-src em{color:var(--ac2);font-style:normal}.alm-src .go{color:var(--ac2);font-size:18px}
+.hint-pulse{outline:2.5px solid #ffd36b;outline-offset:3px;border-radius:12px;animation:hpulse 1s ease-in-out infinite}
+@keyframes hpulse{0%,100%{box-shadow:0 0 0 0 #ffd36b99,0 0 10px #ffd36b66}50%{box-shadow:0 0 0 9px #ffd36b00,0 0 22px #ffd36bcc}}
+.hint-plaque{position:fixed;z-index:25;transform:translateX(-50%);max-width:260px;padding:6px 11px;border-radius:10px;background:#2a2050;border:1.5px solid #ffd36b;color:#fff;font-size:13px;font-weight:600;text-align:center;box-shadow:0 4px 14px #000a;pointer-events:none;animation:hpl .4s ease-out}
+@keyframes hpl{from{opacity:0;margin-top:6px}to{opacity:1;margin-top:0}}

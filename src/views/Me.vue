@@ -22,6 +22,7 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
   </div>
   <HeroGear v-if="sub === 'hero'" />
   <template v-else>
+  <div class="card row sp"><div><h3><Icon name="book" :size="24" /> Альманах</h3><div class="mut">Где добыть травы, материалы, зелья и снаряжение</div></div><button class="btn y" @click="g.modal = { type: 'almanac' }">Открыть</button></div>
   <div class="card row sp"><div><h3><Icon name="gift" :size="24" /> Ежедневный бонус</h3><div class="mut">Серия: {{ S.streak }} дн.</div></div><button class="btn y" :disabled="done" @click="g.act('daily')">{{ done ? 'Получено' : 'Забрать' }}</button></div>
   <div class="card row sp"><div><h3><Icon name="energy" :size="24" /> Энергия</h3><div class="mut">+50 энергии за 3 <Icon name="diamond" :size="14" /></div></div><button class="btn g" @click="g.act('buyEnergy')">Купить</button></div>
   <div class="card"><h3><Icon name="inventory" :size="24" /> Склад</h3>
