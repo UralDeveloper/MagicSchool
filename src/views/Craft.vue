@@ -20,38 +20,38 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
       <div v-for="(p, i) in S.plots" :key="i" class="plot">
         <template v-if="!p">
           <div class="mut">Пусто</div>
-          <template v-for="(v, k) in HERBS" :key="k"><span v-if="v.lvl <= S.sk.herb.l" class="chip" @click="g.act('plant', i, k)">{{ v.e }} {{ v.seed }}<Icon name="pouch" :size="14" /></span></template>
+          <template v-for="(v, k) in HERBS" :key="k"><span v-if="v.lvl <= S.sk.herb.l" class="chip" @click="g.act('plant', i, k)"><GI :n="k" :s="22" :fb="v.e" /> {{ v.seed }}<Icon name="pouch" :size="14" /></span></template>
         </template>
         <template v-else-if="p.ready - g.clock > 0">
-          <div class="e">🌱</div><b>{{ HERBS[p.h].n }}</b>
+          <div class="e"><GI n="herb" :s="48" fb="🌱" /></div><b>{{ HERBS[p.h].n }}</b>
           <div class="bar"><i :style="{ width: (p.t - (p.ready - g.clock)) / p.t * 100 + '%' }"></i></div>
           <div class="mut">{{ tm(p.ready - g.clock) }}</div>
-          <button class="btn s g" @click="g.act('fast', 'plot', i)">⏩ 1💎</button>
+          <button class="btn s g" @click="g.act('fast', 'plot', i)"><GI n="ui-fast" :s="16" fb="⏩" /> 1<Icon name="diamond" :size="14" /></button>
         </template>
         <template v-else>
-          <div class="e">{{ HERBS[p.h].e }}</div><b>{{ HERBS[p.h].n }}</b>
+          <div class="e"><GI :n="p.h" :s="56" :fb="HERBS[p.h].e" /></div><b>{{ HERBS[p.h].n }}</b>
           <div><button class="btn s ok" @click="g.act('harvest', i)">Собрать</button></div>
         </template>
       </div>
     </div>
-    <button v-if="S.plots.length < 8" class="btn g" style="width:100%;margin-top:10px" @click="g.act('buyPlot')">➕ Грядка — {{ plotCost.toLocaleString('ru') }} <Icon name="pouch" :size="14" /></button>
+    <button v-if="S.plots.length < 8" class="btn g" style="width:100%;margin-top:10px" @click="g.act('buyPlot')"><Icon name="add" :size="16" /> Грядка — {{ plotCost.toLocaleString('ru') }} <Icon name="pouch" :size="14" /></button>
     <div class="mut" style="margin-top:8px">Новые травы открываются с ростом навыка «Травничество»</div>
   </template>
 
   <template v-else-if="sub === 'lab'">
     <div class="card"><h3><Icon name="alchemy" :size="24" /> Котлы ({{ S.queue.length }}/{{ slots }})</h3>
       <div v-for="(q, i) in S.queue" :key="i" class="item">
-        <span class="ic">{{ RECIPES[q.r].e }}</span>
+        <GI :n="q.r" :s="34" :fb="RECIPES[q.r].e" />
         <div class="col">{{ RECIPES[q.r].n }}<div class="mut">{{ q.ready > g.clock ? tm(q.ready - g.clock) : 'готово' }}</div></div>
-        <button v-if="q.ready > g.clock" class="btn s g" @click="g.act('fast', 'q', i)">⏩ 1💎</button>
+        <button v-if="q.ready > g.clock" class="btn s g" @click="g.act('fast', 'q', i)"><GI n="ui-fast" :s="16" fb="⏩" /> 1<Icon name="diamond" :size="14" /></button>
         <button v-else class="btn s ok" @click="g.act('collect', i)">Забрать</button>
       </div>
       <div v-if="!S.queue.length" class="mut">Котлы пусты</div>
     </div>
     <div v-for="(r, k) in RECIPES" :key="k" class="card" :class="{ lock: S.sk[r.skill].l < r.lvl }">
-      <div class="row"><span class="ic" style="font-size:30px">{{ r.e }}</span>
-        <div class="col"><b>{{ r.n }}</b> <span class="tag">{{ SK[r.skill].e }} ур. {{ r.lvl }}</span>
-          <div class="mut"><span v-for="(n, i) in r.ing" :key="i" style="margin-right:8px">{{ ITEMS[i].e }}{{ g.have(i) }}/{{ n }}</span>· ⏱{{ r.time }}с · ~{{ g.price(k) }}<Icon name="pouch" :size="14" /></div>
+      <div class="row"><GI :n="k" :s="44" :fb="r.e" />
+        <div class="col"><b>{{ r.n }}</b> <span class="tag"><Icon :name="r.skill === 'spell' ? 'book' : 'potions'" :size="14" /> ур. {{ r.lvl }}</span>
+          <div class="mut"><span v-for="(n, i) in r.ing" :key="i" style="margin-right:8px"><GI :n="i" :s="18" :fb="ITEMS[i].e" />{{ g.have(i) }}/{{ n }}</span>· ⏱{{ r.time }}с · ~{{ g.price(k) }}<Icon name="pouch" :size="14" /></div>
         </div>
         <button class="btn s" :disabled="!can(r)" @click="g.act('brew', k)">Создать</button>
       </div>
@@ -59,9 +59,9 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
   </template>
 
   <template v-else>
-    <div class="row sp" style="margin-bottom:8px"><span class="mut">Выполнено: {{ S.stats.orders }} · Репутация ⭐{{ S.rep }}</span><button class="btn s g" @click="g.act('reroll')">🔄 1💎</button></div>
+    <div class="row sp" style="margin-bottom:8px"><span class="mut">Выполнено: {{ S.stats.orders }} · Репутация <Icon name="gold-star" :size="14" />{{ S.rep }}</span><button class="btn s g" @click="g.act('reroll')"><Icon name="refresh" :size="14" /> 1<Icon name="diamond" :size="14" /></button></div>
     <div v-for="(o, i) in S.orders" :key="o.who + o.exp" class="card"><div class="row">
-      <span class="ic" style="font-size:30px">{{ ITEMS[o.id].e }}</span>
+      <GI :n="o.id" :s="44" :fb="ITEMS[o.id].e" />
       <div class="col"><b>{{ ITEMS[o.id].n }} ×{{ o.qty }}</b>
         <div class="mut">{{ o.who }} · осталось {{ tm(o.exp - g.clock) }}</div>
         <div>Награда: <b style="color:var(--ac2)">{{ o.pay }} <Icon name="pouch" :size="14" /></b> · у вас {{ g.have(o.id) }}</div></div>

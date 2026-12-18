@@ -22,7 +22,7 @@ watch(() => g.tab, () => { if (view.value) view.value.scrollTop = 0 })
 </script>
 
 <template>
-  <div v-if="g.loading" class="loading">🔮 Загрузка…</div>
+  <div v-if="g.loading" class="loading">Загрузка…</div>
   <template v-else-if="g.ready">
     <TopBar ref="top" />
     <main id="view" ref="view"><component :is="NAV.find(n => n[0] === g.tab)[3]" /></main>

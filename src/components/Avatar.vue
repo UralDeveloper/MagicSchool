@@ -10,6 +10,6 @@ const src = computed(() => failed.value ? '' : (props.photo || (props.self && g.
 <template>
   <span class="avatar" :style="{ width: size + 'px', height: size + 'px', fontSize: size * 0.55 + 'px' }">
     <img v-if="src" :src="src" referrerpolicy="no-referrer" draggable="false" @error="failed = true">
-    <template v-else>{{ g.FAC[fac || g.S.fac]?.e }}</template>
+    <GI v-else :n="'fac-' + (fac || g.S.fac)" :s="size * 0.8" :fb="g.FAC[fac || g.S.fac]?.e" />
   </span>
 </template>

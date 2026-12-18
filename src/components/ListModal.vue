@@ -6,7 +6,7 @@ import Select from './Select.vue'
 import NumberInput from './NumberInput.vue'
 const g = useGame()
 const id = ref(g.modal.id || Object.keys(g.S.inv)[0]), qty = ref(1), p = ref(g.price(id.value)), dur = ref(120)
-const items = computed(() => Object.entries(g.S.inv).map(([k, n]) => ({ value: k, label: `${ITEMS[k].e} ${ITEMS[k].n} (×${n})` })))
+const items = computed(() => Object.entries(g.S.inv).map(([k, n]) => ({ value: k, icon: k, fb: ITEMS[k].e, label: `${ITEMS[k].n} (×${n})` })))
 const times = [{ value: 60, label: '1 минута' }, { value: 120, label: '2 минуты' }, { value: 240, label: '4 минуты' }]
 watch(id, v => { p.value = g.price(v) * 1; qty.value = 1 })
 </script>

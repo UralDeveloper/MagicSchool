@@ -28,15 +28,15 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
         <div v-else class="big">{{ f.mon.e }}</div>
       </div>
       <div class="fxl"><span v-for="e in evs('mon')" :key="e.id" class="fnum" :class="[e.kind, 't-' + e.tone]" :style="{ left: e.x + '%' }">{{ e.kind === 'hit' ? '−' : '' }}{{ e.value }}</span></div>
-      <div class="mname"><b>{{ f.mon.n }}</b><div class="bar hp"><i :style="{ width: f.mon.cur / f.mon.hp * 100 + '%' }"></i></div><div class="mut">{{ f.mon.cur }}/{{ f.mon.hp }}<span v-if="f.frozen"> · ❄️ заморожен</span></div></div>
+      <div class="mname"><b>{{ f.mon.n }}</b><div class="bar hp"><i :style="{ width: f.mon.cur / f.mon.hp * 100 + '%' }"></i></div><div class="mut">{{ f.mon.cur }}/{{ f.mon.hp }}<span v-if="f.frozen"> · <GI n="ui-frozen" :s="14" fb="❄️" /> заморожен</span></div></div>
     </div>
     <div class="hero" :key="'h' + ui.heroAnim.n" :class="ui.heroAnim.type && 'h-' + ui.heroAnim.type">
       <Avatar self :size="44" />
       <div class="col">
         <div class="bar hp"><i :style="{ width: S.hp / g.maxHp * 100 + '%' }"></i></div>
-        <div class="row sp" style="font-size:12px;margin-top:2px"><span>{{ S.hp }}/{{ g.maxHp }}</span><span>🔷 {{ S.mp }}/{{ g.maxMp }}</span><span v-if="f.shield">🛡️ {{ f.shield }}</span><span v-if="f.evade">💨 ×{{ f.evade }}</span></div>
+        <div class="row sp" style="font-size:12px;margin-top:2px"><span>{{ S.hp }}/{{ g.maxHp }}</span><span><GI n="ui-mana" :s="14" fb="🔷" /> {{ S.mp }}/{{ g.maxMp }}</span><span v-if="f.shield"><GI n="ui-shield" :s="14" fb="🛡️" /> {{ f.shield }}</span><span v-if="f.evade"><GI n="ui-evade" :s="14" fb="💨" /> ×{{ f.evade }}</span></div>
       </div>
-      <div class="fxl"><span v-for="e in evs('hero')" :key="e.id" class="fnum" :class="[e.kind]" :style="{ left: e.x + '%' }">{{ e.kind === 'hit' ? '−' : e.kind === 'block' ? '🛡️ −' : '' }}{{ e.value }}</span></div>
+      <div class="fxl"><span v-for="e in evs('hero')" :key="e.id" class="fnum" :class="[e.kind]" :style="{ left: e.x + '%' }">{{ e.kind === 'hit' ? '−' : e.kind === 'block' ? '−' : '' }}{{ e.value }}</span></div>
     </div>
 
     <div v-if="f.over" class="card">
@@ -46,15 +46,15 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
     </div>
     <template v-else>
       <div class="card"><h3>Действия</h3><div class="acts">
-        <button class="btn s" :disabled="ui.busy" @click="g.act('attack')">🗡️ Атака</button>
-        <button v-for="s in mine" :key="s.id" class="btn s g" :disabled="ui.busy || S.mp < s.mp" @click="g.act('cast', s.id, false)">{{ s.e }} {{ s.n }}<br><span class="mut" style="font-size:11px">🔷{{ s.mp }}<template v-if="s.kind === 'dmg'"> · {{ dmg(s) }}</template></span></button>
-        <button class="btn s g" :disabled="ui.busy" @click="g.act('flee')">🏃 Бежать</button>
+        <button class="btn s" :disabled="ui.busy" @click="g.act('attack')"><GI n="ui-attack" :s="18" fb="🗡️" /> Атака</button>
+        <button v-for="s in mine" :key="s.id" class="btn s g" :disabled="ui.busy || S.mp < s.mp" @click="g.act('cast', s.id, false)"><GI :n="'spell-' + s.id" :s="20" :fb="s.e" /> {{ s.n }}<br><span class="mut" style="font-size:11px"><GI n="ui-mana" :s="12" fb="🔷" />{{ s.mp }}<template v-if="s.kind === 'dmg'"> · {{ dmg(s) }}</template></span></button>
+        <button class="btn s g" :disabled="ui.busy" @click="g.act('flee')"><GI n="ui-flee" :s="18" fb="🏃" /> Бежать</button>
       </div></div>
       <div v-if="scrolls.length" class="card"><h3><Icon name="scroll" :size="24" /> Свитки</h3><div class="acts">
-        <button v-for="s in scrolls" :key="s.id" class="btn s y" :disabled="ui.busy" @click="g.act('cast', s.id, true)">{{ s.e }} {{ s.n }} ×{{ g.have(s.scroll) }}</button>
+        <button v-for="s in scrolls" :key="s.id" class="btn s y" :disabled="ui.busy" @click="g.act('cast', s.id, true)"><GI :n="s.scroll" :s="20" :fb="s.e" /> {{ s.n }} ×{{ g.have(s.scroll) }}</button>
       </div></div>
       <div v-if="potions.length" class="card"><h3><Icon name="potions" :size="24" /> Зелья</h3><div class="acts">
-        <button v-for="k in potions" :key="k" class="btn s g" :disabled="ui.busy" @click="g.act('item', k)">{{ ITEMS[k].e }} {{ ITEMS[k].n }} ×{{ S.inv[k] }}</button>
+        <button v-for="k in potions" :key="k" class="btn s g" :disabled="ui.busy" @click="g.act('item', k)"><GI :n="k" :s="20" :fb="ITEMS[k].e" /> {{ ITEMS[k].n }} ×{{ S.inv[k] }}</button>
       </div></div>
     </template>
     <div class="card"><div ref="logEl" class="log"><div v-for="(l, i) in f.log" :key="i">{{ l }}</div></div></div>
@@ -62,13 +62,13 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
 
   <!-- Выбор зоны -->
   <template v-else>
-    <div class="card"><div class="mut">Охота стоит ⚡8, добыча ⚡6 (с шансом засады). Заклинания и щит работают только в бою. Здоровье и мана восстанавливаются со временем, быстрее — зельями.<span v-if="S.luck"><br>🍀 Удача: следующая победа даёт двойную добычу</span></div></div>
+    <div class="card"><div class="mut">Охота стоит 8 энергии, добыча 6 (с шансом засады). Заклинания и щит работают только в бою. Здоровье и мана восстанавливаются со временем, быстрее — зельями.<span v-if="S.luck"><br>🍀 Удача: следующая победа даёт двойную добычу</span></div></div>
     <div v-for="(z, k) in ZONES" :key="k" class="card" :class="{ lock: S.lvl < z.lvl }">
-      <div class="row sp"><h3>{{ z.e }} {{ z.n }}</h3><span class="tag">{{ S.lvl < z.lvl ? '🔒 ' : '' }}ур. {{ z.lvl }}</span></div>
-      <div class="mut">Монстры: {{ z.mons.map(m => m.e + ' ' + m.n).join(', ') }}<br>Ресурсы: {{ z.gather.map(r => ITEMS[r[0]].e).join(' ') }}</div>
+      <div class="row sp"><h3><GI :n="'zone-' + k" :s="34" :fb="z.e" /> {{ z.n }}</h3><span class="tag">{{ S.lvl < z.lvl ? '🔒 ' : '' }}ур. {{ z.lvl }}</span></div>
+      <div class="mut">Монстры: <span v-for="m in z.mons" :key="m.id" class="mchip"><img v-if="pic(m.id)" :src="pic(m.id)" class="mthumb"><template v-else>{{ m.e }}</template> {{ m.n }}</span><br>Ресурсы: <GI v-for="r in z.gather" :key="r[0]" :n="r[0]" :s="22" :fb="ITEMS[r[0]].e" /></div>
       <div class="row" style="margin-top:8px">
-        <button class="btn col" :disabled="S.lvl < z.lvl" @click="g.act('hunt', k)">⚔️ Охота</button>
-        <button class="btn g col" :disabled="S.lvl < z.lvl" @click="g.act('gather', k)">⛏️ Добыча</button>
+        <button class="btn col" :disabled="S.lvl < z.lvl" @click="g.act('hunt', k)"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>
+        <button class="btn g col" :disabled="S.lvl < z.lvl" @click="g.act('gather', k)"><GI n="ui-gather" :s="20" fb="⛏️" /> Добыча</button>
       </div>
     </div>
   </template>

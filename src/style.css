@@ -148,3 +148,10 @@ select,input{border-color:#d9a85a66;background:linear-gradient(#2a2050,#1e1738)}
 @keyframes pulse{0%{transform:scale(1)}40%{transform:scale(1.03)}100%{transform:scale(1)}}
 @keyframes floatUp{0%{transform:translate(-50%,10px) scale(.6);opacity:0}15%{transform:translate(-50%,0) scale(1.2);opacity:1}100%{transform:translate(-50%,-60px) scale(1);opacity:0}}
 @keyframes flash{0%{opacity:1}100%{opacity:0}}
+
+.gi{display:inline-block;vertical-align:middle;object-fit:contain;flex:none}
+.gi-fb{text-align:center;line-height:1}
+.sel-l{display:inline-flex;align-items:center;gap:8px}.sel-opt{display:flex;align-items:center;gap:8px}
+.mchip{display:inline-flex;align-items:center;gap:4px;margin-right:8px}.mthumb{width:22px;height:22px;border-radius:50%;object-fit:cover;border:1px solid #d9a85a88}
+.btn .gi,.chip .gi,.tabs .gi{margin-top:-2px}
+.plot .e .gi{filter:drop-shadow(0 3px 4px #000a)}

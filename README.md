@@ -1,4 +1,4 @@
-# Magic School
+# Lunaris Academy
 
 Браузерная RPG про школу магии: учёба, травы и зелья, заказы, рынок, аукцион и бизнес. Рассчитана на Telegram Mini App.
 
