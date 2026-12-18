@@ -50,7 +50,7 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
     <div v-for="(r, k) in RECIPES" :key="k" class="card" :class="{ lock: S.sk[r.skill].l < r.lvl }">
       <div class="row"><span class="ic" style="font-size:30px">{{ r.e }}</span>
         <div class="col"><b>{{ r.n }}</b> <span class="tag">{{ SK[r.skill].e }} ур. {{ r.lvl }}</span>
-          <div class="mut"><span v-for="(n, i) in r.ing" :key="i" style="margin-right:8px">{{ HERBS[i].e }}{{ g.have(i) }}/{{ n }}</span>· ⏱{{ r.time }}с · ~{{ g.price(k) }}🪙</div>
+          <div class="mut"><span v-for="(n, i) in r.ing" :key="i" style="margin-right:8px">{{ ITEMS[i].e }}{{ g.have(i) }}/{{ n }}</span>· ⏱{{ r.time }}с · ~{{ g.price(k) }}🪙</div>
         </div>
         <button class="btn s" :disabled="!can(r)" @click="g.act('brew', k)">Создать</button>
       </div>

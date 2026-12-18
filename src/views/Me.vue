@@ -17,7 +17,7 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
   <div class="card"><h3>🎒 Склад</h3>
     <div v-for="(n, id) in S.inv" :key="id" class="item">
       <span class="ic">{{ ITEMS[id].e }}</span><div class="col">{{ ITEMS[id].n }} ×{{ n }}</div>
-      <button v-if="RECIPES[id]?.use" class="btn s g" @click="g.act('use', id)">Выпить</button>
+      <button v-if="RECIPES[id] && (RECIPES[id].use || RECIPES[id].hp || RECIPES[id].mp || RECIPES[id].luck)" class="btn s g" @click="g.act('use', id)">Выпить</button>
       <button class="btn s g" @click="g.modal = { type: 'list', id }">🔨</button>
     </div>
     <div v-if="!Object.keys(S.inv).length" class="mut">Пусто</div>

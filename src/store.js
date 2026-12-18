@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, ref, computed } from 'vue'
-import { FAC, SK, HERBS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS } from './data'
+import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES } from './data'
 import { rnd, uid } from './utils'
 import { hap, tgUser } from './tg'
 import api from './api'
@@ -9,6 +9,7 @@ const fresh = (name = '', fac = 'fire') => ({
   v: 1, name, fac, lvl: 1, xp: 0, gold: 120, gems: 20, energy: 60, et: Date.now(), rep: 0,
   sk: { spell: { l: 1, xp: 0 }, potion: { l: 1, xp: 0 }, herb: { l: 1, xp: 0 } },
   inv: { moon: 2, dew: 2 }, plots: [null, null], queue: [], orders: [], biz: {}, bizAt: Date.now(),
+  hp: 60, mp: 25, ht: Date.now(), mt: Date.now(), fight: null, luck: false,
   lots: [], daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0 }
 })
 
@@ -24,6 +25,8 @@ export const useGame = defineStore('game', () => {
   /* ---- вспомогательное ---- */
   const toast = t => { const id = uid(); toasts.value.push({ id, t }); setTimeout(() => { toasts.value = toasts.value.filter(x => x.id !== id) }, 2500) }
   const maxEn = computed(() => 100 + (S.lvl - 1) * 5)
+  const maxHp = computed(() => 50 + (S.lvl - 1) * 10)
+  const maxMp = computed(() => 20 + S.sk.spell.l * 5)
   const regenMs = computed(() => REGEN * (S.fac === 'air' ? 0.75 : 1))
   const title = computed(() => TITLES[Math.min(TITLES.length - 1, Math.floor((S.lvl - 1) / 3))])
   const have = id => S.inv[id] || 0
@@ -43,10 +46,19 @@ export const useGame = defineStore('game', () => {
     if (S.energy >= maxEn.value) S.et = Date.now()
     S.energy -= n; return true
   }
+  function regen(cur, max, key, ms) {
+    const t = Date.now()
+    if (S[cur] >= max) { S[key] = t; return }
+    const g = Math.floor((t - S[key]) / ms)
+    if (g > 0) { S[cur] = Math.min(max, S[cur] + g); S[key] += g * ms; if (S[cur] >= max) S[key] = t }
+  }
+  const refreshVitals = () => { regen('hp', maxHp.value, 'ht', 8000); regen('mp', maxMp.value, 'mt', 5000) }
+  function hurt(n) { refreshVitals(); if (S.hp >= maxHp.value) S.ht = Date.now(); S.hp = Math.max(0, S.hp - n) }
+  function useMp(n) { refreshVitals(); if (S.mp >= maxMp.value) S.mt = Date.now(); S.mp -= n }
   function addEnergy(n) { refreshEnergy(); S.energy = Math.min(maxEn.value, S.energy + n) }
   function gainXp(n) {
     S.xp += n
-    while (S.xp >= S.lvl * 100) { S.xp -= S.lvl * 100; S.lvl++; S.gems += 2; S.energy = maxEn.value; toast('🎉 Уровень ' + S.lvl + '! +2 💎'); hap('heavy') }
+    while (S.xp >= S.lvl * 100) { S.xp -= S.lvl * 100; S.lvl++; S.gems += 2; S.energy = maxEn.value; S.hp = maxHp.value; S.mp = maxMp.value; toast('🎉 Уровень ' + S.lvl + '! +2 💎'); hap('heavy') }
   }
   function gainSkill(k, n) {
     const bonus = (k === 'spell' && S.fac === 'fire') || (k === 'potion' && S.fac === 'water') ? 1.1 : 1
@@ -78,7 +90,7 @@ export const useGame = defineStore('game', () => {
   const lotValue = l => price(l.id) * l.qty
   const nextBid = l => l.leader ? Math.ceil(l.bid * 1.1) : l.bid
   function genLot() {
-    const ids = Object.keys(ITEMS), id = ids[rnd(0, ids.length - 1)], qty = id in HERBS ? rnd(3, 8) : rnd(1, 3)
+    const ids = Object.keys(ITEMS), id = ids[rnd(0, ids.length - 1)], qty = id in HERBS ? rnd(3, 8) : id in MATS ? rnd(2, 5) : rnd(1, 3)
     const l = { id, qty, seller: NPC[rnd(0, NPC.length - 1)], end: Date.now() + rnd(60, 240) * 1000, leader: null, uid: uid() }
     l.bid = Math.round(lotValue(l) * (0.5 + Math.random() * 0.2)); return l
   }
@@ -106,6 +118,50 @@ export const useGame = defineStore('game', () => {
   function collectBiz(silent) {
     const g = Math.floor(bizPending.value); S.bizAt = Date.now()
     if (g > 0) { addGold(g); if (!silent) { toast('+' + g + ' 🪙 с бизнеса'); hap() } }
+  }
+
+  /* ---- бой ---- */
+  function applyItem(id, f) {
+    const r = RECIPES[id], msg = []
+    if (r.use) { addEnergy(r.use); msg.push('⚡+' + r.use) }
+    if (r.hp) { S.hp = Math.min(maxHp.value, S.hp + r.hp); msg.push('❤️+' + r.hp) }
+    if (r.mp) { S.mp = Math.min(maxMp.value, S.mp + r.mp); msg.push('🔷+' + r.mp) }
+    if (r.luck) { S.luck = true; msg.push('🍀 удача на след. победу') }
+    if (r.evade) { f.evade += r.evade; msg.push('👻 невидимость') }
+    toast(r.e + ' ' + msg.join(' ')); if (f) f.log.push(r.e + ' ' + r.n + ': ' + msg.join(' '))
+  }
+  function startFight(z, ambush) {
+    const Z = ZONES[z], m = Z.mons[rnd(0, Z.mons.length - 1)]
+    S.fight = { zone: z, mon: { ...m, cur: m.hp }, shield: 0, frozen: 0, evade: 0, over: null, reward: '', log: [m.e + ' ' + m.n + ' нападает!'] }
+    if (ambush) { monsterTurn(S.fight); checkEnd(S.fight) }
+  }
+  function hit(f, d, label) { f.mon.cur = Math.max(0, f.mon.cur - d); f.log.push(label + ': −' + d) }
+  function monsterTurn(f) {
+    if (f.mon.cur <= 0) return
+    if (f.frozen > 0) { f.frozen--; f.log.push('❄️ ' + f.mon.n + ' скован льдом'); return }
+    if (f.evade > 0) { f.evade--; f.log.push('💨 Вы уклонились от удара'); return }
+    let d = rnd(f.mon.atk[0], f.mon.atk[1])
+    if (f.shield > 0) { const a = Math.min(f.shield, d); f.shield -= a; d -= a; f.log.push('🛡️ Щит поглотил ' + a) }
+    if (d > 0) { hurt(d); f.log.push(f.mon.e + ' ' + f.mon.n + ' бьёт: −' + d + ' ❤️') }
+  }
+  function checkEnd(f) {
+    if (f.over) return
+    if (f.mon.cur <= 0) {
+      const m = f.mon, g = rnd(m.gold[0], m.gold[1]), got = [], rolls = S.luck ? 2 : 1
+      for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (Math.random() < ch) { const n = rnd(a, b); give(id, n); got.push(ITEMS[id].e + '×' + n) }
+      S.luck = false; addGold(g); gainXp(m.xp); hap('medium')
+      f.over = 'win'; f.reward = '+' + g + ' 🪙, +' + m.xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
+    } else if (S.hp <= 0) {
+      const lost = Math.floor(S.gold * 0.1); S.gold -= lost; S.hp = Math.ceil(maxHp.value * 0.3)
+      f.over = 'lose'; f.reward = 'Вы потеряли ' + lost + ' 🪙'; hap('heavy')
+    }
+  }
+  function fightAct(fn) {
+    const f = S.fight; if (!f || f.over) return
+    if (fn(f) === false) return
+    f.log = f.log.slice(-8)
+    if (f.mon.cur > 0) monsterTurn(f)
+    checkEnd(f); f.log = f.log.slice(-8)
   }
 
   /* ---- действия ---- */
@@ -171,9 +227,57 @@ export const useGame = defineStore('game', () => {
       S.gold -= p; give(id, 1)
     },
     use(id) {
-      const r = RECIPES[id]; if (!r || !r.use || !have(id)) return
-      take(id, 1); addEnergy(r.use); toast('⚡ +' + r.use + ' энергии')
+      const r = RECIPES[id]; if (!r || !have(id) || !(r.use || r.hp || r.mp || r.luck)) return
+      applyItem(id); take(id, 1)
     },
+    /* ---- охота ---- */
+    hunt(z) {
+      const Z = ZONES[z]; if (S.fight) return toast('Сначала закончите бой')
+      if (S.lvl < Z.lvl) return toast('Нужен уровень ' + Z.lvl)
+      if (S.hp < 1) return toast('Вы без сил — восстановитесь')
+      if (!spend(8)) return
+      startFight(z, false)
+    },
+    gather(z) {
+      const Z = ZONES[z]; if (S.fight) return toast('Сначала закончите бой')
+      if (S.lvl < Z.lvl) return toast('Нужен уровень ' + Z.lvl)
+      if (!spend(6)) return
+      const r = Math.random()
+      if (r < 0.2) { toast('⚠️ Засада!'); return startFight(z, true) }
+      if (r < 0.75) {
+        const got = []; Z.gather.slice().sort(() => Math.random() - .5).slice(0, rnd(1, 2)).forEach(([id, a, b]) => { const n = rnd(a, b); give(id, n); got.push(ITEMS[id].e + '×' + n) })
+        gainSkill('herb', 4); toast('⛏️ Добыто: ' + got.join(' '))
+      } else { const g = rnd(5, 15) * Z.lvl; addGold(g); toast('Нашли немного золота: +' + g + ' 🪙') }
+      hap()
+    },
+    attack() { fightAct(f => { const d = rnd(3, 5) + S.lvl; hit(f, d, 'Вы бьёте посохом'); return true }) },
+    cast(id, scroll) {
+      const sp = SPELLS.find(x => x.id === id)
+      fightAct(f => {
+        if (scroll) { if (!have(sp.scroll)) return false } else {
+          if (S.sk.spell.l < sp.lvl) { toast('Нужен уровень ' + sp.lvl); return false }
+          refreshVitals(); if (S.mp < sp.mp) { toast('🔷 Не хватает маны'); return false }
+        }
+        if (scroll) take(sp.scroll, 1); else useMp(sp.mp)
+        const lv = S.sk.spell.l
+        if (sp.kind === 'dmg') { hit(f, Math.round(sp.v + sp.per * lv), sp.e + ' ' + sp.n); if (sp.freeze) { f.frozen = sp.freeze; f.log.push('❄️ Враг заморожен') } }
+        else if (sp.kind === 'shield') { f.shield += Math.round(sp.v + sp.per * lv); f.log.push('🛡️ Щит: ' + f.shield) }
+        else if (sp.kind === 'evade') { f.evade += sp.v; f.log.push('🌀 Вы ускользаете от ударов') }
+        gainSkill('spell', 3); return true
+      })
+    },
+    item(id) {
+      fightAct(f => {
+        if (!have(id)) return false
+        applyItem(id, f); take(id, 1); return true
+      })
+    },
+    flee() {
+      const f = S.fight; if (!f || f.over) return
+      if (f.evade > 0 || Math.random() < 0.7) { f.over = 'flee'; f.log.push('🏃 Вы сбежали') }
+      else { f.log.push('Не удалось сбежать!'); monsterTurn(f); checkEnd(f) }
+    },
+    closeFight() { if (S.fight && S.fight.over) S.fight = null },
     bid(u) {
       const l = S.lots.find(x => x.uid === u); if (!l || l.leader === 'me') return
       const b = nextBid(l); if (S.gold < b) return toast('Не хватает золота')
@@ -206,7 +310,7 @@ export const useGame = defineStore('game', () => {
   /* ---- жизненный цикл ---- */
   function tick() {
     if (!ready.value) return
-    clock.value = Date.now(); refreshEnergy(); tickOrders(); tickLots()
+    clock.value = Date.now(); refreshEnergy(); refreshVitals(); tickOrders(); tickLots()
   }
   function create(name, fac) {
     Object.assign(S, fresh(name.trim() || 'Волшебник', fac)); ready.value = true; tickOrders(); tickLots(); api.save(S); hap('medium')
@@ -219,5 +323,5 @@ export const useGame = defineStore('game', () => {
   }
   const act = (name, ...args) => { A[name](...args); if (ready.value) { tickOrders(); api.save(S) } }
 
-  return { S, ready, clock, toasts, tab, subs, modal, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
+  return { S, ready, maxHp, maxMp, refreshVitals, ZONES, SPELLS, clock, toasts, tab, subs, modal, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
 })

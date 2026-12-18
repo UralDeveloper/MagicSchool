@@ -14,9 +14,10 @@ const hint = (k, t) => t === 'lec' ? '⚡5' : t === 'prac' ? '⚡15 · 🪙10' :
     </div>
   </div>
   <div class="card"><h3>📖 Книга заклинаний</h3>
-    <div v-for="[l, n, e] in SPELLS" :key="n" class="item" :class="{ lock: S.sk.spell.l < l }">
-      <span class="ic">{{ e }}</span><div class="col">{{ n }}</div>
-      <span v-if="S.sk.spell.l >= l" class="tag up">изучено</span><span v-else class="tag">🔒 ур. {{ l }}</span>
+    <div v-for="sp in SPELLS" :key="sp.id" class="item" :class="{ lock: S.sk.spell.l < sp.lvl }">
+      <span class="ic">{{ sp.e }}</span><div class="col">{{ sp.n }}<div class="mut">{{ sp.d }} · 🔷{{ sp.mp }}<template v-if="sp.kind === 'dmg'"> · урон {{ Math.round(sp.v + sp.per * S.sk.spell.l) }}</template><template v-else-if="sp.kind === 'shield'"> · щит {{ Math.round(sp.v + sp.per * S.sk.spell.l) }}</template></div></div>
+      <span v-if="S.sk.spell.l >= sp.lvl" class="tag up">изучено</span><span v-else class="tag">🔒 ур. {{ sp.lvl }}</span>
     </div>
+    <div class="mut" style="margin-top:6px">Заклинания работают в бою на вкладке «Охота». Свитки кастуют заклинание без маны и без требования уровня.</div>
   </div>
 </template>

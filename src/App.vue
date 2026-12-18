@@ -5,13 +5,14 @@ import TopBar from './components/TopBar.vue'
 import Welcome from './components/Welcome.vue'
 import ListModal from './components/ListModal.vue'
 import School from './views/School.vue'
+import Hunt from './views/Hunt.vue'
 import Craft from './views/Craft.vue'
 import Market from './views/Market.vue'
 import Biz from './views/Biz.vue'
 import Me from './views/Me.vue'
 
 const g = useGame()
-const NAV = [['school', '🎓', 'Школа', School], ['craft', '⚗️', 'Ремесло', Craft], ['market', '⚖️', 'Рынок', Market], ['biz', '🏛️', 'Бизнес', Biz], ['me', '🧙', 'Профиль', Me]]
+const NAV = [['school', '🎓', 'Школа', School], ['hunt', '🗡️', 'Охота', Hunt], ['craft', '⚗️', 'Ремесло', Craft], ['market', '⚖️', 'Рынок', Market], ['biz', '🏛️', 'Бизнес', Biz], ['me', '🧙', 'Профиль', Me]]
 const view = ref(null), top = ref(null)
 onMounted(() => g.init())
 const fit = () => nextTick(() => { if (top.value) document.documentElement.style.setProperty('--topH', top.value.$el.offsetHeight + 'px') })
