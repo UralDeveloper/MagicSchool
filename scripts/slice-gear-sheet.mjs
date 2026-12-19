@@ -39,7 +39,7 @@ async function cut(left, top, width, height, name, tol, size = 256) {
     comps.push(cells)
   }
   const big = Math.max(...comps.map(c => c.length))
-  for (const c of comps) if (c.length < big * 0.08) for (const k of c) alpha[k] = 0
+  for (const c of comps) if (c.length < big * 0.25) for (const k of c) alpha[k] = 0
   // сглаживание края: убрать одиночные пиксели, чуть размыть
   const mo = await sharp(alpha, { raw: { width: W, height: H, channels: 1 } }).median(5).blur(0.8).toColourspace('b-w').raw().toBuffer({ resolveWithObject: true })
   const mask = mo.data, mc = mo.info.channels
@@ -53,7 +53,8 @@ async function cut(left, top, width, height, name, tol, size = 256) {
 fs.mkdirSync(OUT, { recursive: true })
 for (const [y0, y1, ids] of ROWS)
   for (let i = 0; i < ids.length; i++) {
-    const l = Math.round(i * cw), r = Math.round((i + 1) * cw)
+    const w = ids.length === 6 ? 1274 / 6 : cw   // в рядах из 6 предметов колонки уже (справа плитки слотов)
+    const l = Math.round(i * w), r = Math.round((i + 1) * w)
     await cut(l, y0, r - l, y1 - y0, ids[i], 7)
   }
 for (const [n, x, y, w] of SLOTS)
