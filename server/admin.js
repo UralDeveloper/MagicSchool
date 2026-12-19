@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
     },
     resetHero: S => { for (const k of Object.keys(S)) delete S[k]; Object.assign(S, E.newState('', 'fire', Date.now())) }
   }
-  const row = id => db.prepare('SELECT tg_id,name,username,level,gold,created,updated,version FROM players WHERE tg_id=?').get(id)
+  const row = id => db.prepare('SELECT tg_id AS id,name,username,level,gold,created,updated,version FROM players WHERE tg_id=?').get(id)
 
   const bossInfo = now => { const slot = bossSlot(now), id = bossOf(slot); return { slot, id, name: BOSSES[id] && BOSSES[id].n, endsAt: (slot + 1) * BOSS_MS } }
 
