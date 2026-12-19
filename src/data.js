@@ -1,3 +1,4 @@
+import { FSPELLS } from './talents.js'
 // Факультеты: числа (доли) настраиваются в админке; описание d строится из них
 const pc = v => Math.round(v * 100)
 export const FAC = {
@@ -53,7 +54,8 @@ export const SPELLS = [
   { id: 'frost', cd: 2, lvl: 5, n: 'Ледяная стрела', e: '❄️', mp: 10, kind: 'dmg', v: 12, per: 2.5, freeze: 1, scroll: 's_frost', d: 'Урон и заморозка на ход' },
   { id: 'fireball', cd: 3, lvl: 8, n: 'Огненный шар', e: '🔥', mp: 16, kind: 'dmg', v: 28, per: 3, scroll: 's_fireball', d: 'Мощный урон' },
   { id: 'meteor', cd: 3, lvl: 12, n: 'Метеор', e: '☄️', mp: 30, kind: 'dmg', v: 60, per: 4, scroll: 's_meteor', d: 'Разрушительный удар' },
-  { id: 'step', cd: 3, lvl: 16, n: 'Пространственный шаг', e: '🌀', mp: 14, kind: 'evade', v: 2, per: 0, d: 'Уклон от двух атак' }
+  { id: 'step', cd: 3, lvl: 16, n: 'Пространственный шаг', e: '🌀', mp: 14, kind: 'evade', v: 2, per: 0, d: 'Уклон от двух атак' },
+  ...FSPELLS   // факультетские заклинания (src/talents.js)
 ]
 export const ZONES = {
   forest: { n: 'Тёмный лес', e: '🌲', lvl: 1, d: 'Старый лес у стен академии: волки и гоблины, дерево, шкуры и первые травы. Хорошее место для новичка.',

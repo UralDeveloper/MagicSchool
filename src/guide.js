@@ -28,7 +28,7 @@ export const STEPS = [
 
 // Открытия по уровням: строятся из данных игры. src — чей уровень нужен, lvl — какой, tab — куда перейти
 const U = []
-for (const sp of SPELLS) if (sp.lvl > 1) U.push({ id: 'spell:' + sp.id, src: 'spell', lvl: sp.lvl, tab: 'hunt', gi: 'spell-' + sp.id, group: 'Заклинания', title: 'Заклинание «' + sp.n + '»', text: sp.d + '. Работает в бою на вкладке «Бои», расходует ' + sp.mp + ' маны.' })
+for (const sp of SPELLS) if (sp.lvl > 1 && !sp.fac) U.push({ id: 'spell:' + sp.id, src: 'spell', lvl: sp.lvl, tab: 'hunt', gi: 'spell-' + sp.id, group: 'Заклинания', title: 'Заклинание «' + sp.n + '»', text: sp.d + '. Работает в бою на вкладке «Бои», расходует ' + sp.mp + ' маны.' })
 for (const [k, h] of Object.entries(HERBS)) if (h.lvl > 1) U.push({ id: 'herb:' + k, src: 'herb', lvl: h.lvl, tab: 'craft', gi: k, group: 'Травы', title: 'Новая трава: ' + h.n, text: 'Можно сажать в саду. Растёт ' + h.grow + ' с, семена стоят ' + h.seed + ' золота.' })
 for (const [k, r] of Object.entries(RECIPES)) if (r.lvl > 1) U.push({ id: 'recipe:' + k, src: r.skill, lvl: r.lvl, tab: 'craft', gi: k, group: 'Рецепты', title: 'Рецепт: ' + r.n, text: 'Появился в лаборатории вкладки «Ремесло».' })
 for (const [k, z] of Object.entries(ZONES)) if (z.lvl > 1) U.push({ id: 'zone:' + k, src: 'char', lvl: z.lvl, tab: 'hunt', gi: 'zone-' + k, group: 'Зоны охоты', title: z.n, text: 'Новая зона охоты: сильнее монстры, ценнее добыча.' })

@@ -4,9 +4,12 @@ import { SK, SPELLS, LESSONS, examChance } from '../data'
 import { dh } from '../utils'
 import Icon from '../components/Icon.vue'
 import Quests from '../components/Quests.vue'
+import { spellOk, spMp } from '../talents'
+import { computed } from 'vue'
 const ICO = { spell: 'book', potion: 'potions', herb: 'herb' }
 const g = useGame(), S = g.S
 const wait = (k, t) => Math.max(0, ((S.lcd && S.lcd[k + '_' + t]) || 0) - g.clock)
+const book = computed(() => SPELLS.filter(sp => spellOk(S, sp)))
 const chance = k => Math.round(examChance(S.sk[k].l) * 100)
 </script>
 <template>
@@ -21,10 +24,10 @@ const chance = k => Math.round(examChance(S.sk[k].l) * 100)
     </div>
   </div>
   <div class="card"><h3><Icon name="book" :size="24" /> Книга заклинаний</h3>
-    <div v-for="sp in SPELLS" :key="sp.id" class="item" :class="{ lock: S.sk.spell.l < sp.lvl }">
-      <GI :n="'spell-' + sp.id" :s="36" :fb="sp.e" /><div class="col">{{ sp.n }}<div class="mut">{{ sp.d }} · <GI n="ui-mana" :s="13" fb="🔷" />{{ sp.mp }}<template v-if="sp.kind === 'dmg'"> · урон {{ Math.round(sp.v + sp.per * S.sk.spell.l) }}</template><template v-else-if="sp.kind === 'shield'"> · щит {{ Math.round(sp.v + sp.per * S.sk.spell.l) }}</template></div></div>
+    <div v-for="sp in book" :key="sp.id" class="item" :class="{ lock: S.sk.spell.l < sp.lvl }">
+      <GI :n="'spell-' + sp.id" :s="36" :fb="sp.e" /><div class="col">{{ sp.n }}<div class="mut">{{ sp.d }} · <GI n="ui-mana" :s="13" fb="🔷" />{{ spMp(S, sp) }}<template v-if="sp.kind === 'dmg'"> · урон {{ Math.round(sp.v + sp.per * S.sk.spell.l) }}</template><template v-else-if="sp.kind === 'shield'"> · щит {{ Math.round(sp.v + sp.per * S.sk.spell.l) }}</template><template v-else-if="sp.kind === 'heal'"> · лечение {{ Math.round(sp.v + sp.per * S.sk.spell.l) }}</template><template v-if="sp.fac"> · {{ g.FAC[sp.fac].e }}</template></div></div>
       <span v-if="S.sk.spell.l >= sp.lvl" class="tag up">изучено</span><span v-else class="tag">🔒 ур. {{ sp.lvl }}</span>
     </div>
-    <div class="mut" style="margin-top:6px">Заклинания работают в бою на вкладке «Бои». Свитки кастуют заклинание без маны и без требования уровня.</div>
+    <div class="mut" style="margin-top:6px">Заклинания работают в бою на вкладке «Бои». Свитки кастуют заклинание без маны и без требования уровня. Факультетские заклинания доступны только своему факультету, таланты — в Профиле.</div>
   </div>
 </template>

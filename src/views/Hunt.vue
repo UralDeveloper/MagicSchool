@@ -11,6 +11,7 @@ import BossCard from '../components/BossCard.vue'
 import Dungeons from '../components/Dungeons.vue'
 import { pic } from '../monpic'
 import { zoneInfo } from '../almanac'
+import { spellOk, spMp } from '../talents'
 const openZ = ref(''), togZ = k => openZ.value = openZ.value === k ? '' : k
 const zinfo = Object.fromEntries(Object.keys(ZONES).map(k => [k, zoneInfo(k)]))
 const mpic = m => pic(m.boss ? 'boss-' + m.id : m.id)
@@ -20,7 +21,7 @@ const ui = g.fightUi
 const evs = t => ui.events.filter(e => e.target === t)
 const f = computed(() => S.fight)
 const cd = s => (S.fight && S.fight.cd && S.fight.cd[s.id] || 0) - 0
-const mine = computed(() => SPELLS.filter(s => S.sk.spell.l >= s.lvl))
+const mine = computed(() => SPELLS.filter(s => S.sk.spell.l >= s.lvl && spellOk(S, s)))
 const scrolls = computed(() => SPELLS.filter(s => s.scroll && g.have(s.scroll)))
 const potions = computed(() => Object.keys(S.inv).filter(k => RECIPES[k] && (RECIPES[k].hp || RECIPES[k].mp || RECIPES[k].use || RECIPES[k].evade || RECIPES[k].luck)))
 const mode = computed({ get: () => (g.subs.hunt === 'arena' && !g.on('arena') ? 'hunt' : g.subs.hunt) || 'hunt', set: v => g.subs.hunt = v })
@@ -47,13 +48,13 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
       </div>
       <div class="fxl"><span v-for="e in evs('mon')" :key="e.id" class="fnum" :class="[e.kind, 't-' + e.tone]" :style="{ left: e.x + '%' }">{{ e.kind === 'hit' ? '−' : '' }}{{ e.value }}</span></div>
       <div v-if="f.mon.warn && !f.over" class="bwarn">{{ f.mon.warn }}</div>
-      <div class="mname"><b><template v-if="f.boss">👑 </template>{{ f.mon.n }}</b><div class="bar hp"><i :style="{ width: f.mon.cur / f.mon.hp * 100 + '%' }"></i></div><div class="mut">{{ f.mon.cur }}/{{ f.mon.hp }}<span v-if="f.frozen"> · <GI n="ui-frozen" :s="14" fb="❄️" /> заморожен</span><span v-if="f.mon.armor > 0"> · 🛡️ барьер {{ f.mon.armor }}</span><span v-if="f.mon.enr"> · 😡 ярость</span></div></div>
+      <div class="mname"><b><template v-if="f.boss">👑 </template>{{ f.mon.n }}</b><div class="bar hp"><i :style="{ width: f.mon.cur / f.mon.hp * 100 + '%' }"></i></div><div class="mut">{{ f.mon.cur }}/{{ f.mon.hp }}<span v-if="f.frozen"> · <GI n="ui-frozen" :s="14" fb="❄️" /> заморожен</span><span v-if="f.mon.armor > 0"> · 🛡️ барьер {{ f.mon.armor }}</span><span v-if="f.mon.enr"> · 😡 ярость</span><span v-if="f.dots && f.dots.burn"> · 🔥 горит</span><span v-if="f.dots && f.dots.poison"> · ☠️ яд</span><span v-if="f.b && f.b.vuln"> · 💢 уязвим</span><span v-if="f.b && f.b.weak"> · 🌿 опутан</span></div></div>
     </div>
     <div class="hero" :key="'h' + ui.heroAnim.n" :class="ui.heroAnim.type && 'h-' + ui.heroAnim.type">
       <Avatar self :size="44" />
       <div class="col">
         <div class="bar hp"><i :style="{ width: S.hp / g.maxHp * 100 + '%' }"></i></div>
-        <div class="row sp" style="font-size:12px;margin-top:2px"><span>{{ S.hp }}/{{ g.maxHp }}</span><span><GI n="ui-mana" :s="14" fb="🔷" /> {{ S.mp }}/{{ g.maxMp }}</span><span v-if="f.shield"><GI n="ui-shield" :s="14" fb="🛡️" /> {{ f.shield }}</span><span v-if="f.evade"><GI n="ui-evade" :s="14" fb="💨" /> ×{{ f.evade }}</span></div>
+        <div class="row sp" style="font-size:12px;margin-top:2px"><span>{{ S.hp }}/{{ g.maxHp }}</span><span><GI n="ui-mana" :s="14" fb="🔷" /> {{ S.mp }}/{{ g.maxMp }}</span><span v-if="f.shield"><GI n="ui-shield" :s="14" fb="🛡️" /> {{ f.shield }}</span><span v-if="f.evade"><GI n="ui-evade" :s="14" fb="💨" /> ×{{ f.evade }}</span><span v-for="(b, k) in (f.b || {})" :key="k">{{ ({ amp: '⬆️', fire: '🔥', skin: '🗿', dodge: '🌬️', vuln: '', weak: '' })[k] }}{{ ['amp', 'fire', 'skin', 'dodge'].includes(k) ? (b.n + 'х') : '' }}</span></div>
       </div>
       <div class="fxl"><span v-for="e in evs('hero')" :key="e.id" class="fnum" :class="[e.kind]" :style="{ left: e.x + '%' }">{{ e.kind === 'hit' ? '−' : e.kind === 'block' ? '−' : '' }}{{ e.value }}</span></div>
     </div>
@@ -62,7 +63,7 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
     <template v-if="!f.over">
       <div class="card"><h3>Действия</h3><div class="acts">
         <button class="btn s" :disabled="ui.busy" @click="g.act('attack')"><GI n="ui-attack" :s="18" fb="🗡️" /> Атака</button>
-        <button v-for="s in mine" :key="s.id" class="btn s g" :disabled="ui.busy || S.mp < s.mp || cd(s) > 0" @click="g.act('cast', s.id, false)"><GI :n="'spell-' + s.id" :s="20" :fb="s.e" /> {{ s.n }}<br><span class="mut" style="font-size:11px"><GI n="ui-mana" :s="12" fb="🔷" />{{ s.mp }}<template v-if="s.kind === 'dmg'"> · {{ dmg(s) }}</template> · <template v-if="cd(s) > 0">⏳{{ cd(s) }}</template><template v-else>КД {{ s.cd }}</template></span></button>
+        <button v-for="s in mine" :key="s.id" class="btn s g" :disabled="ui.busy || S.mp < spMp(S, s) || cd(s) > 0" @click="g.act('cast', s.id, false)"><GI :n="'spell-' + s.id" :s="20" :fb="s.e" /> {{ s.n }}<br><span class="mut" style="font-size:11px"><GI n="ui-mana" :s="12" fb="🔷" />{{ spMp(S, s) }}<template v-if="s.kind === 'dmg' || s.kind === 'heal' || s.kind === 'shield'"> · {{ dmg(s) }}</template> · <template v-if="cd(s) > 0">⏳{{ cd(s) }}</template><template v-else>КД {{ s.cd }}</template></span></button>
         <button class="btn s g" :disabled="ui.busy" @click="g.act('flee')"><GI n="ui-flee" :s="18" fb="🏃" /> Бежать</button>
       </div></div>
       <div v-if="scrolls.length" class="card"><h3><Icon name="scroll" :size="24" /> Свитки</h3><div class="acts">

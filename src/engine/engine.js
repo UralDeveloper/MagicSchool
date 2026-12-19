@@ -5,6 +5,7 @@ import { ACH, achRank, achGold, achGems, besList, BES_GOLD } from '../achievemen
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 import { Q_DONE, dailyList, weeklyList, dailyReward, dailyBonus, weeklyReward, weeklyBonus, dayOfQ, weekOfQ } from '../quests.js'
 import { DG, DIFFS, DUNGEONS, dgLevel, dgPlan, dgMonster } from '../dungeons.js'
+import { talentBonus, talBlock, talRank, talSpent, resetCost, facCost, facReadyAt, facBlock, defaultTf, cleanTf, cleanTal, TALENTS, spellOk, spMp, elOf } from '../talents.js'
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
 const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max
@@ -20,7 +21,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg()
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -41,6 +42,7 @@ export function migrate(raw, now = Date.now()) {
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 200); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); cleanAch(S); S.dg = cleanDg(S, now)
+  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S)
   S.q = cleanQuests(raw && raw.q, S.stats, now)
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
   for (const id of Object.keys(S.biz)) {   // бизнес: уровень не выше BIZ_MAX, за лишние уровни возвращается половина затрат
@@ -99,13 +101,14 @@ function cleanEquip(e) {
 export function gearTotals(S) {
   const t = { sp: 0, hp: 0, mp: 0, def: 0, dodge: 0, crit: 0 }
   for (const k of Object.keys(SLOTS)) { const g = S.equip && S.equip[k]; if (g) for (const [a, v] of Object.entries(gearStats(g))) t[a] += v }
-  t.dodge = Math.min(CAP.dodge, t.dodge); t.crit = Math.min(CAP.crit, t.crit)
+  const tb = talentBonus(S); t.def += tb.def
+  t.dodge = Math.min(CAP.dodge, t.dodge + tb.dodge); t.crit = Math.min(CAP.crit, t.crit + tb.crit)
   return t
 }
 export const defCut = S => { const d = gearTotals(S).def; return d / (d + 60) }   // доля поглощаемого урона
 export const maxEn = S => SCHOOL.enBase + (S.lvl - 1) * SCHOOL.enPer
-export const maxHp = S => SCHOOL.hpBase + (S.lvl - 1) * SCHOOL.hpPer + gearTotals(S).hp
-export const maxMp = S => SCHOOL.mpBase + S.sk.spell.l * SCHOOL.mpPer + gearTotals(S).mp
+export const maxHp = S => { const b = SCHOOL.hpBase + (S.lvl - 1) * SCHOOL.hpPer; return b + Math.round(b * talentBonus(S).hp) + gearTotals(S).hp }
+export const maxMp = S => { const b = SCHOOL.mpBase + S.sk.spell.l * SCHOOL.mpPer; return b + Math.round(b * talentBonus(S).mp) + gearTotals(S).mp }
 export const regenMs = S => REGEN.en * (S.fac === 'air' ? 1 - FAC.air.regen : 1)
 export const title = S => has(COS_TITLES, S.ttl) && (S.titles || []).includes(S.ttl) ? COS_TITLES[S.ttl].n : TITLES[Math.min(TITLES.length - 1, Math.floor((S.lvl - 1) / SCHOOL.titleStep))]
 const have = (S, id) => S.inv[id] || 0
@@ -257,11 +260,13 @@ function startFight(S, z, ambush) {
   if (ambush) { monsterTurn(S, S.fight); checkEnd(S, S.fight); next(S, 600, true) }
 }
 // удар героя: бонус силы заклинаний и шанс крита от снаряжения
-function heroHit(S, f, d, label, tone) {
-  const t = gearTotals(S); d = Math.round(d * (1 + t.sp / 100))
-  if (t.crit > 0 && RNG() < t.crit / 100) { d = Math.round(d * 1.5); label += ' (крит!)'; fx('crit', 'mon', 'Крит!') }
+function heroHit(S, f, d, label, tone, cb = 0) {
+  const t = gearTotals(S), vu = f.b && f.b.vuln; d = Math.round(d * (1 + t.sp / 100) * (vu ? 1 + vu.p / 100 : 1))
+  const cr = Math.min(CAP.crit, t.crit + cb)
+  if (cr > 0 && RNG() < cr / 100) { d = Math.round(d * 1.5); label += ' (крит!)'; fx('crit', 'mon', 'Крит!') }
   const dd = hit(f, Math.max(1, d), label, tone), m = f.mon
   if (m.mirror && dd > 0) { const r = Math.max(1, Math.round(dd * (m.mirP || 0) / 100)); hurt(S, r); f.log.push('🪞 Зеркало вернуло вам урон: −' + r + ' ❤️'); fx('hit', 'hero', r) }
+  return dd
 }
 // удар по монстру; барьер босса поглощает урон первым. Возвращает урон, дошедший до здоровья
 function hit(f, d, label, tone = 'phys') {
@@ -286,13 +291,71 @@ function monsterTurn(S, f) {
 function monsterAttack(S, f, mult) {
   fx('lunge', 'mon'); next(S, 550, false)                 // замах врага
   if (f.evade > 0) { f.evade--; f.log.push('💨 Вы уклонились от удара'); fx('dodge', 'hero', 'Уворот!'); return 0 }
-  const gt = gearTotals(S)
-  if (gt.dodge > 0 && RNG() < gt.dodge / 100) { f.log.push('💨 Вы увернулись от удара'); fx('dodge', 'hero', 'Уворот!'); return 0 }
+  const gt = gearTotals(S), tb = talentBonus(S), bd = Math.min(CAP.dodge, gt.dodge + (f.b && f.b.dodge ? f.b.dodge.p : 0))
+  tide(S, f, tb)
+  if (bd > 0 && RNG() < bd / 100) { f.log.push('💨 Вы увернулись от удара'); fx('dodge', 'hero', 'Уворот!'); return 0 }
   let d = Math.round(rnd(f.mon.atk[0], f.mon.atk[1]) * mult)
   if (gt.def > 0) d = Math.max(1, Math.round(d * (1 - defCut(S))))
+  d = inMods(f, tb, d)
   if (f.shield > 0) { const a = Math.min(f.shield, d); f.shield -= a; d -= a; f.log.push('🛡️ Щит поглотил ' + a); fx('block', 'hero', a) }
-  if (d > 0) { hurt(S, d); f.log.push(f.mon.e + ' ' + f.mon.n + ' бьёт: −' + d + ' ❤️'); fx('hit', 'hero', d) }
+  if (d > 0) { hurt(S, d); f.log.push(f.mon.e + ' ' + f.mon.n + ' бьёт: −' + d + ' ❤️'); fx('hit', 'hero', d); if (S.hp > 0) tide(S, f, tb) }
   return d
+}
+/* ---------- таланты и факультетские заклинания в бою (данные — src/talents.js) ---------- */
+const HERO_SIDE = ['amp', 'fire', 'vuln']   // эффекты, которые работают на ходах героя (остальные — на ходе врага)
+// Прилив: раз за бой при здоровье ниже 30% щит 15% максимума здоровья
+function tide(S, f, tb) {
+  if (!tb.k.k_tide || f.td || S.hp <= 0 || S.hp >= maxHp(S) * 0.3) return
+  f.td = 1; const v = Math.round(maxHp(S) * 0.15); f.shield += v; f.log.push('🌊 Прилив: щит ' + v); fx('buff', 'hero', '🌊 +' + v)
+}
+// модификаторы входящего удара: Каменная кожа, Корни (враг), ключевые Корни и Мираж
+function inMods(f, tb, d) {
+  const b = f.b || {}
+  if (b.skin) d *= 1 - b.skin.p / 100
+  if (b.weak) d *= 1 - b.weak.p / 100
+  if (tb.k.k_roots && !f.rt) { f.rt = 1; d *= 0.75 }
+  if (tb.k.k_mirage && !f.mg) { f.mg = 1; d *= 0.5 }
+  return Math.max(1, Math.round(d))
+}
+// побочные эффекты заклинания: баффы/дебаффы, горение и яд (доля от нанесённого урона), ускорение
+function spellFx(S, f, sp, dd = 0) {
+  const k = talentBonus(S).k
+  if (sp.b) { const [nm, p, n] = sp.b; f.b = f.b || {}; f.b[nm] = { p, n: n + (HERO_SIDE.includes(nm) ? 1 : 0) }; f.log.push(sp.e + ' ' + sp.n + ': ' + sp.d); fx('buff', 'hero', sp.e) }
+  if (sp.dot && dd > 0) {
+    const [kd, p, n] = sp.dot; f.dots = f.dots || {}
+    f.dots[kd] = { d: Math.max(1, Math.round(dd * p / 100)), n: n + (kd === 'burn' ? (k.k_ash ? 1 : 0) : (k.k_spore ? 1 : 0)) }
+    f.log.push((kd === 'burn' ? '🔥 Цель горит' : '☠️ Цель отравлена') + ': ' + f.dots[kd].n + ' хода')
+  }
+  if (sp.haste) { for (const c of Object.keys(f.cd || {})) if (c !== sp.id && --f.cd[c] <= 0) delete f.cd[c]; f.log.push('⏩ Заклинания перезаряжаются быстрее'); fx('buff', 'hero', '⏩') }
+}
+// удар заклинанием: бонусы талантов и баффов стихии, затем побочные эффекты
+function spellHit(S, f, sp) {
+  const tb = talentBonus(S), k = tb.k, el = elOf(sp), b = f.b || {}
+  let m = 1 + (el ? tb[el] || 0 : 0)
+  if (el === 'fire' && b.fire) m += b.fire.p / 100
+  if (b.amp) m += b.amp.p / 100
+  if (sp.vsBurn && f.dots && f.dots.burn) m += sp.vsBurn / 100
+  if (k.k_frost && (f.frozen > 0 || sp.freeze)) m += 0.1
+  if (el === 'fire' && k.k_flash) { if ((f.fc || 0) >= 3) { m += 0.2; f.fc = 0 } else f.fc = (f.fc || 0) + 1 }
+  if (el === 'lightning' && k.k_storm) { f.lc = (f.lc || 0) + 1; if (f.lc % 3 === 0) m += 0.2 }
+  const dd = heroHit(S, f, Math.round((sp.v + sp.per * S.sk.spell.l) * m), sp.e + ' ' + sp.n, sp.id, sp.critB || 0)
+  spellFx(S, f, sp, dd)
+}
+// урон горения и яда по цели в начале хода врага
+function tickDots(S, f) {
+  if (!f.dots) return
+  const tb = talentBonus(S)
+  for (const kd of Object.keys(f.dots)) {
+    if (f.mon.cur <= 0) break
+    const x = f.dots[kd], d = Math.max(1, Math.round(x.d * (1 + (kd === 'burn' ? tb.burn : tb.poison))))
+    hit(f, d, kd === 'burn' ? '🔥 Горение' : '☠️ Яд', kd)
+    if (--x.n <= 0) delete f.dots[kd]
+  }
+}
+// конец раунда: время баффов и Источник (+2 маны)
+function endRound(S, f) {
+  if (f.b) for (const k of Object.keys(f.b)) if (--f.b[k].n <= 0) delete f.b[k]
+  if (S.hp > 0 && talentBonus(S).k.k_spring) S.mp = Math.min(maxMp(S), S.mp + 2)
 }
 /* ---------- боссы: особые механики (описание — BOSSES.mech в data.js) ---------- */
 const mechOf = (m, t) => m.mech && m.mech.find(x => x.t === t)
@@ -329,7 +392,7 @@ function startBoss(S, slot) {
 // награда за победу: общая для обычного и быстрого боя; структурированная добыча кладётся в f.loot
 function winFight(S, f) {
   if (f.dg) return dgWin(S, f)
-  const m = f.mon, g = rnd(m.gold[0], m.gold[1]), got = [], rolls = S.luck ? 2 : 1, loot = { gold: g, xp: m.xp, items: {}, gear: [], lost: 0 }
+  const m = f.mon, g = rnd(m.gold[0], m.gold[1]), got = [], rolls = S.luck ? 2 : 1, xp = Math.round(m.xp * (1 + talentBonus(S).xp)), loot = { gold: g, xp, items: {}, gear: [], lost: 0 }
   for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < ch) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
   for (const [id, ch] of (m.boss ? m.gear : GEAR_DROPS[m.id]) || []) if (RNG() < ch * (rolls)) {
     const inst = { id, up: 0 }
@@ -341,8 +404,8 @@ function winFight(S, f) {
     if (m.title && has(COS_TITLES, m.title) && !S.titles.includes(m.title)) { S.titles.push(m.title); loot.title = m.title; got.push('титул «' + COS_TITLES[m.title].n + '»') }
     if (S.boss) S.boss.res = 'win'
   }
-  S.luck = false; addGold(S, g); gainXp(S, m.xp); S.stats.wins++; { const bk = m.boss ? 'boss_' + m.id : m.id; S.bes[bk] = (S.bes[bk] || 0) + 1 }
-  f.over = 'win'; f.loot = loot; f.reward = '+' + g + ' 🪙, +' + m.xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
+  S.luck = false; addGold(S, g); gainXp(S, xp); S.stats.wins++; { const bk = m.boss ? 'boss_' + m.id : m.id; S.bes[bk] = (S.bes[bk] || 0) + 1 }
+  f.over = 'win'; f.loot = loot; f.reward = '+' + g + ' 🪙, +' + xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
 }
 function loseFight(S, f) {
   if (f.dg) return dgLose(S, f)
@@ -364,7 +427,7 @@ function checkEnd(S, f) {
 function autoFight(S, f) {
   QUIET = true
   try {
-    const sp = SPELLS.filter(s => S.sk.spell.l >= s.lvl), lv = S.sk.spell.l, mpMax = maxMp(S)
+    const sp = SPELLS.filter(s => S.sk.spell.l >= s.lvl && spellOk(S, s)), lv = S.sk.spell.l, mpMax = maxMp(S)
     const minCost = Math.min(...sp.filter(s => s.kind === 'dmg').map(s => s.mp), 99)
     let round = 0, thaw = 0, sc = 0
     while (!f.over && round < ARENA.rounds * 2) {
@@ -380,12 +443,13 @@ function autoFight(S, f) {
         for (const x of sp) if (x.kind === 'dmg' && S.mp >= x.mp && !(f.cd[x.id] > 0)) { const c = x.v + x.per * lv + (x.freeze && f.frozen <= 0 && !thaw ? 10 : 0); if (c > bs) { bs = c; best = x } }
         if (best) {
           useMp(S, best.mp); if (best.cd) f.cd[best.id] = best.cd + 1
-          heroHit(S, f, Math.round(best.v + best.per * lv), best.e + ' ' + best.n, best.id)
+          spellHit(S, f, best)
           if (best.freeze && f.mon.cur > 0 && f.frozen <= 0 && !thaw) freezeMon(f, best.freeze)
           S.stats.casts++; gainSkill(S, 'spell', SCHOOL.xpCast)
         } else heroHit(S, f, rnd(3, 5) + S.lvl, 'Вы бьёте посохом', 'phys')
       }
-      if (f.mon.cur > 0) { thaw = f.frozen > 0 ? 1 : 0; monsterTurn(S, f) }
+      tickDots(S, f)
+      if (f.mon.cur > 0) { thaw = f.frozen > 0 ? 1 : 0; monsterTurn(S, f); endRound(S, f) }
       checkEnd(S, f); f.log = f.log.slice(-30)
     }
     if (!f.over) { f.over = 'flee'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.reward = 'Бой затянулся, вы отступили'; f.log.push('🏃 Бой затянулся') }
@@ -395,11 +459,11 @@ function autoFight(S, f) {
 function fightAct(S, fn) {
   const f = S.fight; if (!f || f.over) return err('Бой не идёт')
   if (fn(f) === false) return false
-  reviveBoss(S, f)
+  tickDots(S, f); reviveBoss(S, f)
   if (!f.cd) f.cd = {}
   for (const k of Object.keys(f.cd)) if (--f.cd[k] <= 0) delete f.cd[k]
   f.log = f.log.slice(-30)
-  if (f.mon.cur > 0) { next(S, 850, true); monsterTurn(S, f); checkEnd(S, f); f.log = f.log.slice(-30); next(S, 600, true) }
+  if (f.mon.cur > 0) { next(S, 850, true); monsterTurn(S, f); endRound(S, f); checkEnd(S, f); f.log = f.log.slice(-30); next(S, 600, true) }
   else { next(S, 500, true); fx('die', 'mon'); next(S, 700, false); checkEnd(S, f); f.log = f.log.slice(-30) }
   return true
 }
@@ -499,7 +563,7 @@ function duelHit(A, D, dt, raw, label, tone) {
 }
 // ход бойца по общим правилам: зелье при нужде -> щит -> лучшее по мане заклинание -> обычная атака
 function duelTurn(A, D, mine, round) {
-  const at = mine ? 'hero' : 'mon', dt = mine ? 'mon' : 'hero', sp = SPELLS.filter(s => A.sl >= s.lvl)
+  const at = mine ? 'hero' : 'mon', dt = mine ? 'mon' : 'hero', sp = SPELLS.filter(s => A.sl >= s.lvl && !s.fac)
   A.mp = Math.min(A.mpMax, A.mp + Math.max(1, Math.round(A.mpMax * 0.04)))   // небольшое восстановление маны каждый ход
   if (A.frozen > 0) { A.frozen--; A.thaw = 1; say('❄️ ' + A.n + ' скован льдом'); fx('freeze', at, '❄️'); return }
   A.cd = A.cd || {}; for (const k of Object.keys(A.cd)) if (--A.cd[k] <= 0) delete A.cd[k]
@@ -634,7 +698,7 @@ const A = {
     for (const [k, n] of Object.entries(r.ing)) if (have(S, k) < n) return err('Не хватает ингредиентов')
     if (!spend(S, 5)) return
     for (const [k, n] of Object.entries(r.ing)) take(S, k, n)
-    S.queue.push({ r: id, ready: NOW + r.time * 1000 * Math.pow(0.97, sl.l) })
+    S.queue.push({ r: id, ready: NOW + r.time * 1000 * Math.pow(0.97, sl.l) * (1 - talentBonus(S).craft) })
   },
   collect(S, W, i) {
     if (!int(i, 0, S.queue.length - 1)) return err('Неверные данные')
@@ -713,16 +777,19 @@ const A = {
   cast(S, W, id, scroll) {
     const sp = SPELLS.find(x => x.id === id); if (!sp) return err('Неверные данные')
     return fightAct(S, f => {
+      if (!spellOk(S, sp)) return err('Это заклинание другого факультета')
       if (scroll === true) { if (!sp.scroll || !have(S, sp.scroll)) return err('Нет свитка'); if (f.dg && !dgItem(S)) return false }
       else {
         if (S.sk.spell.l < sp.lvl) return err('Нужен уровень ' + sp.lvl)
-        if (S.mp < sp.mp) return err('🔷 Не хватает маны')
+        if (S.mp < spMp(S, sp)) return err('🔷 Не хватает маны')
         if (f.cd && f.cd[id] > 0) return err('Заклинание перезаряжается, ходов: ' + f.cd[id])
       }
-      if (scroll === true) take(S, sp.scroll, 1); else { useMp(S, sp.mp); if (sp.cd) (f.cd = f.cd || {})[id] = sp.cd + 1 }
+      if (scroll === true) take(S, sp.scroll, 1); else { useMp(S, spMp(S, sp)); if (sp.cd) (f.cd = f.cd || {})[id] = sp.cd + 1 }
       const lv = S.sk.spell.l
-      if (sp.kind === 'dmg') { heroHit(S, f, Math.round(sp.v + sp.per * lv), sp.e + ' ' + sp.n, sp.id); if (sp.freeze) freezeMon(f, sp.freeze) }
-      else if (sp.kind === 'shield') { const v = Math.round(sp.v + sp.per * lv); f.shield += v; f.log.push('🛡️ Щит: ' + f.shield); fx('buff', 'hero', '🛡️ +' + v) }
+      if (sp.kind === 'dmg') { spellHit(S, f, sp); if (sp.freeze) freezeMon(f, sp.freeze) }
+      else if (sp.kind === 'heal') { const v = Math.min(maxHp(S) - S.hp, Math.round((sp.v + sp.per * lv) * (1 + talentBonus(S).heal))); S.hp += v; f.log.push(sp.e + ' ' + sp.n + ': +' + v + ' ❤️'); fx('heal', 'hero', '+' + v) }
+      else if (sp.kind === 'buff') spellFx(S, f, sp)
+      else if (sp.kind === 'shield') { const v = Math.round((sp.v + sp.per * lv) * (1 + talentBonus(S).shield)); f.shield += v; f.log.push('🛡️ Щит: ' + f.shield); fx('buff', 'hero', '🛡️ +' + v) }
       else if (sp.kind === 'evade') { f.evade += sp.v; f.log.push('🌀 Вы ускользаете от ударов'); fx('buff', 'hero', '💨 Уклон') }
       gainSkill(S, 'spell', SCHOOL.xpCast); S.stats.casts++; return true
     })
@@ -734,10 +801,31 @@ const A = {
   flee(S) {
     const f = S.fight; if (!f || f.over) return err('Бой не идёт')
     if (f.dg) return err('Из подземелья не сбежать')
-    if (f.evade > 0 || RNG() < 0.7) { f.over = 'flee'; if (f.boss && S.boss) S.boss.res = 'flee'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.log.push('🏃 Вы сбежали') }
+    if (f.evade > 0 || RNG() < 0.7 + talentBonus(S).flee / 100) { f.over = 'flee'; if (f.boss && S.boss) S.boss.res = 'flee'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.log.push('🏃 Вы сбежали') }
     else { f.log.push('Не удалось сбежать!'); monsterTurn(S, f); checkEnd(S, f); next(S, 600, true) }
   },
   closeFight(S) { if (S.fight && S.fight.over) S.fight = null },
+  /* таланты (src/talents.js): изучение, сброс, смена факультета — только вне боя */
+  learnTalent(S, W, id) {
+    if (S.fight && !S.fight.over) return err('Сначала закончите бой')
+    const why = talBlock(S, id); if (why) return err(why)
+    S.tal[id] = talRank(S, id) + 1; toast(TALENTS[id].e + ' ' + TALENTS[id].n + ': ранг ' + S.tal[id]); clampVitals(S)
+  },
+  resetTalents(S) {
+    if (S.fight && !S.fight.over) return err('Сначала закончите бой')
+    if (!talSpent(S)) return err('Нет изученных талантов')
+    const c = resetCost(S); if (S.gold < c) return err('Не хватает золота: ' + c)
+    S.gold -= c; S.tal = {}; S.tf.r++; clampVitals(S); toast('Таланты сброшены, очки возвращены')
+  },
+  changeFaculty(S, W, fac) {
+    if (S.fight && !S.fight.over) return err('Сначала закончите бой')
+    if (!has(FAC, fac)) return err('Неверные данные')
+    const why = facBlock(S, fac); if (why) return err(why)
+    const c = facCost(S), at = facReadyAt(S)
+    if (NOW < at) return err('Смена факультета будет доступна через ' + Math.ceil((at - NOW) / 36e5) + ' ч')
+    if (S.gold < c) return err('Не хватает золота: ' + c)
+    S.gold -= c; S.fac = fac; S.tal = {}; S.tf.n++; S.tf.t = NOW; clampVitals(S); toast(FAC[fac].e + ' Вы перешли на факультет «' + FAC[fac].n + '»')
+  },
   bid(S, W, u) {
     const l = W.lots.find(x => x.uid === u); if (!l || l.end <= NOW) return err('Лот недоступен')
     if (l.leaderId === ME) return err('Ваша ставка уже лидирует')

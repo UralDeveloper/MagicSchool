@@ -10,6 +10,7 @@ import Avatar from '../components/Avatar.vue'
 import Soon from '../components/Soon.vue'
 import Rating from '../components/Rating.vue'
 import HeroGear from '../components/HeroGear.vue'
+import { talLeft } from '../talents'
 const g = useGame(), S = g.S
 const sub = computed({ get: () => (g.subs.me === 'hero' && !g.on('gear') ? 'prof' : g.subs.me) || 'prof', set: v => g.subs.me = v })
 const done = computed(() => S.daily === new Date().toDateString())
@@ -30,6 +31,7 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
   <div v-if="g.on('changelog')" class="card row sp"><div><h3><Icon name="scroll" :size="24" /> Обновления <i v-if="newCl" class="gdot" style="position:static;display:inline-block;margin-left:4px"></i></h3><div class="mut">Версия {{ VERSION }} · что нового вышло</div></div><button class="btn y" @click="g.modal = { type: 'changelog' }">Открыть</button></div>
   <div class="card row sp"><div><h3><Icon name="quests" :size="24" /> Достижения</h3><div class="mut">Ранги, награды и бестиарий монстров</div></div><button class="btn y" @click="g.modal = { type: 'ach' }">Открыть</button></div>
   <div v-if="g.on('almanac')" class="card row sp"><div><h3><Icon name="book" :size="24" /> Альманах</h3><div class="mut">Где добыть травы, материалы, зелья и снаряжение</div></div><button class="btn y" @click="g.modal = { type: 'almanac' }">Открыть</button></div>
+  <div class="card row sp"><div><h3><Icon name="book" :size="24" /> Таланты</h3><div class="mut">Очков: {{ talLeft(S) }} · факультетские ветки, смена факультета</div></div><button class="btn y" @click="g.modal = { type: 'talents' }">Открыть</button></div>
   <div class="card row sp"><div><h3><Icon name="gift" :size="24" /> Ежедневный бонус</h3><div class="mut">Серия: {{ S.streak }} дн.</div></div><button class="btn y" :disabled="done" @click="g.act('daily')">{{ done ? 'Получено' : 'Забрать' }}</button></div>
   <div class="card row sp"><div><h3><Icon name="energy" :size="24" /> Энергия</h3><div class="mut">+{{ SCHOOL.energyAmt }} энергии за {{ SCHOOL.energyGems }} <Icon name="diamond" :size="14" /> · {{ DAY_LIM.buyEnergy }} раз в сутки</div></div><button class="btn g" :disabled="dayLeft(S, 'buyEnergy', DAY_LIM.buyEnergy, Date.now()) < 1" @click="g.act('buyEnergy')">Купить</button></div>
   <div class="card"><h3><Icon name="inventory" :size="24" /> Склад</h3>
