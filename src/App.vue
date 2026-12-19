@@ -6,6 +6,7 @@ import TopBar from './components/TopBar.vue'
 import Welcome from './components/Welcome.vue'
 import ListModal from './components/ListModal.vue'
 import GuideModal from './components/GuideModal.vue'
+import Changelog from './components/Changelog.vue'
 import Almanac from './components/Almanac.vue'
 import NewsModal from './components/NewsModal.vue'
 import Rich from './components/Rich.vue'
@@ -67,7 +68,7 @@ watch(() => g.modal, m => { if (m) clearHint() })
     <nav id="nav">
       <button v-for="n in NAV" :key="n[0]" :class="{ on: n[0] === g.tab, hint: n[0] === hint && n[0] !== g.tab }" @click="g.tab = n[0]"><Icon :name="n[1]" :size="30" />{{ n[2] }}</button>
     </nav>
-    <div v-if="g.modal" id="modal" @click.self="g.modal = null"><div class="box"><ListModal v-if="g.modal.type === 'list'" /><GuideModal v-else-if="g.modal.type === 'guide'" /><Almanac v-else-if="g.modal.type === 'almanac'" /></div></div>
+    <div v-if="g.modal" id="modal" @click.self="g.modal = null"><div class="box"><ListModal v-if="g.modal.type === 'list'" /><GuideModal v-else-if="g.modal.type === 'guide'" /><Changelog v-else-if="g.modal.type === 'changelog'" /><Almanac v-else-if="g.modal.type === 'almanac'" /></div></div>
     <div v-if="plaque" class="hint-plaque" :style="{ left: plaque.x + 'px', top: plaque.y + 'px' }">{{ plaque.text }}</div>
     <NewsModal v-if="!g.modal && g.S.guide.news.length" />
   </template>
