@@ -81,11 +81,13 @@ export const ZONES = {
     gather: [['dust', 1, 2], ['star', 1, 3], ['crystal', 2, 4]] }
 }
 export const BIZ = {
-  stall: { n: 'Лавка зелий', e: '🏪', cost: 300, inc: 6, lvl: 2 },
-  green: { n: 'Оранжерея', e: '🏡', cost: 1200, inc: 20, lvl: 3 },
-  work: { n: 'Мастерская свитков', e: '🏭', cost: 4000, inc: 60, lvl: 5 },
-  trade: { n: 'Торговый дом', e: '🏛️', cost: 12000, inc: 180, lvl: 8 }
+  stall: { n: 'Лавка зелий', e: '🏪', cost: 300, inc: 3, lvl: 2 },
+  green: { n: 'Оранжерея', e: '🏡', cost: 1200, inc: 12, lvl: 3 },
+  work: { n: 'Мастерская свитков', e: '🏭', cost: 4000, inc: 42, lvl: 5 },
+  trade: { n: 'Торговый дом', e: '🏛️', cost: 12000, inc: 125, lvl: 8 }
 }
+// inc — золото в ЧАС за уровень; доход копится до BIZ_HOURS часов; уровень не выше BIZ_MAX; цена улучшения cost·BIZ_UP^уровень
+export const BIZ_MAX = 10, BIZ_HOURS = 8, BIZ_UP = 1.25
 export const TITLES = ['Новичок', 'Ученик', 'Адепт', 'Маг', 'Чародей', 'Магистр', 'Архимаг']
 export const NPC = ['Орин', 'Мирабель', 'Торвальд', 'Лиса', 'Гвидо', 'Эльвира', 'Бруно', 'Селена']
 export const REGEN = 20000
@@ -114,6 +116,8 @@ export const RARITY = {
   legendary: { n: 'Легендарный', m: 2.1, c: '#ffb23a' }
 }
 export const GEAR_MAX_UP = 5, GEAR_BAG = 40, CAP = { dodge: 40, crit: 50 }
+export const EXAM_MAX = 0.9, ATTEST_GEMS = 2   // потолок шанса экзамена; алмазы — за первую аттестацию (экзамен на уровне навыка, кратном 5)
+export const DAY_LIM = { gemsToGold: 5, buyEnergy: 1 }   // суточные лимиты (UTC): алмазов в золото, покупок +50 энергии
 // lvl — мин. уровень героя, st — базовые статы (до множителя редкости), mat — материалы, gold — золото на крафт
 export const EQUIP = {
   staff_oak: { slot: 'weapon', n: 'Посох ученика', e: '🪄', rarity: 'common', lvl: 1, st: { sp: 6 }, mat: { wood: 4, hide: 2 }, gold: 30 },
@@ -171,7 +175,7 @@ export function gearValue(inst) {
 
 /* ---------- арена (PvP) ---------- */
 // lvl — доступ; tk/tkMs — билеты и их восстановление; day — боёв в сутки с одним соперником; K — шаг рейтинга; weak — разница, с которой победа не даёт кубков
-export const ARENA = { lvl: 5, tk: 5, tkMs: 30 * 60000, day: 3, cups0: 100, K: 32, weak: 300, rounds: 20, dmg: 0.6, season: 14 * 864e5 }
+export const ARENA = { lvl: 5, tk: 5, tkMs: 30 * 60000, day: 3, cups0: 100, K: 24, botCups: 80, weak: 300, rounds: 20, dmg: 0.6, season: 14 * 864e5 }
 export const LEAGUES = [
   { id: 'bronze', n: 'Бронза', e: '🥉', min: 0, tok: 0 },
   { id: 'silver', n: 'Серебро', e: '🥈', min: 300, tok: 10 },
@@ -192,7 +196,7 @@ export const ARENA_SHOP = {
 
 /* ---------- магазин алмазов, обмен, кликер ---------- */
 export const GEM_SWAP = [1, 5, 10, 50]
-export const gemRate = lvl => 60 + 15 * lvl   // золота за 1 алмаз
+export const gemRate = () => 100   // золота за 1 алмаз (фиксированный курс)
 export const BAG_STEP = 5
 export const PLOT_MAX = 10
 // косметика: титулы (S.titles — купленные, S.ttl — надетый)
@@ -206,7 +210,7 @@ export const COS_TITLES = {
 // Общий вид награды (grant): items {id:n}, gems, luck, energy (полное восстановление), tk (билеты арены), gear (id), title (id), bag, plot
 // Каталог за алмазы: cost — число или массив цен по номеру покупки; max — сколько раз можно купить (0 = без ограничения)
 export const GEM_SHOP = {
-  g_energy: { n: 'Полная энергия', e: '⚡', d: 'Энергия до максимума', cost: 5, max: 0, g: { energy: 1 } },
+  g_energy: { n: 'Полная энергия', e: '⚡', d: 'Энергия до максимума', cost: 5, max: 0, day: 1, g: { energy: 1 } },
   g_luck: { n: 'Удача', e: '🍀', d: 'Двойная добыча со следующей победы', cost: 4, max: 0, g: { luck: 1 } },
   g_heal: { n: 'Набор лечения', e: '🧪', d: 'Зелье лечения ×5', cost: 4, max: 0, g: { items: { heal: 5 } } },
   g_mana: { n: 'Набор маны', e: '💙', d: 'Зелье маны ×5', cost: 6, max: 0, g: { items: { mana: 5 } } },

@@ -1,6 +1,6 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
-import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, GEAR_BAG, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, BAG_STEP, PLOT_MAX, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats } from '../data.js'
+import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, GEAR_BAG, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, BIZ_MAX, BIZ_HOURS, BIZ_UP, EXAM_MAX, ATTEST_GEMS, DAY_LIM, BAG_STEP, PLOT_MAX, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats } from '../data.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
@@ -15,7 +15,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   sk: { spell: { l: 1, xp: 0 }, potion: { l: 1, xp: 0 }, herb: { l: 1, xp: 0 } },
   inv: { moon: 2, dew: 2 }, plots: [null, null], queue: [], orders: [], biz: {}, bizAt: now,
   hp: 50, mp: 25, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
-  daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
+  daily: '', streak: 0, dl: { d: 0, n: {} }, att: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
   arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
@@ -37,10 +37,26 @@ export function migrate(raw, now = Date.now()) {
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 20); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss)
+  S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att)
+  for (const id of Object.keys(S.biz)) {   // бизнес: уровень не выше BIZ_MAX, за лишние уровни возвращается половина затрат
+    if (!has(BIZ, id) || !Number.isInteger(S.biz[id]) || S.biz[id] < 1) { delete S.biz[id]; continue }
+    if (S.biz[id] > BIZ_MAX) { let back = 0; for (let k = BIZ_MAX; k < S.biz[id]; k++) back += BIZ[id].cost * Math.pow(1.6, k); S.gold += Math.round(back / 2); S.biz[id] = BIZ_MAX }
+  }
   S.gear = S.gear.slice(0, gearCap(S))
   S.v = 2
   return S
 }
+const cleanDl = d => {
+  const r = { d: 0, n: {} }; if (!d || typeof d !== 'object') return r
+  r.d = Number.isInteger(d.d) ? d.d : 0
+  if (d.n && typeof d.n === 'object') for (const k of Object.keys(d.n)) if (/^\w{1,24}$/.test(k) && Number.isInteger(d.n[k]) && d.n[k] > 0) r.n[k] = Math.min(d.n[k], 9999)
+  return r
+}
+const cleanAtt = a => { const r = {}; if (a && typeof a === 'object') for (const k of Object.keys(a)) if (/^[a-z]{3,8}\d{1,3}$/.test(k) && a[k] === true) r[k] = true; return r }
+// суточные счётчики (UTC): сколько уже использовано сегодня по ключу
+const dayUse = (S, k) => { const d = Math.floor(NOW / 864e5); if (!S.dl || S.dl.d !== d) S.dl = { d, n: {} }; return S.dl.n[k] || 0 }
+const dayAdd = (S, k, v) => { dayUse(S, k); S.dl.n[k] = (S.dl.n[k] || 0) + v }
+export const dayLeft = (S, k, lim, now = NOW) => { const d = Math.floor(now / 864e5); return !S.dl || S.dl.d !== d ? lim : Math.max(0, lim - (S.dl.n[k] || 0)) }
 const cleanInst = g => g && typeof g === 'object' && has(EQUIP, g.id) ? { id: g.id, up: Number.isInteger(g.up) ? Math.min(GEAR_MAX_UP, Math.max(0, g.up)) : 0 } : null
 export const defaultBoss = () => ({ slot: -1, done: false, id: '', res: '' })
 function cleanBoss(b) {
@@ -160,8 +176,8 @@ export function tickOrders(S, now, rng = Math.random) {
 
 /* ---------- бизнес ---------- */
 export const bizInc = (S, id) => (S.biz[id] || 0) * BIZ[id].inc
-export const bizCost = (S, id) => Math.round(BIZ[id].cost * Math.pow(1.6, S.biz[id] || 0))
-export const bizPending = (S, now) => { const m = Math.min(120, Math.max(0, now - S.bizAt) / 60000); return Object.keys(S.biz).reduce((a, id) => a + bizInc(S, id) * m, 0) }
+export const bizCost = (S, id) => Math.round(BIZ[id].cost * Math.pow(BIZ_UP, S.biz[id] || 0))
+export const bizPending = (S, now) => { const m = Math.min(BIZ_HOURS, Math.max(0, now - S.bizAt) / 3600000); return Object.keys(S.biz).reduce((a, id) => a + bizInc(S, id) * m, 0) }
 function collectBiz(S, silent) {
   const g = Math.floor(bizPending(S, NOW)); S.bizAt = NOW
   if (g > 0) { addGold(S, g); if (!silent) toast('+' + g + ' 🪙 с бизнеса') }
@@ -384,12 +400,12 @@ const usable = r => r && (r.use || r.hp || r.mp || r.luck || r.evade)
 /* ---------- арена: снимки, подбор, симуляция дуэли ---------- */
 const dayKey = t => Math.floor(t / 864e5)
 const seasonOf = t => Math.floor(t / ARENA.season)
-export const defaultArena = now => ({ cups: ARENA.cups0, best: ARENA.cups0, tk: ARENA.tk, tt: now, w: 0, l: 0, day: dayKey(now), vs: {}, cand: null, def: [], season: seasonOf(now) })
+export const defaultArena = now => ({ cups: ARENA.cups0, best: ARENA.cups0, tk: ARENA.tk, tt: now, w: 0, l: 0, day: dayKey(now), vs: {}, bc: 0, cand: null, def: [], season: seasonOf(now) })
 const num = (v, min, max, d) => Number.isFinite(v) ? Math.min(max, Math.max(min, Math.floor(v))) : d
 const str = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f<>&"]/g, '').slice(0, n) : ''
 function cleanArena(a, now) {
   const d = defaultArena(now); if (!a || typeof a !== 'object') return d
-  const o = { cups: num(a.cups, 0, 1e5, d.cups), best: num(a.best, 0, 1e5, d.best), tk: num(a.tk, 0, ARENA.tk * 2, d.tk), tt: num(a.tt, 0, 1e15, now), w: num(a.w, 0, 1e9, 0), l: num(a.l, 0, 1e9, 0), day: num(a.day, 0, 1e9, d.day), season: num(a.season, 0, 1e9, d.season), vs: {}, cand: null, def: [] }
+  const o = { cups: num(a.cups, 0, 1e5, d.cups), best: num(a.best, 0, 1e5, d.best), tk: num(a.tk, 0, ARENA.tk * 2, d.tk), tt: num(a.tt, 0, 1e15, now), w: num(a.w, 0, 1e9, 0), l: num(a.l, 0, 1e9, 0), day: num(a.day, 0, 1e9, d.day), season: num(a.season, 0, 1e9, d.season), bc: num(a.bc, 0, 1e5, 0), vs: {}, cand: null, def: [] }
   o.best = Math.max(o.best, o.cups)
   if (a.vs && typeof a.vs === 'object') for (const k of Object.keys(a.vs)) if (/^[bs][\w-]{0,30}$/.test(k) && Number.isInteger(a.vs[k])) o.vs[k] = Math.min(99, Math.max(0, a.vs[k]))
   if (Array.isArray(a.cand)) o.cand = a.cand.filter(c => c && typeof c.sid === 'string').slice(0, 3).map(c => ({ sid: str(c.sid, 30), name: str(c.name, 24), fac: has(FAC, c.fac) ? c.fac : 'fire', lvl: num(c.lvl, 1, 999, 1), cups: num(c.cups, 0, 1e5, 0), bot: !!c.bot, hp: num(c.hp, 0, 1e6, 0), sp: num(c.sp, 0, 1e4, 0), def: num(c.def, 0, 1e4, 0), crit: num(c.crit, 0, 100, 0), dodge: num(c.dodge, 0, 100, 0), sl: num(c.sl, 1, 999, 1) }))
@@ -400,7 +416,7 @@ function cleanArena(a, now) {
 function arenaTick(S, now) {
   const R = S.arena; if (!R) return
   if (R.tk >= ARENA.tk) { R.tt = now } else { const g = Math.floor((now - R.tt) / ARENA.tkMs); if (g > 0) { R.tk = Math.min(ARENA.tk, R.tk + g); R.tt = R.tk >= ARENA.tk ? now : R.tt + g * ARENA.tkMs } else if (g < 0) R.tt = now }
-  if (R.day !== dayKey(now)) { R.day = dayKey(now); R.vs = {} }
+  if (R.day !== dayKey(now)) { R.day = dayKey(now); R.vs = {}; R.bc = 0 }
   const sn = seasonOf(now)
   if (R.season < sn) {
     const tok = LEAGUES[leagueIdx(R.cups)].tok; R.season = sn
@@ -560,7 +576,11 @@ const A = {
     if (!spend(S, c[0])) return
     S.gold -= c[1]; S.stats.lessons++
     if (t === 'exam') {
-      if (RNG() < Math.min(0.95, 0.5 + l * 0.05)) { gainSkill(S, k, c[2]); S.gems += 1; toast('🎓 Экзамен сдан! +' + c[2] + ' опыта, +1 💎') }
+      if (RNG() < Math.min(EXAM_MAX, 0.5 + l * 0.05)) {
+        gainSkill(S, k, c[2]); const ak = k + l
+        if (l % 5 === 0 && !S.att[ak]) { S.att[ak] = true; S.gems += ATTEST_GEMS; addGold(S, 50 * l); toast('🎓 Аттестация пройдена! +' + c[2] + ' опыта, +' + ATTEST_GEMS + ' 💎, +' + 50 * l + ' 🪙') }
+        else toast('🎓 Экзамен сдан! +' + c[2] + ' опыта')
+      }
       else { gainSkill(S, k, 10); toast('Экзамен провален… +10 опыта') }
     } else { gainSkill(S, k, c[2]); toast('+' + c[2] + ' опыта') }
   },
@@ -725,6 +745,7 @@ const A = {
   buyBiz(S, W, id) {
     if (!has(BIZ, id)) return err('Неверные данные')
     const b = BIZ[id]; if (S.lvl < b.lvl) return err('Нужен уровень ' + b.lvl)
+    if ((S.biz[id] || 0) >= BIZ_MAX) return err('Максимальный уровень')
     const c = bizCost(S, id); if (S.gold < c) return err('Не хватает золота')
     S.gold -= c; collectBiz(S, true); S.biz[id] = (S.biz[id] || 0) + 1; toast(b.e + ' ' + b.n + ' — ур. ' + S.biz[id])
   },
@@ -800,7 +821,8 @@ const A = {
     fx('duel', 'arena', { me: { n: me.n, fac: me.fac, lvl: me.lvl }, op: { n: op.n, fac: op.fac, lvl: op.lvl, bot: !!opp.bot, bi: opp.bot ? Number(String(opp.sid).slice(1)) : -1, cups: opp.cups } })
     const win = simDuel(me, op)
     for (const id of me.used) take(S, id, 1)
-    const cups0 = R.cups, dc = duelCups(cups0, opp.cups, win), rw = duelRewards(R.cups, opp, win)
+    const cups0 = R.cups; let dc = duelCups(cups0, opp.cups, win); if (opp.bot && dc > 0) { dc = Math.min(dc, Math.max(0, ARENA.botCups - (R.bc || 0))); R.bc = (R.bc || 0) + dc }
+    const rw = duelRewards(R.cups, opp, win)
     R.cups = Math.max(0, R.cups + dc); R.best = Math.max(R.best, R.cups); win ? R.w++ : R.l++
     addGold(S, rw.gold); S.arenaTokens += rw.tok; gainXp(S, rw.xp); S.stats.duels++; if (win) S.stats.wins++
     const l0 = leagueIdx(cups0), l1 = leagueIdx(R.cups)
@@ -829,15 +851,19 @@ const A = {
     if (typeof id !== 'string' || !has(GEM_SHOP, id)) return err('Неверные данные')
     const o = GEM_SHOP[id], n = has(S.gb, id) ? S.gb[id] : 0
     if (o.max && n >= o.max) return err('Больше купить нельзя')
+    if (o.day && dayLeft(S, id, o.day) < 1) return err('Лимит на сегодня исчерпан')
     const c = gemCost(o, n); if (S.gems < c) return err('Не хватает 💎')
     const bad = grantCheck(S, o.g); if (bad) return err(bad)
     S.gems -= c; if (o.max) S.gb[id] = n + 1
+    if (o.day) dayAdd(S, id, 1)
     grant(S, o.g); toast(o.e + ' ' + o.n)
   },
   gemsToGold(S, W, n) {
     if (!GEM_SWAP.includes(n)) return err('Неверные данные')
     if (S.gems < n) return err('Не хватает 💎')
-    const g = n * gemRate(S.lvl); S.gems -= n; addGold(S, g); toast('💎 ×' + n + ' → +' + g + ' 🪙')
+    if (dayLeft(S, 'gemsToGold', DAY_LIM.gemsToGold) < n) return err('Лимит обмена на сегодня: ' + DAY_LIM.gemsToGold + ' 💎')
+    dayAdd(S, 'gemsToGold', n)
+    const g = n * gemRate(); S.gems -= n; addGold(S, g); toast('💎 ×' + n + ' → +' + g + ' 🪙')
   },
   setTitle(S, W, id) {
     if (id === '' || id === null) { S.ttl = ''; return }
@@ -864,7 +890,11 @@ const A = {
     S.clicker.shards -= o.sh; S.clicker.bought[id] = n + 1
     grant(S, o.g); toast(o.e + ' ' + o.n)
   },
-  buyEnergy(S) { if (S.gems < 3) return err('Не хватает 💎'); S.gems -= 3; addEnergy(S, 50) }
+  buyEnergy(S) {
+    if (S.gems < 3) return err('Не хватает 💎')
+    if (dayLeft(S, 'buyEnergy', DAY_LIM.buyEnergy) < 1) return err('Лимит на сегодня исчерпан')
+    dayAdd(S, 'buyEnergy', 1); S.gems -= 3; addEnergy(S, 50)
+  }
 }
 
 // Выполнить действие игрока. ctx: { now, rng?, me, players(id)->S|null, touch(id) }

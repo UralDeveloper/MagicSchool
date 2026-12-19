@@ -1,10 +1,11 @@
 <script setup>
 import { computed } from 'vue'
 import { useGame } from '../store'
-import { GEM_SHOP, GEM_SWAP, COS_TITLES, gemRate, gemCost } from '../data'
-import { gearCap } from '../engine/engine'
+import { GEM_SHOP, GEM_SWAP, COS_TITLES, DAY_LIM, gemRate, gemCost } from '../data'
+import { gearCap, dayLeft } from '../engine/engine'
 const g = useGame(), S = g.S
-const rate = computed(() => gemRate(S.lvl))
+const rate = computed(() => gemRate())
+const swapLeft = computed(() => dayLeft(S, 'gemsToGold', DAY_LIM.gemsToGold, Date.now()))
 const list = Object.entries(GEM_SHOP).map(([id, o]) => ({ id, ...o }))
 const bought = id => (S.gb && S.gb[id]) || 0
 const left = o => o.max ? o.max - bought(o.id) : null
@@ -12,6 +13,7 @@ const cost = o => gemCost(o, bought(o.id))
 // почему нельзя купить прямо сейчас (подсказка на кнопке)
 const lock = o => {
   if (o.max && bought(o.id) >= o.max) return 'Куплено'
+  if (o.day && dayLeft(S, o.id, o.day, Date.now()) < 1) return 'Завтра'
   if (o.g.energy && S.energy >= g.maxEn) return 'Полная'
   if (o.g.luck && S.luck) return 'Действует'
   if (o.g.plot && S.plots.length >= 10) return 'Максимум'
@@ -21,13 +23,13 @@ const titles = computed(() => (S.titles || []).map(id => ({ id, n: COS_TITLES[id
 </script>
 <template>
   <div class="card"><div class="row sp"><h3><Icon name="diamond" :size="24" /> Обмен алмазов</h3><span class="cur"><Icon name="diamond" :size="18" />{{ S.gems }}</span></div>
-    <div class="mut">Курс: 1 <Icon name="diamond" :size="14" /> = {{ rate }} <Icon name="pouch" :size="14" /> (60 + 15 × уровень {{ S.lvl }}). Обмен в одну сторону.</div>
+    <div class="mut">Курс: 1 <Icon name="diamond" :size="14" /> = {{ rate }} <Icon name="pouch" :size="14" /> — фиксированный курс. Сегодня можно обменять ещё {{ swapLeft }}. Обмен в одну сторону.</div>
     <div class="swap">
-      <button v-for="n in GEM_SWAP" :key="n" class="btn g" :disabled="S.gems < n" @click="g.act('gemsToGold', n)"><span>{{ n }} <Icon name="diamond" :size="14" /></span><small>+{{ (n * rate).toLocaleString('ru') }} <Icon name="pouch" :size="13" /></small></button>
+      <button v-for="n in GEM_SWAP" :key="n" class="btn g" :disabled="S.gems < n || swapLeft < n" @click="g.act('gemsToGold', n)"><span>{{ n }} <Icon name="diamond" :size="14" /></span><small>+{{ (n * rate).toLocaleString('ru') }} <Icon name="pouch" :size="13" /></small></button>
     </div>
   </div>
   <div class="card"><h3><Icon name="gift" :size="24" /> Магазин алмазов</h3>
-    <div class="mut">Алмазы редкие: их дают уровни, экзамены, задания и ежедневный бонус.</div>
+    <div class="mut">Алмазы редкие: их дают уровни, аттестации, задания и ежедневный бонус.</div>
     <div v-for="o in list" :key="o.id" class="item" :data-hint="'gem:' + o.id">
       <GI :n="'gem-' + o.id" :s="38" :fb="o.e" />
       <div class="col">{{ o.n }}<div class="mut">{{ o.d }}<span v-if="left(o) !== null"> · осталось {{ left(o) }}/{{ o.max }}</span></div></div>
