@@ -10,6 +10,7 @@ import Changelog from './components/Changelog.vue'
 import Almanac from './components/Almanac.vue'
 import Achievements from './components/Achievements.vue'
 import QuestsModal from './components/QuestsModal.vue'
+import ProfileEdit from './components/ProfileEdit.vue'
 import Talents from './components/Talents.vue'
 import NewsModal from './components/NewsModal.vue'
 import Rich from './components/Rich.vue'
@@ -73,7 +74,7 @@ watch(() => g.modal, m => { if (m) clearHint() })
     <nav id="nav">
       <button v-for="n in NAV" :key="n[0]" :class="{ on: n[0] === cur[0], hint: n[0] === hint && n[0] !== g.tab }" @click="g.tab = n[0]"><Icon :name="n[1]" :size="30" />{{ n[2] }}</button>
     </nav>
-    <div v-if="g.modal" id="modal" @click.self="g.modal = null"><div class="box"><ListModal v-if="g.modal.type === 'list'" /><GuideModal v-else-if="g.modal.type === 'guide'" /><Changelog v-else-if="g.modal.type === 'changelog'" /><Almanac v-else-if="g.modal.type === 'almanac'" /><Achievements v-else-if="g.modal.type === 'ach'" /><Talents v-else-if="g.modal.type === 'talents'" /><QuestsModal v-else-if="g.modal.type === 'quests'" /></div></div>
+    <div v-if="g.modal" id="modal" @click.self="g.modal = null"><div class="box"><ListModal v-if="g.modal.type === 'list'" /><GuideModal v-else-if="g.modal.type === 'guide'" /><Changelog v-else-if="g.modal.type === 'changelog'" /><Almanac v-else-if="g.modal.type === 'almanac'" /><Achievements v-else-if="g.modal.type === 'ach'" /><Talents v-else-if="g.modal.type === 'talents'" /><QuestsModal v-else-if="g.modal.type === 'quests'" /><ProfileEdit v-else-if="g.modal.type === 'profile'" /></div></div>
     <div v-if="plaque" class="hint-plaque" :style="{ left: plaque.x + 'px', top: plaque.y + 'px' }">{{ plaque.text }}</div>
     <NewsModal v-if="!g.modal && g.on('guide') && g.news.length" />
   </template>

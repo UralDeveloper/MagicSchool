@@ -19,7 +19,7 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
 <template>
   <div class="pbanner">
     <div class="av"><Avatar self :size="64" /></div>
-    <div class="pi"><b>{{ S.name }}</b><div>{{ g.title }} · ур. {{ S.lvl }}</div><div class="mut">{{ g.FAC[S.fac].n }} · <Icon name="gold-star" :size="14" /> {{ S.rep }}</div></div>
+    <div class="pi"><b>{{ S.name }}</b> <button class="mclose" style="position:static;font-size:14px;padding:2px 8px" title="Редактировать профиль" @click="g.modal = { type: 'profile' }">✏️</button><div>{{ g.title }} · ур. {{ S.lvl }}</div><div class="mut">{{ g.FAC[S.fac].n }} · <Icon name="gold-star" :size="14" /> {{ S.rep }}</div></div>
   </div>
   <div class="mut" style="margin:-4px 4px 10px">{{ g.FAC[S.fac].d }}</div>
   <Soon />

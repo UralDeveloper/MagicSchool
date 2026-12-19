@@ -20,7 +20,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   sk: { spell: { l: 1, xp: 0 }, potion: { l: 1, xp: 0 }, herb: { l: 1, xp: 0 } },
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
-  daily: '', streak: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
+  daily: '', streak: 0, nameAt: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
   arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
@@ -44,6 +44,7 @@ export function migrate(raw, now = Date.now()) {
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); cleanAch(S); S.dg = cleanDg(S, now)
   S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S)
   S.q = cleanQuests(raw && raw.q, S.stats, now)
+  S.nameAt = Number.isFinite(S.nameAt) && S.nameAt > 0 ? Math.min(S.nameAt, now + 864e5) : 0
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
   for (const id of Object.keys(S.biz)) {   // бизнес: уровень не выше BIZ_MAX, за лишние уровни возвращается половина затрат
     if (!has(BIZ, id) || !Number.isInteger(S.biz[id]) || S.biz[id] < 1) { delete S.biz[id]; continue }
@@ -486,7 +487,7 @@ function cleanArena(a, now) {
   const o = { cups: num(a.cups, 0, 1e5, d.cups), best: num(a.best, 0, 1e5, d.best), tk: num(a.tk, 0, ARENA.tk * 2, d.tk), tt: num(a.tt, 0, 1e15, now), w: num(a.w, 0, 1e9, 0), l: num(a.l, 0, 1e9, 0), day: num(a.day, 0, 1e9, d.day), season: num(a.season, 0, 1e9, d.season), bc: num(a.bc, 0, 1e5, 0), vs: {}, cand: null, def: [] }
   o.best = Math.max(o.best, o.cups)
   if (a.vs && typeof a.vs === 'object') for (const k of Object.keys(a.vs)) if (/^[bs][\w-]{0,30}$/.test(k) && Number.isInteger(a.vs[k])) o.vs[k] = Math.min(99, Math.max(0, a.vs[k]))
-  if (Array.isArray(a.cand)) o.cand = a.cand.filter(c => c && typeof c.sid === 'string').slice(0, 3).map(c => ({ sid: str(c.sid, 30), name: str(c.name, 24), fac: has(FAC, c.fac) ? c.fac : 'fire', lvl: num(c.lvl, 1, 999, 1), cups: num(c.cups, 0, 1e5, 0), bot: !!c.bot, hp: num(c.hp, 0, 1e6, 0), sp: num(c.sp, 0, 1e4, 0), def: num(c.def, 0, 1e4, 0), crit: num(c.crit, 0, 100, 0), dodge: num(c.dodge, 0, 100, 0), sl: num(c.sl, 1, 999, 1) }))
+  if (Array.isArray(a.cand)) o.cand = a.cand.filter(c => c && typeof c.sid === 'string').slice(0, 3).map(c => ({ sid: str(c.sid, 30), name: str(c.name, 24), tt: str(c.tt, 40), fac: has(FAC, c.fac) ? c.fac : 'fire', lvl: num(c.lvl, 1, 999, 1), cups: num(c.cups, 0, 1e5, 0), bot: !!c.bot, hp: num(c.hp, 0, 1e6, 0), sp: num(c.sp, 0, 1e4, 0), def: num(c.def, 0, 1e4, 0), crit: num(c.crit, 0, 100, 0), dodge: num(c.dodge, 0, 100, 0), sl: num(c.sl, 1, 999, 1) }))
   if (Array.isArray(a.def)) o.def = a.def.filter(x => x && typeof x === 'object').slice(-10).map(x => ({ t: num(x.t, 0, 1e15, 0), who: str(x.who, 24), win: !!x.win }))
   return o
 }
@@ -531,13 +532,13 @@ function ensureArena(W) {
 function snapArena(S, W, id) {
   if (!S.name || !S.arena || S.lvl < ARENA.lvl || id === null || id === undefined || id === 'local') return
   ensureArena(W); const k = String(id), g = gearTotals(S), old = W.arena.snaps[k]
-  W.arena.snaps[k] = { sid: old ? old.sid : 's' + uid(), pid: id, name: S.name, fac: S.fac, lvl: S.lvl, sl: S.sk.spell.l, hp: maxHp(S), mp: maxMp(S), sp: g.sp, def: g.def, dodge: g.dodge, crit: g.crit, cups: S.arena.cups, ts: NOW }
+  W.arena.snaps[k] = { sid: old ? old.sid : 's' + uid(), pid: id, name: S.name, tt: title(S), fac: S.fac, lvl: S.lvl, sl: S.sk.spell.l, hp: maxHp(S), mp: maxMp(S), sp: g.sp, def: g.def, dodge: g.dodge, crit: g.crit, cups: S.arena.cups, ts: NOW }
 }
 function findSnap(W, sid) {
   ensureArena(W)
   return BOTS.find(b => b.sid === sid) || Object.values(W.arena.snaps).find(x => x.sid === sid) || null
 }
-const pubSnap = s => ({ sid: s.sid, name: s.name, fac: s.fac, lvl: s.lvl, cups: s.cups, bot: !!s.bot, hp: s.hp, sp: s.sp, def: s.def, crit: s.crit, dodge: s.dodge, sl: s.sl })
+const pubSnap = s => ({ sid: s.sid, name: s.name, tt: s.tt || '', fac: s.fac, lvl: s.lvl, cups: s.cups, bot: !!s.bot, hp: s.hp, sp: s.sp, def: s.def, crit: s.crit, dodge: s.dodge, sl: s.sl })
 // три соперника, ближайших по кубкам (с небольшим разбросом), без исчерпавших суточный лимит
 function pickCands(S, W) {
   ensureArena(W); const R = S.arena
@@ -969,6 +970,15 @@ const A = {
     if (dayLeft(S, 'gemsToGold', DAY_LIM.gemsToGold) < n) return err('Лимит обмена на сегодня: ' + DAY_LIM.gemsToGold + ' 💎')
     dayAdd(S, 'gemsToGold', n)
     const g = n * gemRate(); S.gems -= n; addGold(S, g); toast('💎 ×' + n + ' → +' + g + ' 🪙')
+  },
+  // профиль: смена ника (не чаще раза в сутки); звание выбирается действием setTitle
+  editProfile(S, W, name) {
+    if (typeof name !== 'string') return err('Неверные данные')
+    const n = name.replace(/[\u0000-\u001f<>&"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16)
+    if (n.length < 2) return err('Ник слишком короткий')
+    if (n === S.name) return err('Это уже ваш ник')
+    if ((S.nameAt || 0) + 864e5 > NOW) return err('Менять ник можно раз в сутки')
+    S.name = n; S.nameAt = NOW; toast('Ник изменён: ' + n)
   },
   setTitle(S, W, id) {
     if (id === '' || id === null) { S.ttl = ''; return }

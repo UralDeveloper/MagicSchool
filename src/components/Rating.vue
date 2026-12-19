@@ -19,7 +19,7 @@ onMounted(() => { if (api.remote) load() })
       <div v-for="(p, i) in list" :key="i" class="item" :class="{ meRow: p.me }">
         <span class="rk">{{ i + 1 }}</span>
         <Avatar :photo="p.photo" :fac="p.fac" :size="34" />
-        <div class="col">{{ p.name }}<div class="mut">ур. {{ p.level }}</div></div>
+        <div class="col">{{ p.name }}<div class="mut"><template v-if="p.title">{{ p.title }} · </template>ур. {{ p.level }}</div></div>
         <span class="tag"><Icon name="pouch" :size="14" /> {{ fmt(p.gold) }}</span>
       </div>
       <div v-if="!list.length" class="mut">Пока никого нет.</div>

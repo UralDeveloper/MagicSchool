@@ -122,7 +122,7 @@ const ago = t => { const m = Math.max(0, Math.round((g.clock - t) / 60000)); ret
         <div v-for="c in cands" :key="c.sid" class="pv-cand">
           <div class="ava">{{ (FAC[c.fac] || FAC.fire).e }}</div>
           <div class="col"><b>{{ c.name }}</b> <span v-if="c.bot" class="tag">🤖 бот</span>
-            <div class="mut" style="font-size:12px">ур. {{ c.lvl }} · <GI :n="'league-' + LEAGUES[leagueIdx(c.cups)].id" :s="16" :fb="LEAGUES[leagueIdx(c.cups)].e" /> {{ c.cups }} · ❤️{{ c.hp }} ✨{{ c.sp }}% 🛡️{{ c.def }}</div>
+            <div class="mut" style="font-size:12px"><template v-if="c.tt">{{ c.tt }} · </template>ур. {{ c.lvl }} · <GI :n="'league-' + LEAGUES[leagueIdx(c.cups)].id" :s="16" :fb="LEAGUES[leagueIdx(c.cups)].e" /> {{ c.cups }} · ❤️{{ c.hp }} ✨{{ c.sp }}% 🛡️{{ c.def }}</div>
             <div class="mut" style="font-size:12px"><span style="color:#5fd39a">+{{ pv(c).w }}</span> / <span style="color:#ff5a70">{{ pv(c).l }}</span> кубков · +{{ pv(c).r.gold }} 🪙 · +{{ pv(c).r.tok }} жет. · осталось сегодня {{ left(c) }}</div></div>
           <button class="btn s" :disabled="ui.busy || R.tk < 1 || left(c) < 1" @click="fight(c)">В бой</button>
         </div>
@@ -167,7 +167,7 @@ const ago = t => { const m = Math.max(0, Math.round((g.clock - t) / 60000)); ret
         <template v-else>
           <div v-for="(p, i) in top" :key="i" class="item" :class="{ meRow: p.me }">
             <span class="rk">{{ i + 1 }}</span><Avatar :photo="p.photo" :fac="p.fac" :size="34" />
-            <div class="col">{{ p.name }}<div class="mut">ур. {{ p.level }} · {{ p.w || 0 }}/{{ p.l || 0 }}</div></div>
+            <div class="col">{{ p.name }}<div class="mut"><template v-if="p.title">{{ p.title }} · </template>ур. {{ p.level }} · {{ p.w || 0 }}/{{ p.l || 0 }}</div></div>
             <span class="tag"><GI :n="'league-' + LEAGUES[leagueIdx(p.cups)].id" :s="16" :fb="LEAGUES[leagueIdx(p.cups)].e" /> {{ p.cups }}</span>
           </div>
           <div v-if="!top.length" class="mut">Пока никто не сражался.</div>

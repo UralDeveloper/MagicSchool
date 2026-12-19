@@ -69,6 +69,13 @@ const DAY = 864e5
   const F = mk({ lvl: 4, xp: 0, energy: 10, hp: 10, mp: 5 }); F.xp = 400; E.act(F, { lots: [] }, 'lesson', ['spell', 'lec'], { now: T0, rng: () => 0.5, me: 1, players: () => null, touch() {}, mail() {} })
   ok(F.lvl === 5 && F.energy === E.maxEn(F) && F.hp === E.maxHp(F) && F.mp === E.maxMp(F), 'уровень 5: полное восстановление') }
 
+/* профиль: ник раз в сутки, звание только из полученных */
+{ const S = mk({}); run(S, 'editProfile', ['  Мерлин<b> ']); ok(S.name === 'Мерлинb', 'ник очищается от опасных символов')
+  run(S, 'editProfile', ['Артур'], T0 + 36e5); ok(S.name === 'Мерлинb', 'повторная смена раньше суток отклонена')
+  run(S, 'editProfile', ['Артур'], T0 + DAY + 1); ok(S.name === 'Артур', 'через сутки ник меняется')
+  run(S, 'editProfile', ['A'], T0 + 3 * DAY); run(S, 'editProfile', [123], T0 + 3 * DAY); run(S, 'editProfile', ['Артур'], T0 + 3 * DAY); ok(S.name === 'Артур', 'короткий, нечисловой и тот же ник отклонены')
+  run(S, 'setTitle', ['t_star']); ok(S.ttl === '', 'чужое звание надеть нельзя'); S.titles.push('t_star'); run(S, 'setTitle', ['t_star']); ok(S.ttl === 't_star', 'полученное звание надевается'); run(S, 'setTitle', ['']); ok(S.ttl === '', 'можно вернуть звание по уровню') }
+
 /* вредные входные данные */
 { const S = mk({ gems: 10 }); for (const a of [[NaN], [-5], [Infinity], ['5'], [0]]) run(S, 'gemsToGold', a); ok(S.gems === 10, 'некорректные аргументы обмена отклонены')
   const bad = E.migrate({ ...mk(), dl: { d: 'x', n: { '__proto__': 5, ok: -1 } }, att: { 'x y': true } }, T0); ok(Object.keys(bad.dl.n).length === 0 && Object.keys(bad.att).length === 0, 'суточные счётчики и аттестации чистятся при загрузке') }
