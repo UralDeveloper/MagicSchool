@@ -1,6 +1,6 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
-import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, LESSON_CD, NAME_COST, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats } from '../data.js'
+import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, LESSON_CD, NAME_COST, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats, WINTER, winterPhase, WZONE, WCLICK, winterCombo, WUP, WMILES, WSKINS, WSTORY, WDAILY, WWEEKLY, WACH, WSHOP, winterDaily, winterBossStats } from '../data.js'
 import { ACH, achRank, achGold, achGems, besList, BES_GOLD } from '../achievements.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 import { Q_DONE, dailyList, weeklyList, dailyReward, dailyBonus, weeklyReward, weeklyBonus, dayOfQ, weekOfQ } from '../quests.js'
@@ -21,7 +21,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, nameN: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf()
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -41,7 +41,7 @@ export function migrate(raw, now = Date.now()) {
   if (!(raw && raw.equip)) for (const u of UNLOCKS) if (u.id.startsWith('gear:') && unlocked(S, u)) S.guide.seen[u.id] = true   // старичкам не показываем уже доступное снаряжение
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 200); if (!S.titles.includes(S.ttl)) S.ttl = ''
-  S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); cleanAch(S); S.dg = cleanDg(S, now)
+  S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); S.ev = cleanEv(S.ev, now); cleanAch(S); S.dg = cleanDg(S, now)
   S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S)
   S.q = cleanQuests(raw && raw.q, S.stats, now)
   S.nameN = Number.isInteger(S.nameN) && S.nameN > 0 ? Math.min(S.nameN, 9999) : 0
@@ -131,6 +131,7 @@ export function regenAll(S, now) {
   regen1(S, 'mp', maxMp(S), 'mt', REGEN.mp, now)
   arenaTick(S, now)
   clickerTick(S, now)
+  winterTick(S, now)
 }
 export const takeInbox = S => { const m = S.inbox || []; S.inbox = []; return m }
 
@@ -256,13 +257,16 @@ function applyItem(S, id, f) {
   toast(r.e + ' ' + msg.join(' ')); if (f) f.log.push(r.e + ' ' + r.n + ': ' + msg.join(' '))
 }
 function startFight(S, z, ambush) {
+  if (z === 'winter') return startWinter(S, false)
   const Z = ZONES[z], m = Z.mons[rnd(0, Z.mons.length - 1)]
   S.fight = { zone: z, mon: { ...m, cur: m.hp }, shield: 0, frozen: 0, evade: 0, cd: {}, over: null, reward: '', loot: null, log: [m.e + ' ' + m.n + ' нападает!'] }
   if (ambush) { monsterTurn(S, S.fight); checkEnd(S, S.fight); next(S, 600, true) }
 }
 // удар героя: бонус силы заклинаний и шанс крита от снаряжения
 function heroHit(S, f, d, label, tone, cb = 0) {
-  const t = gearTotals(S), vu = f.b && f.b.vuln; d = Math.round(d * (1 + t.sp / 100) * (vu ? 1 + vu.p / 100 : 1))
+  const bl = f.mon.mech && f.mon.mech.find(x => x.t === 'blind')
+  if (bl && RNG() * 100 < bl.p) { f.log.push('🌫️ ' + f.mon.n + ' сбивает прицел: промах'); fx('dodge', 'mon', 'Промах'); return 0 }
+  const t = gearTotals(S), vu = f.b && f.b.vuln; d = Math.round(d * (1 + t.sp / 100) * (vu ? 1 + vu.p / 100 : 1) * (f.lights ? WINTER.lightsMult : 1) * (f.chill && f.chill.n > 0 ? f.chill.k : 1))
   const cr = Math.min(CAP.crit, t.crit + cb)
   if (cr > 0 && RNG() < cr / 100) { d = Math.round(d * 1.5); label += ' (крит!)'; fx('crit', 'mon', 'Крит!') }
   const dd = hit(f, Math.max(1, d), label, tone), m = f.mon
@@ -279,15 +283,20 @@ function hit(f, d, label, tone = 'phys') {
 }
 const immune = f => !!(f.mon.mech && f.mon.mech.some(x => x.t === 'freezeImmune'))
 function freezeMon(f, n) {
+  const ir = f.mon.mech && f.mon.mech.find(x => x.t === 'iceRes')
+  if (ir && RNG() * 100 < ir.pct) { f.log.push('🧊 ' + f.mon.n + ' сопротивляется льду'); fx('buff', 'mon', 'Сопротивление'); return false }
   if (immune(f)) { f.log.push('🧊 ' + f.mon.n + ' не боится холода'); fx('buff', 'mon', 'Иммунитет'); return false }
   f.frozen = n; f.log.push('❄️ Враг заморожен'); fx('freeze', 'mon', '❄️'); return true
 }
 function monsterTurn(S, f) {
   if (f.mon.cur <= 0) return
+  if (f.bleed && f.bleed.n > 0) { const d = f.bleed.d; f.bleed.n--; hurt(S, d); f.log.push('🩸 Кровотечение холодом: −' + d + ' ❤️'); fx('hit', 'hero', d); if (S.hp <= 0) return }
   if (f.frozen > 0) { f.frozen--; f.log.push('❄️ ' + f.mon.n + ' скован льдом'); fx('freeze', 'mon', '❄️'); return }
-  const mult = f.mon.boss ? bossBegin(S, f) : 1
+  let mult = f.mon.boss ? bossBegin(S, f) : 1
+  if (f.wind && !f.wd) { f.wd = 1; mult *= WINTER.windMult; f.log.push('🌬️ Ледяной ветер усиливает первый удар врага') }
   const dealt = monsterAttack(S, f, mult)
   if (f.mon.boss) bossAfter(S, f, dealt)
+  else if (f.mon.ev) mobAfter(S, f, dealt)
 }
 function monsterAttack(S, f, mult) {
   fx('lunge', 'mon'); next(S, 550, false)                 // замах врага
@@ -337,6 +346,7 @@ function spellHit(S, f, sp) {
   if (b.amp) m += b.amp.p / 100
   if (sp.vsBurn && f.dots && f.dots.burn) m += sp.vsBurn / 100
   if (k.k_frost && (f.frozen > 0 || sp.freeze)) m += 0.1
+  { const ir = sp.freeze && f.mon.mech && f.mon.mech.find(x => x.t === 'iceRes'); if (ir) m *= 1 - ir.pct / 100 }
   if (el === 'fire' && k.k_flash) { if ((f.fc || 0) >= 3) { m += 0.2; f.fc = 0 } else f.fc = (f.fc || 0) + 1 }
   if (el === 'lightning' && k.k_storm) { f.lc = (f.lc || 0) + 1; if (f.lc % 3 === 0) m += 0.2 }
   const dd = heroHit(S, f, Math.round((sp.v + sp.per * S.sk.spell.l) * m), sp.e + ' ' + sp.n, sp.id, sp.critB || 0)
@@ -355,6 +365,7 @@ function tickDots(S, f) {
 }
 // конец раунда: время баффов и Источник (+2 маны)
 function endRound(S, f) {
+  if (f.chill && --f.chill.n <= 0) delete f.chill
   if (f.b) for (const k of Object.keys(f.b)) if (--f.b[k].n <= 0) delete f.b[k]
   if (S.hp > 0 && talentBonus(S).k.k_spring) S.mp = Math.min(maxMp(S), S.mp + 2)
 }
@@ -368,6 +379,8 @@ function bossBegin(S, f) {
   const en = mechOf(m, 'enrage'); if (en && !m.enr && m.cur < m.hp * en.below / 100) { m.enr = 1; f.log.push('😡 ' + m.n + ' впадает в ярость!'); fx('buff', 'mon', '🔥 Ярость!') }
   if (m.enr && en) mult *= en.mult
   if (m.chg) { mult *= m.chg; m.chg = 0; f.log.push('💥 ' + m.n + ' обрушивает накопленную силу!') }
+  const cw = mechOf(m, 'callwinter'); if (cw && m.cwn) { m.cwn = 0; m.cwHit = 1; mult *= cw.mult; f.log.push('❄️ Зов зимы!') }
+  const cr = mechOf(m, 'crit'); if (cr && RNG() * 100 < cr.p) { mult *= cr.mult; f.log.push('💢 Критический удар ' + m.n + '!') }
   return mult
 }
 // конец хода босса: вампиризм и подготовка следующих особых действий (предупреждение видно в m.warn)
@@ -377,7 +390,12 @@ function bossAfter(S, f, dealt) {
   const ch = mechOf(m, 'charge'); if (ch && m.bt % ch.every === ch.every - 1) { m.chg = ch.mult; f.log.push('⚠️ ' + m.n + ' копит силу! Следующий удар ×' + ch.mult); fx('buff', 'mon', '⚠️ Зарядка!') }
   const mi = mechOf(m, 'mirror'); if (mi && m.bt % mi.every === mi.every - 1) { m.mirror = 1; m.mirP = mi.pct; f.log.push('🪞 ' + m.n + ' поднимает зеркальный щит: ' + mi.pct + '% вашего урона вернётся'); fx('buff', 'mon', '🪞 Зеркало') }
   const ar = mechOf(m, 'armor'); if (ar && m.bt % ar.every === 0) { m.armor = ar.v; f.log.push('🛡️ ' + m.n + ' закрывается барьером: ' + ar.v); fx('buff', 'mon', '🛡️ Барьер') }
-  m.warn = [m.chg ? '⚠️ Зарядка: следующий удар ×' + m.chg : '', m.mirror ? '🪞 Зеркало: ' + m.mirP + '% урона вернётся вам' : '', m.armor > 0 ? '🛡️ Барьер: ' + m.armor : ''].filter(Boolean).join(' · ')
+  const cn = mechOf(m, 'crown'); if (cn && m.bt % cn.every === 0) { m.armor = Math.round(m.hp * cn.pct / 100); f.log.push('👑 Ледяная корона: щит ' + m.armor); fx('buff', 'mon', '👑 Щит') }
+  const si = mechOf(m, 'silence'); if (si && m.bt % si.every === 0 && S.mp > 0) { const v = Math.min(S.mp, Math.round(maxMp(S) * si.pct / 100)); S.mp -= v; f.log.push('🔇 Метель безмолвия: −' + v + ' маны'); fx('buff', 'hero', '🔇 −' + v) }
+  const cw = mechOf(m, 'callwinter')
+  if (cw && m.cwHit) { m.cwHit = 0; if (dealt > 0) { f.chill = { n: cw.n + 1, k: cw.k }; f.log.push('🥶 Обморожение: ваш урон ×' + cw.k + ' на ' + cw.n + ' хода'); fx('buff', 'hero', '🥶') } }
+  if (cw && m.bt % cw.every === cw.every - 1) { m.cwn = 1; f.log.push('❄️ ' + m.n + ' зовёт зиму! Следующий удар ×' + cw.mult + ' и обморожение'); fx('buff', 'mon', '❄️ Зов зимы') }
+  m.warn = [m.cwn ? '❄️ Зов зимы: удар ×' + (cw ? cw.mult : 1) + ' и обморожение' : '', m.chg ? '⚠️ Зарядка: следующий удар ×' + m.chg : '', m.mirror ? '🪞 Зеркало: ' + m.mirP + '% урона вернётся вам' : '', m.armor > 0 ? '🛡️ Барьер: ' + m.armor : ''].filter(Boolean).join(' · ')
 }
 // воскрешение босса с механикой rebirth (до проверки смерти)
 function reviveBoss(S, f) {
@@ -394,7 +412,7 @@ function startBoss(S, slot) {
 function winFight(S, f) {
   if (f.dg) return dgWin(S, f)
   const m = f.mon, g = rnd(m.gold[0], m.gold[1]), got = [], rolls = S.luck ? 2 : 1, xp = Math.round(m.xp * (1 + talentBonus(S).xp)), loot = { gold: g, xp, items: {}, gear: [], lost: 0 }
-  for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < ch) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
+  for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < (m.ev && id === 'relic' ? ch * WINTER.frost : ch)) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
   for (const [id, ch] of (m.boss ? m.gear : GEAR_DROPS[m.id]) || []) if (RNG() < ch * (rolls)) {
     const inst = { id, up: 0 }
     if (S.gear.length < gearCap(S)) { S.gear.push(inst); got.push(EQUIP[id].e + ' ' + EQUIP[id].n); loot.gear.push({ id }) }
@@ -403,9 +421,10 @@ function winFight(S, f) {
   if (m.boss) {
     const gm = rnd(m.gems[0], m.gems[1]); S.gems += gm; loot.gems = gm; got.push(gm + '💎'); S.stats.bosses++
     if (m.title && has(COS_TITLES, m.title) && !S.titles.includes(m.title)) { S.titles.push(m.title); loot.title = m.title; got.push('титул «' + COS_TITLES[m.title].n + '»') }
-    if (S.boss) S.boss.res = 'win'
+    if (S.boss && !m.ev) S.boss.res = 'win'
   }
-  S.luck = false; addGold(S, g); gainXp(S, xp); S.stats.wins++; { const bk = m.boss ? 'boss_' + m.id : m.id; S.bes[bk] = (S.bes[bk] || 0) + 1 }
+  if (m.ev) winterWin(S, m, loot, got)
+  S.luck = false; addGold(S, g); gainXp(S, xp); S.stats.wins++; if (!m.ev) { const bk = m.boss ? 'boss_' + m.id : m.id; S.bes[bk] = (S.bes[bk] || 0) + 1 }
   f.over = 'win'; f.loot = loot; f.reward = '+' + g + ' 🪙, +' + xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
 }
 function loseFight(S, f) {
@@ -413,7 +432,7 @@ function loseFight(S, f) {
   if (f.mon.boss) {   // босс: золото не отбирают, дают малое утешение
     const g = Math.round(f.mon.gold[0] * 0.1), x = Math.round(f.mon.xp * 0.1); addGold(S, g); gainXp(S, x); S.hp = Math.ceil(maxHp(S) * 0.3)
     f.over = 'lose'; f.loot = { gold: g, xp: x, items: {}, gear: [], lost: 0 }; f.reward = 'Босс победил. Утешительно: +' + g + ' 🪙, +' + x + ' опыта'
-    if (S.boss) S.boss.res = 'lose'
+    if (S.boss && !f.mon.ev) S.boss.res = 'lose'
     return
   }
   const lost = Math.floor(S.gold * 0.1); S.gold -= lost; S.hp = Math.ceil(maxHp(S) * 0.3)
@@ -470,7 +489,8 @@ function fightAct(S, fn) {
 }
 // проверки перед новой охотой из итогового окна: при отказе окно просто закрывается
 function huntReady(S, z) {
-  const bad = S.lvl < ZONES[z].lvl ? 'Нужен уровень ' + ZONES[z].lvl : S.hp < 1 ? 'Вы без сил — восстановитесь' : S.energy < 8 ? 'Не хватает энергии' : ''
+  const zl = z === 'winter' ? WINTER.lvl : ZONES[z].lvl
+  const bad = z === 'winter' && !evActive(S) ? 'Событие недоступно' : S.lvl < zl ? 'Нужен уровень ' + zl : S.hp < 1 ? 'Вы без сил — восстановитесь' : S.energy < 8 ? 'Не хватает энергии' : ''
   if (bad) { if (S.fight && S.fight.over) S.fight = null; err(bad); return false }
   return true
 }
@@ -644,16 +664,17 @@ const A = {
     if (S.name) return err('Герой уже создан')
     if (!has(FAC, fac) || typeof name !== 'string') return err('Неверные данные')
     const n = name.replace(/[\u0000-\u001f<>&"]/g, '').trim().slice(0, 16) || 'Волшебник'
-    Object.assign(S, newState(n, fac, NOW), { ach: S.ach || {}, bes: S.bes || {} }); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
+    Object.assign(S, newState(n, fac, NOW), { ach: S.ach || {}, bes: S.bes || {}, ev: S.ev || defaultEv(NOW) }); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
   },
   ackNews(S, W, id) { if (typeof id !== 'string') return err('Неверные данные'); S.guide.news = S.guide.news.filter(x => x !== id) },
-  reset(S) { const { ach, bes } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW), { ach, bes }) },
+  reset(S) { const { ach, bes, ev } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW), { ach, bes, ev }) },
   lesson(S, W, k, t) {
     if (!has(SK, k) || !has(LESSONS, t)) return err('Неверные данные')
     const c = LESSONS[t], l = S.sk[k].l, ck = k + '_' + t
     if (LESSON_CD[t] && (S.lcd[ck] || 0) > NOW) return err('Ещё нельзя: ' + (t === 'exam' ? 'экзамен' : 'практика') + ' будет доступна позже')
     if (S.gold < c[1]) return err('Не хватает золота')
     if (!spend(S, c[0])) return
+    evAdd(S, 'study', c[0])
     S.gold -= c[1]; S.stats.lessons++
     if (LESSON_CD[t]) S.lcd[ck] = NOW + LESSON_CD[t]
     if (t === 'exam') {
@@ -676,7 +697,7 @@ const A = {
   harvest(S, W, i) {
     if (!int(i, 0, S.plots.length - 1)) return err('Неверные данные')
     const p = S.plots[i]; if (!p || p.ready > NOW) return err('Ещё не созрело')
-    const n = rnd(2, 3) + Math.floor(S.sk.herb.l / 4); give(S, p.h, n); S.plots[i] = null; S.stats.harvested++
+    const n = rnd(2, 3) + Math.floor(S.sk.herb.l / 4); give(S, p.h, n); S.plots[i] = null; S.stats.harvested++; evAdd(S, 'harvest', 1)
     gainSkill(S, 'herb', Math.round((SCHOOL.xpHarvest + HERBS[p.h].lvl * SCHOOL.xpHarvestLvl) * (S.fac === 'earth' ? 1 + FAC.earth.herbXp : 1))); toast(HERBS[p.h].e + ' +' + n)
   },
   buyPlot(S) {
@@ -705,7 +726,7 @@ const A = {
     if (!int(i, 0, S.queue.length - 1)) return err('Неверные данные')
     const q = S.queue[i]; if (q.ready > NOW) return err('Ещё варится')
     const r = RECIPES[q.r], bonus = RNG() < 0.1 + S.sk[r.skill].l * 0.01 ? 2 : 1
-    give(S, q.r, bonus); S.queue.splice(i, 1); S.stats.crafted += bonus
+    give(S, q.r, bonus); S.queue.splice(i, 1); S.stats.crafted += bonus; if (r.skill === 'potion') evAdd(S, 'brew', bonus)
     gainSkill(S, r.skill, SCHOOL.xpBrew + r.lvl * SCHOOL.xpBrewLvl); toast(r.e + ' ' + r.n + (bonus > 1 ? ' ×2 (удача!)' : ''))
   },
   deliver(S, W, i) {
@@ -761,14 +782,14 @@ const A = {
   },
   // быстрая охота: автобой; можно запускать и из итогового окна прошлого боя (оно закрывается)
   quickHunt(S, W, z) {
-    if (!has(ZONES, z)) return err('Неверные данные')
+    if (!has(ZONES, z) && z !== 'winter') return err('Неверные данные')
     if (S.fight && !S.fight.over) return err('Сначала закончите бой')
     if (S.fight && S.fight.boss) return err('После босса быстрая охота недоступна')
     if (!huntReady(S, z)) return
     S.fight = null; spend(S, 8); startFight(S, z, false); autoFight(S, S.fight)
   },
   continueHunt(S, W, z) {
-    if (!has(ZONES, z)) return err('Неверные данные')
+    if (!has(ZONES, z) && z !== 'winter') return err('Неверные данные')
     if (!S.fight || !S.fight.over) return err('Бой не окончен')
     if (S.fight.boss) return err('После босса охота из окна итога недоступна')
     if (!huntReady(S, z)) return
@@ -931,6 +952,7 @@ const A = {
     const rw = duelRewards(R.cups, opp, win)
     R.cups = Math.max(0, R.cups + dc); R.best = Math.max(R.best, R.cups); win ? R.w++ : R.l++
     addGold(S, rw.gold); S.arenaTokens += rw.tok; gainXp(S, rw.xp); S.stats.duels++; if (win) S.stats.wins++
+    winterDuel(S, win)
     const l0 = leagueIdx(cups0), l1 = leagueIdx(R.cups)
     fx('result', 'arena', { win, dc, cups: R.cups, gold: rw.gold, tok: rw.tok, xp: rw.xp, weak: rw.weak, used: me.used.length, league: l1, up: l1 > l0 ? 1 : l1 < l0 ? -1 : 0 })
     next(null, 0, false)
@@ -1025,7 +1047,7 @@ export function act(S, W, name, args, ctx) {
     else {
       if (S.name) { regenAll(S, NOW); tickOrders(S, NOW, RNG) }
       A[name](S, W, ...args)
-      questSync(S, NOW)
+      questSync(S, NOW); winterSync(S, NOW)
       checkGuide(S); checkAch(S)
       snapArena(S, W, ME)
     }
@@ -1256,5 +1278,247 @@ Object.assign(A, {
     if (extra.length || !R) return err(R ? 'Неверные данные' : 'Забег не начат')
     dgSettle(S); S.dg.run = null; if (S.fight && S.fight.dg) S.fight = null
     toast('Забег брошен')
+  }
+})
+
+/* ---------- зимнее событие (данные — WINTER и др. в src/data.js) ----------
+   S.ev = { in, sf (снежинки), tsf (всего получено), fs (осколки инея), up (улучшения кликера), e/et/lc/cb/gt (энергия, время, последний клик, серия, сияние),
+   c (счётчики с входа в событие), story, dq/dd/dp (ежедневные: выданные, выполненные, прогресс), wp/wd (еженедельные), ach, ms (контрольные награды),
+   shop (покупки), lim (дневные пределы снежинок, сутки UTC), bd (сутки первой победы над боссом), own (рамка, сова, корона, облики), opt (выбор оформления) }.
+   Прогресс считается на сервере по событиям (победы, клики, варка…), награды выдаются автоматически в winterSync после каждого действия. */
+const EVK = ['in', 'kills', 'spirit', 'wolf', 'guard', 'boss', 'tot', 'brew', 'duel', 'aw', 'buys', 'dailyDone', 'conv', 'harvest', 'study']
+const EV_OWN = ['frame', 'owl', 'crown', 'sk_heart', 'sk_rime']
+const MOBK = { snow_spirit: 'spirit', ice_wolf: 'wolf', frost_guard: 'guard' }
+const winterOn = () => !(CTX && CTX.winter === false)
+function defaultEv(now) {
+  return { id: WINTER.id, in: 0, sf: 0, tsf: 0, fs: 0, up: {}, e: WCLICK.max, et: now, lc: 0, cb: 0, gt: now, c: {}, story: [], day: -1, dq: [], dd: [], dp: {}, wk: -1, wp: {}, wd: [],
+    ach: {}, ms: [], shop: {}, lim: { d: -1, battle: 0, clicker: 0, arena: 0 }, bd: -1, own: {}, opt: { frame: 1, crown: 1, skin: 'base' } }
+}
+function cleanEv(e, now) {
+  const r = defaultEv(now); if (!e || typeof e !== 'object') return r
+  const cnt = (o, keys, max = 1e9) => { const x = {}; if (o && typeof o === 'object') for (const k of keys) if (Number.isInteger(o[k]) && o[k] > 0) x[k] = Math.min(o[k], max); return x }
+  const ids = (a, list, n) => [...new Set((Array.isArray(a) ? a : []).filter(i => list.includes(i)))].slice(0, n)
+  const dIds = WDAILY.map(x => x.id)
+  r.in = e.in ? 1 : 0; r.sf = num(e.sf, 0, 1e9, 0); r.tsf = num(e.tsf, 0, 1e9, 0); r.fs = num(e.fs, 0, 1e9, 0)
+  r.up = cnt(e.up, Object.keys(WUP), WCLICK.maxLvl); r.e = num(e.e, 0, 1e4, r.e); r.et = num(e.et, 0, 1e15, now); r.lc = num(e.lc, 0, 1e15, 0); r.cb = num(e.cb, 0, 1e6, 0); r.gt = num(e.gt, 0, 1e15, now)
+  r.c = cnt(e.c, EVK); r.story = ids(e.story, WSTORY.map(x => x.id), 20)
+  r.day = Number.isInteger(e.day) ? e.day : -1; r.wk = Number.isInteger(e.wk) ? e.wk : -1
+  r.dq = ids(e.dq, dIds, 5); r.dd = ids(e.dd, r.dq, 5); r.dp = cnt(e.dp, EVK); r.wp = cnt(e.wp, EVK); r.wd = ids(e.wd, WWEEKLY.map(x => x.id), 10)
+  r.ach = {}; if (e.ach && typeof e.ach === 'object') for (const a of WACH) if (e.ach[a.id]) r.ach[a.id] = 1
+  r.ms = (Array.isArray(e.ms) ? e.ms : []).filter(a => WMILES.some(m => m.at === a)).slice(0, 10)
+  r.shop = cnt(e.shop, Object.keys(WSHOP), 99)
+  if (e.lim && typeof e.lim === 'object') r.lim = { d: Number.isInteger(e.lim.d) ? e.lim.d : -1, battle: num(e.lim.battle, 0, 1e5, 0), clicker: num(e.lim.clicker, 0, 1e5, 0), arena: num(e.lim.arena, 0, 1e5, 0) }
+  r.bd = Number.isInteger(e.bd) ? e.bd : -1
+  r.own = {}; if (e.own && typeof e.own === 'object') for (const k of EV_OWN) if (e.own[k]) r.own[k] = 1
+  if (e.opt && typeof e.opt === 'object') r.opt = { frame: e.opt.frame === 0 ? 0 : 1, crown: e.opt.crown === 0 ? 0 : 1, skin: has(WSKINS, e.opt.skin) && (e.opt.skin === 'base' || r.own['sk_' + e.opt.skin]) ? e.opt.skin : 'base' }
+  return r
+}
+export const winterMax = S => WCLICK.max + WCLICK.heartStep * ((S.ev && S.ev.up && S.ev.up.heart) || 0)
+export const winterCrit = S => WCLICK.crit + WCLICK.critStep * ((S.ev && S.ev.up && S.ev.up.crit) || 0)
+export const winterPower = S => WCLICK.base + ((S.ev && S.ev.up && S.ev.up.power) || 0)
+export const winterGlow = S => { const l = (S.ev && S.ev.up && S.ev.up.glow) || 0; return l ? WUP.glow.hour[l - 1] : 0 }
+// суточные и недельные счётчики: переход суток/недели (UTC), набор ежедневных заданий дня
+export function evRoll(V, now) {
+  const day = Math.floor(now / 864e5), wk = weekOf(now)
+  if (day > V.day) { V.day = day; V.dq = winterDaily(day); V.dd = []; V.dp = {} }
+  else if (!V.dq.length) V.dq = winterDaily(Math.max(0, V.day))
+  if (wk > V.wk) { V.wk = wk; V.wp = {}; V.wd = [] }
+  if (day > V.lim.d) V.lim = { d: day, battle: 0, clicker: 0, arena: 0 }
+}
+const evActive = (S, now = NOW) => !!(S.ev && S.ev.in && winterPhase(now) === 'active' && winterOn())
+const evAddV = (V, k, n) => { V.c[k] = Math.min(1e9, (V.c[k] || 0) + n); V.dp[k] = (V.dp[k] || 0) + n; V.wp[k] = (V.wp[k] || 0) + n }
+function evAdd(S, k, n) { if (!(n > 0) || !evActive(S)) return; evRoll(S.ev, NOW); evAddV(S.ev, k, n) }
+// выдача снежинок; cap — ключ дневного предела (battle, clicker, arena): сверх предела не начисляется
+function evSf(S, n, cap) {
+  const V = S.ev; evRoll(V, NOW)
+  if (cap) { n = Math.min(n, Math.max(0, WINTER.cap[cap] - V.lim[cap])); V.lim[cap] += n }
+  V.sf += n; V.tsf += n; return n
+}
+export const winterLeft = (S, cap, now = NOW) => { const V = S.ev; return !V || V.lim.d !== Math.floor(now / 864e5) ? WINTER.cap[cap] : Math.max(0, WINTER.cap[cap] - V.lim[cap]) }
+// энергия кликера события и «Тихое сияние» (до 8 часов без игры); работает и у клиента для плавного показа
+function winterTick(S, now) {
+  const V = S.ev; if (!V || typeof V !== 'object' || !V.in || winterPhase(now) !== 'active') return
+  evRoll(V, now)
+  regen1(V, 'e', winterMax(S), 'et', WCLICK.regenMs, now)
+  const rate = winterGlow(S); if (!rate) { V.gt = now; return }
+  const H = 36e5, hrs = Math.floor((now - V.gt) / H)
+  if (hrs <= 0) return
+  const n = Math.min(hrs, WCLICK.glowHours) * rate
+  V.gt = hrs > WCLICK.glowHours ? now : V.gt + hrs * H
+  V.fs += n; evAddV(V, 'tot', n)
+  if (S.inbox) S.inbox.push('✨ Тихое сияние принесло ' + n + ' осколков инея')
+}
+function startWinter(S, boss) {
+  let mon
+  if (boss) { const b = winterBossStats(S.lvl); mon = { ...b, cur: b.hp, bt: 0, armor: 0, mirror: 0, mirP: 0, chg: 0, enr: 0, reborn: 0, warn: '', cwn: 0, cwHit: 0 } }
+  else { const pool = WZONE.mons.filter(x => S.lvl >= x.min), m = pool[rnd(0, pool.length - 1)]; mon = { ...m, ev: true, cur: m.hp, bt: 0, armor: 0 } }
+  const f = S.fight = { zone: 'winter', ev: true, boss: !!boss, mon, shield: 0, frozen: 0, evade: 0, cd: {}, over: null, reward: '', loot: null, log: [mon.e + ' ' + mon.n + (boss ? ' появляется!' : ' нападает!')] }
+  if (RNG() < WINTER.wind) { f.wind = 1; f.log.push('🌬️ Задул ледяной ветер') }
+  if (RNG() < WINTER.lights) { f.lights = 1; f.log.push('🎄 Праздничные огни: +5% к урону') }
+}
+// эффекты сезонных монстров после их удара: холод, кровотечение, щит льда
+function mobAfter(S, f, dealt) {
+  const m = f.mon; m.bt = (m.bt || 0) + 1
+  for (const x of m.mech || []) {
+    if (x.t === 'chill' && dealt > 0 && RNG() * 100 < x.p) { f.chill = { n: x.n + 1, k: x.k }; f.log.push('🥶 ' + m.n + ' замедляет вас: ваш урон ×' + x.k); fx('buff', 'hero', '🥶') }
+    if (x.t === 'bleed' && dealt > 0 && RNG() * 100 < x.p) { f.bleed = { d: Math.max(1, Math.round((m.atk[0] + m.atk[1]) / 2 * x.pct / 100)), n: x.n }; f.log.push('🩸 Холодное кровотечение на ' + x.n + ' хода'); fx('buff', 'hero', '🩸') }
+    if (x.t === 'armor' && m.bt % x.every === 0) { m.armor = x.v; f.log.push('🛡️ ' + m.n + ' закрывается щитом льда: ' + x.v); fx('buff', 'mon', '🛡️ Лёд') }
+  }
+  m.warn = m.armor > 0 ? '🛡️ Щит льда: ' + m.armor : ''
+}
+// победа в бою события: снежинки (с дневным пределом) и счётчики
+function winterWin(S, m, loot, got) {
+  const V = S.ev; evRoll(V, NOW); const day = Math.floor(NOW / 864e5)
+  let n
+  if (m.boss) { n = V.bd !== day ? WINTER.bossFirst : WINTER.bossRepeat; V.bd = day; evAdd(S, 'boss', 1) }
+  else { n = rnd(WINTER.mob[0], WINTER.mob[1]); evAdd(S, 'kills', 1); if (MOBK[m.id]) evAdd(S, MOBK[m.id], 1) }
+  const g = evSf(S, n, 'battle'); loot.sf = g; if (g < n) loot.capped = n - g
+  got.push(g + '❄️')
+}
+function winterDuel(S, win) {
+  if (!evActive(S)) return
+  evAdd(S, 'duel', 1)
+  if (win) { evAdd(S, 'aw', 1); const g = evSf(S, WINTER.arenaWin, 'arena'); toast(g ? '❄️ Победа на арене: +' + g + ' снежинок' : '❄️ Предел снежинок с арены на сегодня исчерпан') }
+}
+const WEV_GEAR = ['staff_frost', 'ring_aurora', 'robe_archmage', 'amu_frostheart']
+// праздничный сундук: fest — за осколки, legend — из магазина
+function openChest(S, kind) {
+  const L = kind === 'legend', parts = [], g = L ? rnd(600, 1000) : rnd(150, 300), gm = L ? rnd(3, 5) : rnd(1, 2)
+  addGold(S, g); S.gems += gm; parts.push(g + ' 🪙', gm + ' 💎')
+  const items = L ? { dust: rnd(2, 3), scale: 2, crystal: 3 } : { crystal: rnd(2, 3), dust: 1 }
+  for (const [id, n] of Object.entries(items)) { give(S, id, n); parts.push(ITEMS[id].e + '×' + n) }
+  if (L && RNG() < 0.25) {
+    const id = WEV_GEAR[rnd(0, WEV_GEAR.length - 1)], inst = { id, up: 0 }
+    if (S.gear.length < gearCap(S)) { S.gear.push(inst); parts.push(EQUIP[id].e + ' ' + EQUIP[id].n) } else { const v = gearValue(inst); addGold(S, v); parts.push(EQUIP[id].n + ' (сумка полна: ' + v + ' 🪙)') }
+  }
+  toast('🎁 Сундук: ' + parts.join(' '))
+}
+const evTitle = (S, id) => { if (has(COS_TITLES, id) && !S.titles.includes(id)) S.titles.push(id) }
+// автоматические награды: сюжет, ежедневные и еженедельные задания, контрольные награды кликера, достижения события
+function winterSync(S, now) {
+  const V = S.ev; if (!S.name || !V || !V.in || !winterOn()) return
+  const ph = winterPhase(now); if (ph !== 'active' && ph !== 'shop') return
+  const act = ph === 'active', msgs = []
+  if (act) evRoll(V, now)
+  const pay = n => { V.sf += n; V.tsf += n }
+  const prog = k => k === 'story' ? V.story.length : k === 'owl' ? (V.own.owl ? 1 : 0) : V.c[k] || 0
+  for (const t of WSTORY) if (!V.story.includes(t.id) && prog(t.k) >= t.need) {
+    V.story.push(t.id); pay(t.sf); if (t.frame) V.own.frame = 1
+    msgs.push('📜 Сюжет «' + t.n + '»: +' + t.sf + ' ❄️' + (t.frame ? ' и зимняя рамка' : ''))
+  }
+  if (act) {
+    for (const id of V.dq) {
+      const t = WDAILY.find(x => x.id === id); if (!t || V.dd.includes(id) || (V.dp[t.k] || 0) < t.need) continue
+      V.dd.push(id); pay(WINTER.daily); evAddV(V, 'dailyDone', 1)
+      let s = ' ' + V.dd.length + '/' + V.dq.length + ' +' + WINTER.daily + ' ❄️'
+      if (V.dd.length >= V.dq.length) { pay(WINTER.dailyAll); s += ', за все +' + WINTER.dailyAll + ' ❄️' }
+      msgs.push('🗓️ Задание события: ' + t.t + ' —' + s)
+    }
+    for (const t of WWEEKLY) if (!V.wd.includes(t.id) && (V.wp[t.k] || 0) >= t.need) { V.wd.push(t.id); pay(t.sf); msgs.push('📅 Недельное задание события: ' + t.t + ' — +' + t.sf + ' ❄️') }
+    for (const m of WMILES) if (!V.ms.includes(m.at) && (V.c.tot || 0) >= m.at) {
+      V.ms.push(m.at); let s = ''
+      if (m.sf) { pay(m.sf); s = '+' + m.sf + ' ❄️' }
+      if (m.chest) { openChest(S, m.chest); s = 'праздничный сундук' }
+      if (m.title) { evTitle(S, m.title); s = 'титул «' + COS_TITLES[m.title].n + '»' }
+      if (m.skin) { V.own['sk_' + m.skin] = 1; if (V.opt.skin === 'base') V.opt.skin = m.skin; s = 'облик кристалла «' + WSKINS[m.skin].n + '»' }
+      msgs.push('🔮 Собрано ' + m.at + ' осколков: ' + s)
+    }
+  }
+  for (const a of WACH) {
+    if (V.ach[a.id]) continue
+    const ok = a.k === 'all' ? WACH.filter(x => x.id !== a.id && V.ach[x.id]).length >= a.need : prog(a.k) >= a.need
+    if (!ok) continue
+    V.ach[a.id] = 1; let s = ''
+    if (a.sf) { pay(a.sf); s = '+' + a.sf + ' ❄️' }
+    if (a.title) { evTitle(S, a.title); s = 'титул «' + COS_TITLES[a.title].n + '»' }
+    if (a.frame) { V.own.frame = 1; s = 'зимняя рамка профиля' }
+    msgs.push('🏅 Достижение события «' + a.n + '»: ' + s)
+  }
+  if (msgs.length > 4) toast('❄️ Наград события получено: ' + msgs.length) ; else for (const t of msgs) toast(t)
+}
+Object.assign(A, {
+  winterEnter(S) {
+    if (!winterOn() || winterPhase(NOW) !== 'active') return err('Событие сейчас недоступно')
+    if (S.lvl < WINTER.lvl) return err('Событие открывается с ' + WINTER.lvl + ' уровня')
+    const V = S.ev; if (V.in) return
+    V.in = 1; V.e = winterMax(S); V.et = NOW; V.gt = NOW; evRoll(V, NOW); evAddV(V, 'in', 1)
+    toast('❄️ Добро пожаловать на Праздник Лунариса!')
+  },
+  winterHunt(S) {
+    if (!evActive(S)) return err('Событие недоступно')
+    if (S.fight) return err('Сначала закончите бой')
+    if (S.lvl < WINTER.lvl) return err('Нужен уровень ' + WINTER.lvl)
+    if (S.hp < 1) return err('Вы без сил — восстановитесь')
+    if (!spend(S, WINTER.huntEn)) return
+    startWinter(S, false)
+  },
+  winterBoss(S) {
+    if (!evActive(S)) return err('Событие недоступно')
+    if (S.fight) return err('Сначала закончите бой')
+    if (S.lvl < WINTER.bossLvl) return err('Король Вечной Зимы — с ' + WINTER.bossLvl + ' уровня')
+    if (S.hp < maxHp(S) * 0.5) return err('Восстановите здоровье: нужно хотя бы половина')
+    if (!spend(S, WINTER.bossEn)) return
+    startWinter(S, true)
+  },
+  // пачка кликов по кристаллу события: серия — по серверному времени (пауза > окна сбрасывает), крит и награда считаются здесь
+  winterClick(S, W, n) {
+    const V = S.ev, mx = winterMax(S)
+    if (!evActive(S)) return err('Событие недоступно')
+    if (!int(n, 1, mx)) return err('Неверные данные')
+    if (n > V.e) return err('Не хватает энергии кристалла')
+    const dt = Math.max(0, Math.min(NOW - V.lc, 120000))
+    if (V.lc && n > Math.floor(dt / 1000 * WCLICK.perSec) + WCLICK.slack) return err('Слишком быстро')
+    if (V.e >= mx) V.et = NOW
+    V.e -= n
+    if (!V.lc || NOW - V.lc > WCLICK.comboMs) V.cb = 0
+    const base = winterPower(S), cc = winterCrit(S); let sum = 0, crits = 0
+    for (let i = 0; i < n; i++) {
+      V.cb++; const crit = RNG() < cc; if (crit) crits++
+      sum += Math.max(1, Math.round(base * winterCombo(V.cb) * (crit ? WCLICK.critX : 1)))
+    }
+    V.lc = NOW; V.fs += sum; evAdd(S, 'tot', sum)
+    if (crits) toast('💥 Критов: ' + crits)
+  },
+  winterUp(S, W, id) {
+    if (!evActive(S)) return err('Событие недоступно')
+    if (typeof id !== 'string' || !has(WUP, id)) return err('Неверные данные')
+    const V = S.ev, L = V.up[id] || 0; if (L >= WCLICK.maxLvl) return err('Максимальный уровень')
+    const c = WUP[id].cost[L]; if (V.fs < c) return err('Не хватает осколков инея')
+    V.fs -= c; V.up[id] = L + 1
+    if (id === 'glow' && L === 0) V.gt = NOW
+    toast(WUP[id].e + ' ' + WUP[id].n + ': уровень ' + (L + 1))
+  },
+  // осколки -> снежинки: k снежинок, курс WCLICK.rate, не больше дневного предела
+  winterConvert(S, W, k) {
+    if (!evActive(S)) return err('Событие недоступно')
+    if (!int(k, 1, WINTER.cap.clicker)) return err('Неверные данные')
+    const V = S.ev; evRoll(V, NOW)
+    if (V.fs < k * WCLICK.rate) return err('Не хватает осколков инея')
+    if (winterLeft(S, 'clicker') < k) return err('Лимит конвертации на сегодня: ' + WINTER.cap.clicker + ' ❄️')
+    V.fs -= k * WCLICK.rate; evSf(S, k, 'clicker'); evAdd(S, 'conv', k)
+    toast('❄️ +' + k + ' снежинок за ' + k * WCLICK.rate + ' осколков')
+  },
+  winterBuy(S, W, id) {
+    const V = S.ev, ph = winterPhase(NOW)
+    if (!winterOn() || !V.in || (ph !== 'active' && ph !== 'shop')) return err('Магазин события закрыт')
+    if (typeof id !== 'string' || !has(WSHOP, id)) return err('Неверные данные')
+    const o = WSHOP[id], n = V.shop[id] || 0
+    if (n >= o.max) return err('Больше купить нельзя')
+    if (V.sf < o.cost) return err('Не хватает снежинок')
+    if (o.g) { const bad = grantCheck(S, o.g); if (bad) return err(bad) }
+    V.sf -= o.cost; V.shop[id] = n + 1
+    if (o.own) V.own[o.own] = 1
+    if (o.skin) { V.own['sk_' + o.skin] = 1; V.opt.skin = o.skin }
+    if (o.chest) openChest(S, o.chest)
+    if (o.g) grant(S, o.g)
+    V.c.buys = Math.min(1e9, (V.c.buys || 0) + 1); if (ph === 'active') { evRoll(V, NOW); V.wp.buys = (V.wp.buys || 0) + 1 }
+    toast(o.e + ' ' + o.n)
+  },
+  // оформление: frame / crown — 1 или 0, skin — id облика кристалла
+  winterSet(S, W, kind, val) {
+    const V = S.ev
+    if (kind === 'frame' || kind === 'crown') { if (!V.own[kind]) return err('Этого нет'); if (val !== 0 && val !== 1) return err('Неверные данные'); V.opt[kind] = val }
+    else if (kind === 'skin') { if (typeof val !== 'string' || !has(WSKINS, val) || (val !== 'base' && !V.own['sk_' + val])) return err('Неверные данные'); V.opt.skin = val }
+    else return err('Неверные данные')
   }
 })

@@ -2,7 +2,7 @@
 // Правки задаются путями вида 'monsters.wolf.hp' и применяются мутацией объектов data.js; значения по умолчанию снимаются один раз
 // при первом обращении (до любых правок), поэтому параметр или всё можно сбросить. Шансы в API/настройках — в процентах (0–100),
 // в коде данных остаются долями (0.7). Пустые настройки = баланс идентичен коду.
-import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM } from './data.js'
+import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP } from './data.js'
 import { STEPS } from './guide.js'
 
 export class TuningError extends Error {}
@@ -33,7 +33,7 @@ function build() {
   const rng = (base, arr, l1, l2, min, max, g) => { const a = field(base + '.0', arr, 0, l1, 'int', min, max, { g }), b = field(base + '.1', arr, 1, l2, 'int', min, max, { g }); pair(a, b); return [a, b] }
 
   /* ---- зоны и монстры ---- */
-  for (const [zk, Z] of Object.entries(ZONES)) {
+  for (const [zk, Z] of [...Object.entries(ZONES), ['winter', WZONE]]) {
     const gather = (Z.gather || []).map(row => {
       const a = field(`zones.${zk}.gather.${row[0]}.min`, row, 1, 'Мин.', 'int', 1, 9999), b = field(`zones.${zk}.gather.${row[0]}.max`, row, 2, 'Макс.', 'int', 1, 9999); pair(a, b)
       return { item: row[0], min: a, max: b }
@@ -47,7 +47,7 @@ function build() {
   }
   /* ---- боссы ---- */
   const MECH = { every: ['Каждые N ходов', 'int', 1, 50], mult: ['Множитель', 'num', 1, 20], pct: ['Процент', 'num', 0, 100], v: ['Величина', 'int', 1, 1e6], below: ['Порог здоровья, %', 'num', 1, 100] }
-  for (const [id, B] of Object.entries(BOSSES)) {
+  for (const [id, B] of [...Object.entries(BOSSES), ['winter_king', WBOSS]]) {
     const p = 'bosses.' + id
     const fl = [field(p + '.hp', B, 'hp', 'Здоровье', 'int', 1, 1e7, { g: 'Бой' }), ...rng(p + '.atk', B.atk, 'Урон от', 'Урон до', 0, 1e6, 'Бой'), field(p + '.xp', B, 'xp', 'Опыт', 'int', 0, 1e7, { g: 'Награда' }),
       ...rng(p + '.gold', B.gold, 'Золото от', 'Золото до', 0, 1e7, 'Награда'), ...rng(p + '.gems', B.gems, 'Алмазы от', 'Алмазы до', 0, 1e4, 'Награда')]
@@ -98,6 +98,20 @@ function build() {
     const p = 'arenashop.' + id
     ent(id, 'shop', 'shops', (RECIPES[o.item] || MATS[o.item] || { n: o.item }).n + ' ×' + o.qty, (RECIPES[o.item] || MATS[o.item] || {}).e || '🎟️', 'Магазин арены', [field(p + '.tok', o, 'tok', 'Цена, жетоны', 'int', 0, 1e6), field(p + '.qty', o, 'qty', 'Количество', 'int', 1, 999)])
   }
+  /* ---- зимнее событие: награды, пределы, кликер, улучшения, магазин ---- */
+  const W = 'Зимнее событие'
+  ent('winter_rules', 'rules', 'shops', 'Награды и пределы события', '❄️', W, [
+    field('winter.cap.battle', WINTER.cap, 'battle', 'Снежинок в день из боёв (предел)', 'int', 0, 1e5), field('winter.cap.clicker', WINTER.cap, 'clicker', 'Снежинок в день из конвертации (предел)', 'int', 0, 1e5),
+    field('winter.cap.arena', WINTER.cap, 'arena', 'Снежинок в день с арены (предел)', 'int', 0, 1e5), ...rng('winter.mob', WINTER.mob, 'Снежинок за монстра от', 'Снежинок за монстра до', 0, 1e4),
+    field('winter.arenaWin', WINTER, 'arenaWin', 'Снежинок за победу на арене', 'int', 0, 1e4), field('winter.bossFirst', WINTER, 'bossFirst', 'Босс: первая победа дня', 'int', 0, 1e5), field('winter.bossRepeat', WINTER, 'bossRepeat', 'Босс: повторная победа', 'int', 0, 1e5),
+    field('winter.daily', WINTER, 'daily', 'Ежедневное задание, снежинок', 'int', 0, 1e5), field('winter.dailyAll', WINTER, 'dailyAll', 'Бонус за все ежедневные', 'int', 0, 1e5),
+    field('winter.lvl', WINTER, 'lvl', 'Мин. уровень героя', 'int', 1, 200), field('winter.huntEn', WINTER, 'huntEn', 'Энергия на бой', 'int', 0, 1000), field('winter.bossEn', WINTER, 'bossEn', 'Энергия на босса', 'int', 0, 1000)])
+  ent('winter_click', 'rules', 'shops', 'Кликер «Ледяное Сердце»', '🔮', W, [
+    field('winter.click.max', WCLICK, 'max', 'Максимум энергии', 'int', 1, 1e4), field('winter.click.regen', WCLICK, 'regenMs', 'Секунд на 1 энергию', 'int', 1, 1e5, { mul: 1000 }),
+    field('winter.click.base', WCLICK, 'base', 'Осколков за клик', 'int', 1, 1e4), field('winter.click.crit', WCLICK, 'crit', 'Шанс крита, %', 'pct', 0, 100), field('winter.click.critX', WCLICK, 'critX', 'Множитель крита', 'int', 1, 100),
+    field('winter.click.rate', WCLICK, 'rate', 'Осколков за 1 снежинку', 'int', 1, 1e5)])
+  for (const [id, o] of Object.entries(WUP)) ent('winter_up_' + id, 'shop', 'shops', o.n, o.e, W, o.cost.map((_, i) => field(`winter.up.${id}.cost.${i}`, o.cost, i, 'Цена уровня ' + (i + 1) + ', осколки', 'int', 0, 1e7)), { desc: o.d })
+  for (const [id, o] of Object.entries(WSHOP)) ent(id, 'shop', 'shops', o.n, o.e, W, [field('winter.shop.' + id + '.cost', o, 'cost', 'Цена, снежинки', 'int', 0, 1e7), field('winter.shop.' + id + '.max', o, 'max', 'Лимит покупок', 'int', 1, 1000)])
   schoolEntities(field, pair, ent)
   REG = reg; ENT = ents
 }

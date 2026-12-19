@@ -44,7 +44,8 @@ export const MATS = {
   crystal: { n: 'Кристалл', e: '🔮', base: 120 },
   ember: { n: 'Вулканический уголь', e: '🌋', base: 150 },
   scale: { n: 'Драконья чешуя', e: '🐲', base: 300 },
-  dust: { n: 'Звёздная пыль', e: '✨', base: 400 }
+  dust: { n: 'Звёздная пыль', e: '✨', base: 400 },
+  relic: { n: 'Осколок зимнего реликта', e: '🧊', base: 220 }   // зимнее событие: дроп монстров двора и босса, товар магазина события
 }
 export const ITEMS = { ...HERBS, ...MATS, ...RECIPES }
 // kind: dmg | shield | evade; урон = dmg + per * уровень заклинаний; scroll — свиток, который кастует заклинание без маны и без требования уровня
@@ -354,6 +355,136 @@ export function mechText(m) {
     armor: x => 'раз в ' + x.every + ' ходов барьер на ' + x.v + ' урона',
     enrage: x => 'ярость (урон ×' + x.mult + ') при здоровье ниже ' + x.below + '%',
     drain: x => 'крадёт ' + x.pct + '% нанесённого урона',
-    rebirth: x => 'один раз воскресает с ' + x.pct + '% здоровья'
+    rebirth: x => 'один раз воскресает с ' + x.pct + '% здоровья',
+    crown: x => 'Ледяная корона: каждые ' + x.every + ' хода щит ' + x.pct + '% здоровья',
+    silence: x => 'Метель безмолвия: каждые ' + x.every + ' хода отнимает ' + x.pct + '% маны',
+    callwinter: x => 'Зов зимы: раз в ' + x.every + ' ходов удар ×' + x.mult + ' и обморожение на ' + x.n + ' хода',
+    iceRes: x => 'сопротивление льду ' + x.pct + '%',
+    crit: x => 'критический удар ' + x.p + '% (×' + x.mult + ')',
+    blind: x => 'снижает точность: ' + x.p + '% промах героя',
+    chill: x => x.p + '% шанс замедлить героя (урон ×' + x.k + ')',
+    bleed: x => x.p + '% шанс кровотечения холодом на ' + x.n + ' хода'
   })[m.t](m)
+}
+
+/* ---------- зимнее событие «Праздник Лунариса: Корона Вечной Зимы» ---------- */
+// Время — серверное (UTC). startAt..endAt — событие, до shopEndAt — только магазин и награды. cap — дневные пределы снежинок (сутки UTC).
+export const WINTER = {
+  id: 'winter_festival_2026', n: 'Праздник Лунариса: Корона Вечной Зимы', lvl: 3, bossLvl: 8,
+  startAt: Date.UTC(2026, 11, 20), endAt: Date.UTC(2027, 0, 10, 23, 59, 59), shopEndAt: Date.UTC(2027, 0, 17, 23, 59, 59),
+  cap: { battle: 120, clicker: 50, arena: 25 },   // из боёв (монстры и босс), из конвертации кликера, с арены
+  mob: [4, 8], arenaWin: 5, bossFirst: 60, bossRepeat: 20, huntEn: 8, bossEn: 15,
+  daily: 20, dailyAll: 25, wind: 0.2, windMult: 1.1, lights: 0.1, lightsMult: 1.05, frost: 1.1   // эффекты зоны: ледяной ветер, праздничные огни, лунный иней (шанс реликта)
+}
+export const winterPhase = now => now < WINTER.startAt ? 'before' : now <= WINTER.endAt ? 'active' : now <= WINTER.shopEndAt ? 'shop' : 'over'
+Object.assign(COS_TITLES, {
+  tw_herald: { n: 'Вестник зимы' }, tw_spark: { n: 'Искрокол' }, tw_crusher: { n: 'Сокрушитель зимы' }, tw_owl: { n: 'Друг зимней совы' }, tw_keeper: { n: 'Хранитель Лунариса' }
+})
+Object.assign(EQUIP, {
+  staff_frost: { slot: 'weapon', n: 'Посох Ледяной короны', e: '🔱', rarity: 'legendary', lvl: 10, st: { sp: 15, crit: 4, mp: 14 }, mat: { relic: 4 }, gold: 2300, boss: true, ev: true },
+  amu_frostheart: { slot: 'amulet', n: 'Сердце стужи', e: '💙', rarity: 'epic', lvl: 8, st: { hp: 26, def: 6, mp: 12 }, mat: { relic: 3 }, gold: 850, boss: true, ev: true },
+  ring_aurora: { slot: 'ring', n: 'Кольцо северного сияния', e: '🌌', rarity: 'legendary', lvl: 10, st: { sp: 7, crit: 3, dodge: 3 }, mat: { relic: 3 }, gold: 2100, boss: true, ev: true },
+  robe_archmage: { slot: 'robe', n: 'Мантия зимнего архимага', e: '🧥', rarity: 'legendary', lvl: 11, st: { hp: 30, def: 7, mp: 10, dodge: 2 }, mat: { relic: 4 }, gold: 2300, boss: true, ev: true }
+})
+// Заснеженный двор: min — с какого уровня героя монстр встречается; mech: blind/chill/bleed/armor (см. engine: monsterTurn, heroHit)
+export const WZONE = {
+  n: 'Заснеженный двор', e: '❄️', lvl: 3, d: 'Праздничный двор академии под снегом. Снежные духи, ледяные волки и морозные стражи несут снежинки; на 8 уровне выходит Король Вечной Зимы. Ледяной ветер (20% боёв) усиливает первый удар врага, праздничные огни (10%) дают герою +5% урона, лунный иней повышает шанс осколков реликта.',
+  mons: [
+    { id: 'snow_spirit', n: 'Снежный дух', e: '👻', min: 3, hp: 58, atk: [7, 10], gold: [14, 26], xp: 30, loot: [['dew', .5, 1, 2], ['crystal', .12, 1, 1], ['relic', .06, 1, 1]], mech: [{ t: 'blind', p: 12 }, { t: 'chill', p: 20, k: 0.6, n: 1 }] },
+    { id: 'ice_wolf', n: 'Ледяной волк', e: '🐺', min: 5, hp: 96, atk: [10, 15], gold: [26, 44], xp: 55, loot: [['hide', .7, 1, 2], ['fang', .35, 1, 1], ['relic', .07, 1, 1]], mech: [{ t: 'bleed', p: 35, pct: 30, n: 3 }] },
+    { id: 'frost_guard', n: 'Морозный страж', e: '🧊', min: 7, hp: 150, atk: [14, 20], gold: [46, 76], xp: 92, loot: [['ore', .5, 1, 2], ['crystal', .3, 1, 2], ['relic', .08, 1, 1]], mech: [{ t: 'armor', every: 3, v: 20 }] }]
+}
+// Король Вечной Зимы (числа сведены к масштабу игры: боссы здесь 400–900 HP). Выше 12 уровня: HP +380/4200 и урон +14/180 базы за уровень
+export const WBOSS = {
+  id: 'winter_king', n: 'Король Вечной Зимы', e: '👑', z: 'winter', hp: 1150, atk: [19, 28], gold: [150, 320], xp: 760, gems: [1, 2], def: 90, iceRes: 35,
+  d: 'Древний повелитель стужи, обезумевший от силы ледяной короны. Пришёл на зов треснувшего Ледяного Сердца Лунариса.',
+  mech: [{ t: 'crown', every: 4, pct: 12 }, { t: 'silence', every: 3, pct: 15 }, { t: 'callwinter', every: 5, mult: 1.4, n: 2, k: 0.75 }, { t: 'enrage', below: 30, mult: 1.2 }, { t: 'iceRes', pct: 35 }, { t: 'crit', p: 10, mult: 1.5 }],
+  loot: [['relic', 1, 1, 1], ['crystal', .8, 2, 4], ['dust', .35, 1, 2], ['dew', .6, 2, 4]],
+  gear: [['staff_frost', .03], ['ring_aurora', .03], ['robe_archmage', .02], ['amu_frostheart', .12]]
+}
+export function winterBossStats(lvl) {
+  const b = WBOSS, k = Math.max(0, Math.min(40, lvl) - 12), hpK = 1 + k * 380 / 4200, atkK = 1 + k * 14 / 180
+  return { id: b.id, n: b.n, e: b.e, boss: true, ev: true, hp: Math.round(b.hp * hpK), atk: [Math.round(b.atk[0] * atkK), Math.round(b.atk[1] * atkK)], gold: b.gold, xp: b.xp, loot: b.loot, gear: b.gear, gems: b.gems, title: '', mech: b.mech.map(m => ({ ...m })) }
+}
+// Кликер «Ледяное Сердце»: energy/regen, награда за клик, крит, окно серии (мс), курс конвертации, антиспам как у кристалла Луны
+export const WCLICK = { max: 120, regenMs: 300000, base: 3, crit: 0.05, critX: 3, critStep: 0.04, heartStep: 20, comboMs: 2000, rate: 20, glowHours: 8, perSec: 12, slack: 5, maxLvl: 5 }
+export const WCOMBO = [[10, 1], [25, 1.2], [50, 1.5], [1e9, 2]]   // номер клика в серии (до) -> множитель
+export const winterCombo = n => { for (const [to, m] of WCOMBO) if (n <= to) return m; return 2 }
+// cost — цена каждого уровня в осколках; hour — осколков в час на уровне (только glow)
+export const WUP = {
+  power: { n: 'Сила резонанса', e: '💠', d: '+1 к базовой награде за клик', cost: [30, 60, 110, 180, 280] },
+  crit: { n: 'Ледяная меткость', e: '🎯', d: '+4% к шансу крита', cost: [40, 80, 140, 220, 320] },
+  heart: { n: 'Сердце холода', e: '❄️', d: '+20 к максимуму энергии', cost: [50, 100, 170, 260, 380] },
+  glow: { n: 'Тихое сияние', e: '✨', d: 'Осколки каждый час, до 8 часов без игры', cost: [70, 120, 190, 280, 400], hour: [10, 18, 28, 40, 55] }
+}
+// контрольные награды за суммарно собранные осколки: sf — снежинки, chest — сундук, title, skin
+export const WMILES = [
+  { at: 300, sf: 50 }, { at: 1000, chest: 'fest' }, { at: 2500, title: 'tw_spark' }, { at: 5000, skin: 'rime' }
+]
+export const WSKINS = { base: { n: 'Обычный' }, heart: { n: 'Ледяное Сердце', hue: 0, glow: '#7fdcff' }, rime: { n: 'Иней Лунариса', hue: 40, glow: '#ffe9a8' } }
+// сюжет: k — счётчик (S.ev.c), need — сколько нужно, sf — награда; s10 считает пройденные задания
+export const WSTORY = [
+  { id: 's1', n: 'Первые огни', t: 'Войти в событие', k: 'in', need: 1, sf: 50 },
+  { id: 's2', n: 'Украшение двора', t: 'Победить 5 монстров', k: 'kills', need: 5, sf: 70 },
+  { id: 's3', n: 'Следы на снегу', t: 'Победить 3 ледяных волков', k: 'wolf', need: 3, sf: 70 },
+  { id: 's4', n: 'Шёпот стужи', t: 'Победить 3 снежных духов', k: 'spirit', need: 3, sf: 70 },
+  { id: 's5', n: 'Трещина в Сердце', t: 'Накликать 300 осколков', k: 'tot', need: 300, sf: 80 },
+  { id: 's6', n: 'Лабораторный уют', t: 'Сварить 5 зелий', k: 'brew', need: 5, sf: 60 },
+  { id: 's7', n: 'Праздничный караул', t: 'Выиграть 3 боя арены', k: 'aw', need: 3, sf: 80 },
+  { id: 's8', n: 'Взгляд через метель', t: 'Победить босса 1 раз', k: 'boss', need: 1, sf: 120 },
+  { id: 's9', n: 'Возвращение света', t: 'Победить босса 3 раза', k: 'boss', need: 3, sf: 150 },
+  { id: 's10', n: 'Корона растаяла', t: 'Завершить всю цепочку', k: 'story', need: 9, sf: 250, frame: true }
+]
+// ежедневные: каждый день 5 из пула (одинаковые у всех, по номеру суток UTC)
+export const WDAILY = [
+  { id: 'wd_mobs', k: 'kills', need: 5, t: 'Победить 5 монстров двора' },
+  { id: 'wd_boss', k: 'boss', need: 1, t: 'Победить Короля Вечной Зимы' },
+  { id: 'wd_shards', k: 'tot', need: 120, t: 'Собрать 120 осколков инея' },
+  { id: 'wd_conv', k: 'conv', need: 10, t: 'Конвертировать 10 снежинок из кликера' },
+  { id: 'wd_brew', k: 'brew', need: 3, t: 'Сварить 3 зелья' },
+  { id: 'wd_harvest', k: 'harvest', need: 3, t: 'Собрать 3 урожая' },
+  { id: 'wd_duel', k: 'duel', need: 2, t: 'Завершить 2 дуэли' },
+  { id: 'wd_study', k: 'study', need: 30, t: 'Потратить 30 энергии на учёбу' }
+]
+export const WDAILY_N = 5
+export function winterDaily(day) {
+  const r = seeded(day + 7919), pool = WDAILY.map(x => x.id), out = []
+  while (out.length < WDAILY_N) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0])
+  return out
+}
+export const WWEEKLY = [
+  { id: 'ww_mobs', k: 'kills', need: 15, t: 'Победить 15 монстров двора', sf: 120 },
+  { id: 'ww_boss', k: 'boss', need: 5, t: 'Победить босса 5 раз', sf: 120 },
+  { id: 'ww_shards', k: 'tot', need: 700, t: 'Собрать 700 осколков инея', sf: 120 },
+  { id: 'ww_daily', k: 'dailyDone', need: 15, t: 'Выполнить 15 ежедневных заданий', sf: 150 },
+  { id: 'ww_buy', k: 'buys', need: 3, t: 'Купить 3 товара в магазине события', sf: 100 }
+]
+// достижения: k — счётчик (S.ev.c; story — число заданий сюжета, owl — сова), награда sf / title / frame; wf-12 — все остальные
+export const WACH = [
+  { id: 'wf-01', n: 'Первый снег', t: 'Победить 10 монстров двора', k: 'kills', need: 10, sf: 50 },
+  { id: 'wf-02', n: 'Следопыт стужи', t: 'Победить 25 ледяных волков', k: 'wolf', need: 25, sf: 75 },
+  { id: 'wf-03', n: 'Слушатель метели', t: 'Победить 25 снежных духов', k: 'spirit', need: 25, sf: 75 },
+  { id: 'wf-04', n: 'Сердце откликается', t: 'Собрать 1000 осколков инея', k: 'tot', need: 1000, sf: 100 },
+  { id: 'wf-05', n: 'Искрокол', t: 'Собрать 2500 осколков инея', k: 'tot', need: 2500, title: 'tw_spark' },
+  { id: 'wf-06', n: 'Победа над холодом', t: 'Победить босса 5 раз', k: 'boss', need: 5, sf: 100 },
+  { id: 'wf-07', n: 'Сокрушитель зимы', t: 'Победить босса 20 раз', k: 'boss', need: 20, title: 'tw_crusher' },
+  { id: 'wf-08', n: 'Праздничный хранитель', t: 'Выполнить 25 ежедневных заданий', k: 'dailyDone', need: 25, sf: 150 },
+  { id: 'wf-09', n: 'Коллекционер Лунариса', t: 'Купить 5 товаров в магазине события', k: 'buys', need: 5, sf: 100 },
+  { id: 'wf-10', n: 'Пернатый спутник', t: 'Получить снежную сову', k: 'owl', need: 1, title: 'tw_owl' },
+  { id: 'wf-11', n: 'Свет в окнах', t: 'Завершить всю сюжетную цепочку', k: 'story', need: 10, frame: true },
+  { id: 'wf-12', n: 'Хранитель Лунариса', t: 'Закрыть все достижения события', k: 'all', need: 11, title: 'tw_keeper' }
+]
+// магазин: own — флаг владения (frame, owl, crown), skin — облик кристалла, chest — сундук, g — обычная награда (grant)
+export const WSHOP = {
+  w_frame: { n: 'Зимняя рамка профиля', e: '🖼️', gi: 'ev-frame', cost: 900, max: 1, own: 'frame', d: 'Рамка вокруг вашего аватара' },
+  w_owl: { n: 'Снежная сова-фамильяр', e: '🦉', gi: 'ev-owl', cost: 1200, max: 1, own: 'owl', d: 'Лимитированный фамильяр, виден в профиле' },
+  w_skin: { n: 'Облик «Ледяное Сердце»', e: '🔮', gi: 'ev-crystal', cost: 900, max: 1, skin: 'heart', d: 'Облик кристалла события' },
+  w_crown: { n: 'Облик «Корона стужи»', e: '👑', cost: 700, max: 1, own: 'crown', d: 'Ледяная корона над аватаром профиля' },
+  w_chest: { n: 'Легендарный праздничный сундук', e: '🎁', cost: 400, max: 2, chest: 'legend', d: 'Золото, алмазы, редкие материалы, шанс на снаряжение события' },
+  w_gems: { n: 'Алмазы ×10', e: '💎', cost: 250, max: 2, g: { gems: 10 } },
+  w_heal: { n: 'Зелье лечения ×5', e: '🧪', gi: 'heal', cost: 60, max: 10, g: { items: { heal: 5 } } },
+  w_mana: { n: 'Зелье маны ×5', e: '💙', gi: 'mana', cost: 60, max: 10, g: { items: { mana: 5 } } },
+  w_tk: { n: 'Билеты арены ×3', e: '🎟️', gi: 'ui-ticket', cost: 80, max: 5, g: { tk: 3 } },
+  w_relic: { n: 'Осколок зимнего реликта', e: '🧊', gi: 'relic', cost: 180, max: 5, g: { items: { relic: 1 } } },
+  w_title: { n: 'Титул «Вестник зимы»', e: '🏷️', cost: 500, max: 1, g: { title: 'tw_herald' } }
 }
