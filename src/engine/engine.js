@@ -2,6 +2,7 @@
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
 import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, LESSON_CD, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats } from '../data.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
+import { DG, DIFFS, DUNGEONS, dgLevel, dgPlan, dgMonster } from '../dungeons.js'
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
 const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max
@@ -17,7 +18,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss()
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), dg: defaultDg()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -37,7 +38,7 @@ export function migrate(raw, now = Date.now()) {
   if (!(raw && raw.equip)) for (const u of UNLOCKS) if (u.id.startsWith('gear:') && unlocked(S, u)) S.guide.seen[u.id] = true   // старичкам не показываем уже доступное снаряжение
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 20); if (!S.titles.includes(S.ttl)) S.ttl = ''
-  S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss)
+  S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); S.dg = cleanDg(S, now)
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
   for (const id of Object.keys(S.biz)) {   // бизнес: уровень не выше BIZ_MAX, за лишние уровни возвращается половина затрат
     if (!has(BIZ, id) || !Number.isInteger(S.biz[id]) || S.biz[id] < 1) { delete S.biz[id]; continue }
@@ -116,6 +117,7 @@ function regen1(S, cur, max, key, ms, now) {
 }
 // детерминированное восстановление энергии, здоровья и маны по времени
 export function regenAll(S, now) {
+  dgTick(S, now)
   S.hp = Math.min(S.hp, maxHp(S)); S.mp = Math.min(S.mp, maxMp(S))
   regen1(S, 'energy', maxEn(S), 'et', regenMs(S), now)
   regen1(S, 'hp', maxHp(S), 'ht', REGEN.hp, now)
@@ -323,6 +325,7 @@ function startBoss(S, slot) {
 }
 // награда за победу: общая для обычного и быстрого боя; структурированная добыча кладётся в f.loot
 function winFight(S, f) {
+  if (f.dg) return dgWin(S, f)
   const m = f.mon, g = rnd(m.gold[0], m.gold[1]), got = [], rolls = S.luck ? 2 : 1, loot = { gold: g, xp: m.xp, items: {}, gear: [], lost: 0 }
   for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < ch) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
   for (const [id, ch] of (m.boss ? m.gear : GEAR_DROPS[m.id]) || []) if (RNG() < ch * (rolls)) {
@@ -339,6 +342,7 @@ function winFight(S, f) {
   f.over = 'win'; f.loot = loot; f.reward = '+' + g + ' 🪙, +' + m.xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
 }
 function loseFight(S, f) {
+  if (f.dg) return dgLose(S, f)
   if (f.mon.boss) {   // босс: золото не отбирают, дают малое утешение
     const g = Math.round(f.mon.gold[0] * 0.1), x = Math.round(f.mon.xp * 0.1); addGold(S, g); gainXp(S, x); S.hp = Math.ceil(maxHp(S) * 0.3)
     f.over = 'lose'; f.loot = { gold: g, xp: x, items: {}, gear: [], lost: 0 }; f.reward = 'Босс победил. Утешительно: +' + g + ' 🪙, +' + x + ' опыта'
@@ -706,7 +710,7 @@ const A = {
   cast(S, W, id, scroll) {
     const sp = SPELLS.find(x => x.id === id); if (!sp) return err('Неверные данные')
     return fightAct(S, f => {
-      if (scroll === true) { if (!sp.scroll || !have(S, sp.scroll)) return err('Нет свитка') }
+      if (scroll === true) { if (!sp.scroll || !have(S, sp.scroll)) return err('Нет свитка'); if (f.dg && !dgItem(S)) return false }
       else {
         if (S.sk.spell.l < sp.lvl) return err('Нужен уровень ' + sp.lvl)
         if (S.mp < sp.mp) return err('🔷 Не хватает маны')
@@ -722,10 +726,11 @@ const A = {
   },
   item(S, W, id) {
     if (!has(RECIPES, id) || !usable(RECIPES[id])) return err('Неверные данные')
-    return fightAct(S, f => { if (!have(S, id)) return err('Нет предмета'); applyItem(S, id, f); take(S, id, 1); return true })
+    return fightAct(S, f => { if (!have(S, id)) return err('Нет предмета'); if (f.dg && !dgItem(S)) return false; applyItem(S, id, f); take(S, id, 1); return true })
   },
   flee(S) {
     const f = S.fight; if (!f || f.over) return err('Бой не идёт')
+    if (f.dg) return err('Из подземелья не сбежать')
     if (f.evade > 0 || RNG() < 0.7) { f.over = 'flee'; if (f.boss && S.boss) S.boss.res = 'flee'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.log.push('🏃 Вы сбежали') }
     else { f.log.push('Не удалось сбежать!'); monsterTurn(S, f); checkEnd(S, f); next(S, 600, true) }
   },
@@ -927,3 +932,138 @@ export function act(S, W, name, args, ctx) {
   OUT = null
   return out
 }
+
+/* ---------- подземелья (данные — src/dungeons.js) ----------
+   S.dg = { run, day, runs, chest: {day}, first: {} }. HP/MP забега лежат в run, на время боя подменяют S.hp/S.mp
+   (настоящие значения героя в run.save), фоновой регенерации в бою нет. Бой — обычный S.fight с флагом f.dg. */
+function defaultDg() { return { run: null, day: -1, runs: 0, chest: { day: -1 }, first: {} } }
+const dgNum = (v, max) => Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0
+function cleanDg(S, now) {
+  const d = S.dg, r = defaultDg()
+  if (d && typeof d === 'object') {
+    r.day = Number.isInteger(d.day) ? d.day : -1; r.runs = dgNum(d.runs, 99)
+    if (d.chest && Number.isInteger(d.chest.day)) r.chest.day = d.chest.day
+    if (d.first && typeof d.first === 'object') for (const k of Object.keys(d.first)) { const [a, b] = k.split(':'); if (d.first[k] === true && has(DUNGEONS, a) && has(DIFFS, b)) r.first[k] = true }
+    const u = d.run
+    if (u && typeof u === 'object' && has(DUNGEONS, u.id) && has(DIFFS, u.diff) && Number.isInteger(u.stage) && u.stage >= 0 && u.stage < DIFFS[u.diff].stages) {
+      const sv = u.save && typeof u.save === 'object' && Number.isFinite(u.save.hp) && Number.isFinite(u.save.mp) ? { hp: dgNum(u.save.hp, 1e7), mp: dgNum(u.save.mp, 1e7) } : null
+      const live = S.fight && S.fight.dg && !S.fight.over
+      r.run = { id: u.id, diff: u.diff, stage: u.stage, hp: dgNum(u.hp, 1e7), mp: dgNum(u.mp, 1e7), items: dgNum(u.items, DG.items), ev: u.ev === true,
+        started: Number.isFinite(u.started) ? u.started : now, exp: Number.isFinite(u.exp) ? Math.min(u.exp, now + DG.hours * 36e5) : now + DG.hours * 36e5,
+        sig: typeof u.sig === 'string' ? u.sig.slice(0, 300) : '', save: live ? sv : null }
+      if (live && !sv) { S.fight = null; r.run.save = null }
+      if (!live && sv) { S.hp = sv.hp; S.mp = sv.mp }
+    }
+  }
+  if (!r.run && S.fight && S.fight.dg && !S.fight.over) S.fight = null
+  return r
+}
+// сутки по UTC: сброс счётчика забегов; истечение забега через 24 ч без боя; заморозка регенерации в бою подземелья
+function dgTick(S, now) {
+  const D = S.dg; if (!D) return
+  const day = dayKey(now); if (D.day !== day) { D.day = day; D.runs = 0 }
+  const f = S.fight
+  if (f && f.dg && !f.over) { S.ht = now; S.mt = now; return }
+  if (D.run && now > D.run.exp) D.run = null
+}
+const dgBuild = S => Object.keys(SLOTS).map(k => { const g = S.equip[k]; return g ? g.id + ':' + g.up : '' }).join('|')
+// расходник в бою подземелья: не больше DG.items за забег
+function dgItem(S) {
+  const R = S.dg.run; if (!R) return err('Забег не найден')
+  if (R.items >= DG.items) return err('В подземелье не больше ' + DG.items + ' расходников за забег')
+  R.items++; return true
+}
+// бой закончен: HP/MP забега запоминаются, настоящие значения героя возвращаются
+function dgSettle(S) {
+  const R = S.dg.run; if (!R || !R.save) return
+  R.hp = S.hp; R.mp = S.mp; S.hp = Math.min(R.save.hp, maxHp(S)); S.mp = Math.min(R.save.mp, maxMp(S)); S.ht = NOW; S.mt = NOW; R.save = null
+}
+function dgBegin(S) {
+  const R = S.dg.run, plan = dgPlan(R.diff), type = plan[R.stage], mon = dgMonster(R.id, R.diff, type, RNG()), Z = DUNGEONS[R.id]
+  R.save = { hp: S.hp, mp: S.mp }; if (!R.sig) R.sig = dgBuild(S)
+  S.hp = Math.min(R.hp, maxHp(S)); S.mp = Math.min(R.mp, maxMp(S))
+  S.fight = { zone: Z.z, dg: { id: R.id, diff: R.diff, stage: R.stage, total: plan.length, type, done: false }, mon: { ...mon, cur: mon.hp }, shield: 0, frozen: 0, evade: 0, cd: {}, over: null, reward: '', loot: null, log: [mon.e + ' ' + mon.n + ' нападает!'] }
+}
+// награда за комнату: 30% золота и опыта врага и добыча с шансом ×0.3, без экипировки
+function dgWin(S, f) {
+  const m = f.mon, R = S.dg.run, D = f.dg
+  const g = Math.max(1, Math.round(rnd(m.gold[0], m.gold[1]) * DG.room)), x = Math.max(1, Math.round(m.xp * DG.room)), loot = { gold: g, xp: x, items: {}, gear: [], lost: 0 }
+  for (const [id, ch, a, b] of m.loot) if (RNG() < ch * DG.room) { const n = rnd(a, b); give(S, id, n); loot.items[id] = (loot.items[id] || 0) + n }
+  addGold(S, g); S.stats.wins++
+  f.loot = loot; gainXp(S, x); f.over = 'win'
+  dgSettle(S)
+  R.stage++; R.exp = NOW + DG.hours * 36e5
+  const mx = maxMp(S); R.mp = Math.min(mx, R.mp + Math.round(mx * DG.mpBonus))
+  if (D.type === 'elite') R.ev = true
+  f.reward = 'Этап ' + (D.stage + 1) + '/' + D.total + ': +' + g + ' 🪙, +' + x + ' опыта'
+  if (R.stage >= D.total) dgChest(S, f, R)
+}
+function dgChest(S, f, R) {
+  const T = DUNGEONS[R.id], Df = DIFFS[R.diff], L = f.loot, day = dayKey(NOW), first = S.dg.chest.day !== day, key = R.id + ':' + R.diff
+  const k = Df.chest * (first ? 1 : DG.repeat), gold = Math.round(T.gold * k), xp = Math.round(T.xp * k), res = Math.round(T.res[1] * Df.chest)
+  addGold(S, gold); L.gold += gold; L.xp += xp
+  give(S, T.res[0], res); L.items[T.res[0]] = (L.items[T.res[0]] || 0) + res
+  if (first) {
+    const pool = []; for (const m of ZONES[T.z].mons) for (const [id] of GEAR_DROPS[m.id] || []) if (!pool.includes(id)) pool.push(id)
+    if (pool.length && RNG() < Df.gear) {
+      const id = pool[rnd(0, pool.length - 1)], inst = { id, up: 0 }
+      if (S.gear.length < gearCap(S)) { S.gear.push(inst); L.gear.push({ id }) } else { const v = gearValue(inst); addGold(S, v); L.gold += v; L.gear.push({ id, sold: v }) }
+    }
+    give(S, 'dust', Df.dust); L.items.dust = (L.items.dust || 0) + Df.dust
+  }
+  let gems = 0
+  if (!S.dg.first[key]) { S.dg.first[key] = true; gems = DG.firstGems; S.gems += gems; L.gems = gems }
+  S.dg.chest.day = day; S.dg.run = null
+  f.dg.done = true; f.dg.first = first; f.dg.firstClear = gems > 0
+  f.reward += '. Сундук: +' + gold + ' 🪙, +' + xp + ' опыта' + (first ? '' : ' (повторный, 50%)')
+  gainXp(S, xp)
+}
+function dgLose(S, f) {
+  dgSettle(S); S.dg.run = null
+  f.over = 'lose'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.reward = 'Забег провален: сундука нет, награды за пройденные комнаты остаются'
+}
+Object.assign(A, {
+  dgStart(S, W, id, diff) {
+    if (!has(DUNGEONS, id) || !has(DIFFS, diff)) return err('Неверные данные')
+    if (S.fight) return err('Сначала закончите бой')
+    if (S.dg.run) return err('Сначала завершите текущий забег')
+    if (S.lvl < dgLevel(id, diff)) return err('Нужен уровень ' + dgLevel(id, diff))
+    if (S.hp < 1) return err('Вы без сил — восстановитесь')
+    dgTick(S, NOW)
+    if (S.dg.runs >= DG.perDay) return err('Лимит забегов на сегодня: ' + DG.perDay)
+    if (!spend(S, DG.energy)) return
+    S.dg.runs++
+    S.dg.run = { id, diff, stage: 0, hp: S.hp, mp: S.mp, items: 0, ev: false, started: NOW, exp: NOW + DG.hours * 36e5, sig: '', save: null }
+    toast(DUNGEONS[id].e + ' ' + DUNGEONS[id].n + ': забег начался')
+  },
+  dgFight(S, W, ...extra) {
+    const R = S.dg.run
+    if (extra.length || !R) return err(R ? 'Неверные данные' : 'Забег не начат')
+    if (S.fight) return err('Сначала закончите бой')
+    if (R.ev) return err('Сначала выберите награду события')
+    if (R.stage > 0 && R.sig !== dgBuild(S)) return err('Снаряжение изменилось: верните прежнее, билд фиксируется на забег')
+    if (R.hp < 1) return err('Нет здоровья')
+    dgBegin(S)
+  },
+  dgEvent(S, W, choice) {
+    const R = S.dg.run
+    if (!R || !R.ev) return err('Сейчас нет события')
+    if (choice !== 'hp' && choice !== 'res') return err('Неверные данные')
+    if (choice === 'hp') { const v = Math.round(maxHp(S) * DG.eventHp); R.hp = Math.min(maxHp(S), R.hp + v); toast('❤️ Здоровье забега +' + v) }
+    else { const r = DUNGEONS[R.id].res[0]; give(S, r, DG.eventRes); toast(ITEMS[r].e + ' ×' + DG.eventRes + ' ' + ITEMS[r].n) }
+    R.ev = false; R.exp = NOW + DG.hours * 36e5
+  },
+  dgLeave(S, W, ...extra) {
+    const R = S.dg.run
+    if (extra.length || !R) return err(R ? 'Неверные данные' : 'Забег не начат')
+    if (S.fight && !S.fight.over) return err('Сначала закончите бой')
+    if (S.fight && S.fight.dg) S.fight = null
+    R.exp = NOW + DG.hours * 36e5; toast('Забег можно продолжить в течение ' + DG.hours + ' ч')
+  },
+  dgAbandon(S, W, ...extra) {
+    const R = S.dg.run
+    if (extra.length || !R) return err(R ? 'Неверные данные' : 'Забег не начат')
+    dgSettle(S); S.dg.run = null; if (S.fight && S.fight.dg) S.fight = null
+    toast('Забег брошен')
+  }
+})

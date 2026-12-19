@@ -8,6 +8,7 @@ import FightResult from '../components/FightResult.vue'
 import Arena from '../components/Arena.vue'
 import Soon from '../components/Soon.vue'
 import BossCard from '../components/BossCard.vue'
+import Dungeons from '../components/Dungeons.vue'
 import { pic } from '../monpic'
 import { zoneInfo } from '../almanac'
 const openZ = ref(''), togZ = k => openZ.value = openZ.value === k ? '' : k
@@ -30,11 +31,13 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
 <template>
   <Banner v-if="!f && mode === 'hunt'" title="Охота" sub="Монстры, добыча и опыт" icon="trophy" />
   <Soon v-if="!f" :keys="['arena', 'bosses']" />
-  <div v-if="!f && g.on('arena')" class="tabs">
+  <div v-if="!f" class="tabs">
     <button :class="{ on: mode === 'hunt' }" @click="mode = 'hunt'"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>
-    <button data-hint="arena" :class="{ on: mode === 'arena' }" @click="mode = 'arena'"><GI n="ui-arena" :s="20" fb="🏟️" /> Арена</button>
+    <button v-if="g.on('arena')" data-hint="arena" :class="{ on: mode === 'arena' }" @click="mode = 'arena'"><GI n="ui-arena" :s="20" fb="🏟️" /> Арена</button>
+    <button :class="{ on: mode === 'dg' }" @click="mode = 'dg'">🕳️ Подземелья</button>
   </div>
   <Arena v-if="!f && mode === 'arena'" />
+  <Dungeons v-if="!f && mode === 'dg'" />
   <!-- Бой -->
   <template v-if="f">
     <div class="arena" :class="['z-' + f.zone, { bossfight: f.boss, flash: ui.heroAnim.type === 'hurt' }]" :key="'a' + (ui.heroAnim.type === 'hurt' ? ui.heroAnim.n : 0)">

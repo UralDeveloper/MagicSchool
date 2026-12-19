@@ -19,7 +19,7 @@ const quick = () => g.act('quickHunt', f.value.zone)
 </script>
 <template>
   <div v-if="f && f.over && !g.fightUi.busy" id="modal" class="center"><div class="box" style="text-align:center">
-    <div class="mut">{{ f.boss ? '👑 Босс' : zone ? zone.n : 'Бой' }} · {{ f.mon.n }}</div>
+    <div class="mut">{{ f.boss ? '👑 Босс' : f.dg ? '🕳️ Подземелье, этап ' + (f.dg.stage + 1) + '/' + f.dg.total : zone ? zone.n : 'Бой' }} · {{ f.mon.n }}</div>
     <h3 style="margin:6px 0 10px">{{ f.over === 'win' ? '🏆' : f.over === 'lose' ? '💀' : '🏃' }} {{ head[0] }}</h3>
     <template v-if="L">
       <div v-if="L.gold || L.xp || L.gems || items.length || gear.length" class="loot">
@@ -34,8 +34,9 @@ const quick = () => g.act('quickHunt', f.value.zone)
       <div v-if="L.lost" class="mut" style="margin-bottom:10px"><Icon name="pouch" :size="20" style="vertical-align:-5px" /> Потеряно: <b>{{ L.lost }}</b></div>
       <div v-else-if="f.over === 'flee'" class="mut" style="margin-bottom:10px">Вы унесли ноги без потерь</div>
     </template>
-    <div v-else class="mut" style="margin-bottom:10px"><Rich :t="f.reward || 'Бой окончен'" /></div>
-    <template v-if="f.boss"><div class="row"><button class="btn col" @click="close">Завершить</button></div><div class="row" style="margin-top:6px"><button class="btn g col" @click="close">К списку</button></div></template>
+    <div v-if="f.dg && f.over === 'win'" class="mut" style="margin-bottom:10px">{{ f.dg.done ? '🏁 Подземелье пройдено! Сундук выдан' + (f.dg.firstClear ? ', первое прохождение: +2 💎' : '') + (f.dg.first ? '' : ' (повторный, 50%)') : 'Следующий этап — в разделе «Подземелья»' }}</div>
+    <div v-else-if="!L" class="mut" style="margin-bottom:10px"><Rich :t="f.reward || 'Бой окончен'" /></div>
+    <template v-if="f.boss || f.dg"><div class="row"><button class="btn col" @click="close">Завершить</button></div><div class="row" style="margin-top:6px"><button class="btn g col" @click="close">К списку</button></div></template>
     <template v-else>
       <div class="row"><button class="btn col" @click="again">Продолжить охоту</button></div>
       <div class="row" style="margin-top:6px"><button class="btn g col" @click="quick"><GI n="ui-fast" :s="18" fb="⚡" /> Быстрая охота</button><button class="btn g col" @click="close">Завершить</button></div>
