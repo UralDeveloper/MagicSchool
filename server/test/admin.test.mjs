@@ -87,6 +87,50 @@ try {
   r = await adm('POST', '/player/' + b + '/edit', { op: 'resetHero' }); ok(r.ok, 'сброс героя')
   r = await game(b, 'GET', '/api/state'); ok(!r.state.name, 'герой сброшен')
   r = await adm('GET', '/log'); ok(r.log.length >= 10 && r.log.every(x => x.actor === 'tester') && r.log.some(x => x.action === 'ban'), 'журнал действий: ' + r.log.length)
+  // события: параметры запуска из конфигурации
+  { const H = 36e5, D = 864e5, nowT = Date.now()
+    const enter = async () => { await sleep(100); const x = await game(a, 'POST', '/api/act', { name: 'winterEnter', args: [] }); return x.state.ev && x.state.ev.in === 1 }
+    await adm('POST', '/player/' + a + '/edit', { op: 'setLevel', value: 5 })
+    r = await adm('GET', '/events'); const e0 = r.events[0]
+    ok(r.events.length === 1 && e0.id === 'winter_festival_2026' && e0.def.lvl === 3 && e0.def.cap.battle === 120 && e0.stats && typeof e0.stats.joined === 'number', 'события: список со статусом, дефолтами и счётчиками')
+    r = await game(a, 'GET', '/api/state'); ok(r.ev && r.ev.id === e0.id && r.ev.startAt === e0.startAt && r.ev.lvl === 3 && r.ev.cap.clicker === 50, 'пустая конфигурация: /api/state отдаёт значения из кода')
+    ok((await adm('POST', '/events/set', { id: 'nope', lvl: 3 })).status === 400, 'неизвестное событие отклонено')
+    ok((await adm('POST', '/events/set', { id: e0.id, startAt: nowT + D, endAt: nowT })).status === 400, 'даты: конец раньше начала отклонён')
+    ok((await adm('POST', '/events/set', { id: e0.id, lvl: 0 })).status === 400 && (await adm('POST', '/events/set', { id: e0.id, cap: { battle: -1 } })).status === 400, 'лимит и уровень проверяются')
+    // события до старта: вход закрыт
+    r = await adm('POST', '/events/set', { id: e0.id, startAt: nowT + D, endAt: nowT + 3 * D, shopEndAt: nowT + 5 * D, enabled: true }); ok(r.ok && r.event.phase === 'before' && r.event.timers.toStart > 0, 'даты из конфига: до старта')
+    ok(!(await enter()), 'до старта по конфигу войти нельзя')
+    // предпросмотр
+    r = await adm('POST', '/events/set', { id: e0.id, preview: [a] }); ok(r.ok && r.event.preview[0] === a, 'предпросмотр: игрок добавлен')
+    r = await game(a, 'GET', '/api/state'); ok(r.ev.startAt < Date.now() && r.features.winter === true, 'предпросмотр: игроку даты раскрыты')
+    ok(await enter(), 'игрок из предпросмотра входит до старта')
+    r = await game(1002, 'GET', '/api/state'); ok(r.ev.startAt > Date.now(), 'остальным даты не раскрыты')
+    await adm('POST', '/events/set', { id: e0.id, preview: [] })
+    // уровень и лимиты
+    r = await adm('POST', '/events/set', { id: e0.id, startAt: nowT - H, lvl: 10, cap: { clicker: 7 } }); ok(r.event.phase === 'active' && r.event.lvl === 10 && r.event.custom.lvl && r.event.cap.clicker === 7 && r.event.cap.battle === 120, 'активно, уровень 10 и лимит конвертации 7')
+    await adm('POST', '/player/' + a + '/edit', { op: 'resetHero' }); await sleep(100); await game(a, 'POST', '/api/act', { name: 'create', args: ['Альфа', 'fire'] }); await adm('POST', '/player/' + a + '/edit', { op: 'setLevel', value: 5 })
+    r = await game(a, 'GET', '/api/state'); ok(r.ev.lvl === 10 && r.ev.cap.clicker === 7, 'клиент получает уровень и лимиты')
+    ok(!(await enter()), 'уровень 5 < 10 из конфига: вход закрыт')
+    await adm('POST', '/events/set', { id: e0.id, lvl: null, cap: { clicker: null } })
+    r = await adm('GET', '/events'); ok(r.events[0].lvl === 3 && !r.events[0].custom.lvl && r.events[0].cap.clicker === 50, 'null сбрасывает параметр к значению из кода')
+    ok(await enter(), 'после сброса уровня вход открыт')
+    // выключение через событие согласовано с «Релизами»
+    await adm('POST', '/events/set', { id: e0.id, enabled: false })
+    r = await adm('GET', '/features'); ok(r.features.find(f => f.key === 'winter').enabled === false, 'выключение события отражено в Релизах')
+    await sleep(100); r = await game(a, 'POST', '/api/act', { name: 'winterHunt', args: [] }); ok(r.ok === false && String(r.toasts).includes('недоступно'), 'выключенное событие отклоняет действия')
+    r = await adm('POST', '/features', { features: { winter: { enabled: true } } }); r = await adm('GET', '/events'); ok(r.events[0].enabled === true && r.events[0].live, 'включение в Релизах отражено в событиях')
+    // действия
+    r = await adm('POST', '/events/end', { id: e0.id }); ok(r.event.phase === 'shop', 'завершить сейчас: магазин')
+    r = await adm('POST', '/events/end', { id: e0.id, shop: true }); ok(r.event.phase === 'over', 'завершить вместе с магазином')
+    r = await adm('POST', '/events/start', { id: e0.id }); ok(r.event.phase === 'active' && r.event.endAt > Date.now(), 'начать сейчас: идёт, конец сдвинут вперёд')
+    const end0 = r.event.endAt; r = await adm('POST', '/events/extend', { id: e0.id, days: 2 }); ok(r.event.endAt === end0 + 2 * D && r.event.shopEndAt >= r.event.endAt, 'продлить на 2 дня')
+    ok((await adm('POST', '/events/extend', { id: e0.id, days: 0 })).status === 400, 'продление: 0 дней отклонено')
+    r = await adm('GET', '/events'); ok(r.events[0].stats.joined >= 1, 'счётчик участников')
+    r = await adm('GET', '/log'); ok(['event:set', 'event:start', 'event:end', 'event:extend'].every(k => r.log.some(x => x.action === k)), 'журнал: действия по событиям')
+    ok((await adm('GET', '/events', null, 'wrong')).status === 403, 'события без токена закрыты')
+    await adm('POST', '/events/set', { id: e0.id, startAt: null, endAt: null, shopEndAt: null })
+    r = await adm('GET', '/events'); ok(r.events[0].startAt === e0.startAt && r.events[0].endAt === e0.endAt, 'сброс дат к значениям из кода')
+  }
   console.log('\nВсе проверки пройдены: ' + n)
 } catch (e) { console.error('ПРОВАЛ после', n, 'проверок:', e.message); process.exitCode = 1 }
 finally { srv.kill('SIGTERM') }

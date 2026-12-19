@@ -67,7 +67,7 @@ function persist(id) {
   dirty.delete(id)
 }
 const admin = createAdmin({ db, E, getPlayer, persist, touch, getW: () => W, cache, startedAt: Date.now(), version: VERSION })
-const ctxFor = me => { const now = Date.now(); return { now, rng: Math.random, me, players: getPlayer, touch, winter: me == null ? true : admin.avail('winter', me, now) } }
+const ctxFor = me => { const now = Date.now(); return { now, rng: Math.random, me, players: getPlayer, touch, winter: me == null ? true : admin.avail('winter', me, now), evc: admin.evCtx(me, now) } }
 setInterval(() => { try { E.worldTick(W, ctxFor(null)); for (const id of [...dirty]) persist(id); qw.set.run(JSON.stringify(W)) } catch (e) { console.error('tick', e) } }, 1000)
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { for (const id of cache.keys()) persist(id); qw.set.run(JSON.stringify(W)) } catch {} process.exit(0) })
 
@@ -78,7 +78,7 @@ const send = (res, code, obj, origin) => {
 }
 const body = req => new Promise((ok, no) => { let s = ''; req.on('data', c => { s += c; if (s.length > 1e5) { req.destroy(); no(new Error('big')) } }); req.on('end', () => ok(s)); req.on('error', no) })
 const lastAct = new Map()
-const packState = (S, me) => ({ state: S, lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tuning: admin.tuningPack() })
+const packState = (S, me) => ({ state: S, lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tuning: admin.tuningPack(), ev: admin.evCtx(me) })
 
 http.createServer(async (req, res) => {
   const origin = ORIGINS.includes(req.headers.origin) ? req.headers.origin : ORIGINS[0]
@@ -98,7 +98,7 @@ http.createServer(async (req, res) => {
 
     if (path === '/api/state' && req.method === 'GET') {
       let toasts = []
-      if (S.name) { E.regenAll(S, now); E.tickOrders(S, now); toasts = E.takeInbox(S); persist(me) }
+      if (S.name) { E.useCtx(ctxFor(me)); E.regenAll(S, now); E.tickOrders(S, now); toasts = E.takeInbox(S); persist(me) }
       return send(res, 200, { ...packState(S, me), toasts }, origin)
     }
     if (path === '/api/act' && req.method === 'POST') {
@@ -113,7 +113,7 @@ http.createServer(async (req, res) => {
       const inbox = S.name ? E.takeInbox(S) : []
       const r = E.act(S, W, String(b.name), b.args || [], ctxFor(me))
       persist(me)
-      return send(res, 200, { ...r, toasts: [...inbox, ...r.toasts], lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tv: admin.tuningPack().v }, origin)
+      return send(res, 200, { ...r, toasts: [...inbox, ...r.toasts], lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tv: admin.tuningPack().v, ev: admin.evCtx(me) }, origin)
     }
     if (path === '/api/top') {
       const pub = ({ tg_id, ttl, ...r }) => ({ ...r, title: E.title({ ttl, titles: [ttl], lvl: r.level }), me: tg_id === me })

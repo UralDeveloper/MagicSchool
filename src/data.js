@@ -376,7 +376,8 @@ export const WINTER = {
   mob: [4, 8], arenaWin: 5, bossFirst: 60, bossRepeat: 20, huntEn: 8, bossEn: 15,
   daily: 20, dailyAll: 25, wind: 0.2, windMult: 1.1, lights: 0.1, lightsMult: 1.05, frost: 1.1   // эффекты зоны: ледяной ветер, праздничные огни, лунный иней (шанс реликта)
 }
-export const winterPhase = now => now < WINTER.startAt ? 'before' : now <= WINTER.endAt ? 'active' : now <= WINTER.shopEndAt ? 'shop' : 'over'
+// c — параметры запуска (даты); по умолчанию WINTER, сервер/админка могут передать свои (ctx.evc)
+export const winterPhase = (now, c = WINTER) => now < c.startAt ? 'before' : now <= c.endAt ? 'active' : now <= c.shopEndAt ? 'shop' : 'over'
 Object.assign(COS_TITLES, {
   tw_herald: { n: 'Вестник зимы' }, tw_spark: { n: 'Искрокол' }, tw_crusher: { n: 'Сокрушитель зимы' }, tw_owl: { n: 'Друг зимней совы' }, tw_keeper: { n: 'Хранитель Лунариса' }
 })

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, ref, computed } from 'vue'
-import { FAC, ZONES, SPELLS, CLICKER, clickPower, WCLICK, winterPhase, winterCombo } from './data'
+import { FAC, ZONES, SPELLS, CLICKER, clickPower, WCLICK, WINTER, winterPhase, winterCombo } from './data'
 import * as E from './engine/engine'
 import { uid, rnd } from './utils'
 import { hap, tgUser } from './tg'
@@ -32,7 +32,14 @@ export const useGame = defineStore('game', () => {
   // настройки баланса от сервера: применяем только при смене версии (нет поля — данные как в коде)
   let tuneV = null
   const setTuning = r => { const t = r && r.tuning; if (t && typeof t === 'object' && t.v !== tuneV) { applyTuning(t.set || {}); tuneV = t.v } }
-  const setFeatures = r => { if (r && r.features) features.value = r.features; setTuning(r) }
+  // параметры запуска события от сервера (даты, уровень, дневные пределы; у игрока из предпросмотра даты раскрыты)
+  const setEv = r => {
+    const e = r && r.ev; if (!e || e.id !== WINTER.id) return
+    for (const k of ['startAt', 'endAt', 'shopEndAt', 'lvl']) if (Number.isFinite(e[k])) WINTER[k] = e[k]
+    if (e.name) WINTER.n = e.name
+    if (e.cap) for (const k of Object.keys(WINTER.cap)) if (Number.isInteger(e.cap[k])) WINTER.cap[k] = e.cap[k]
+  }
+  const setFeatures = r => { if (r && r.features) features.value = r.features; setTuning(r); setEv(r) }
   const steps = computed(() => STEPS.filter(s => !s.feature || on(s.feature)))
   const news = computed(() => S.guide.news.filter(id => { const f = (NEWS[id] || UNLOCK_BY_ID[id] || {}).feature; return !f || on(f) }))
   const banned = ref('')

@@ -489,7 +489,7 @@ function fightAct(S, fn) {
 }
 // проверки перед новой охотой из итогового окна: при отказе окно просто закрывается
 function huntReady(S, z) {
-  const zl = z === 'winter' ? WINTER.lvl : ZONES[z].lvl
+  const zl = z === 'winter' ? EV().lvl : ZONES[z].lvl
   const bad = z === 'winter' && !evActive(S) ? 'Событие недоступно' : S.lvl < zl ? 'Нужен уровень ' + zl : S.hp < 1 ? 'Вы без сил — восстановитесь' : S.energy < 8 ? 'Не хватает энергии' : ''
   if (bad) { if (S.fight && S.fight.over) S.fight = null; err(bad); return false }
   return true
@@ -1290,6 +1290,9 @@ const EVK = ['in', 'kills', 'spirit', 'wolf', 'guard', 'boss', 'tot', 'brew', 'd
 const EV_OWN = ['frame', 'owl', 'crown', 'sk_heart', 'sk_rime']
 const MOBK = { snow_spirit: 'spirit', ice_wolf: 'wolf', frost_guard: 'guard' }
 const winterOn = () => !(CTX && CTX.winter === false)
+// параметры запуска события: ctx.evc (сервер, из админки) или WINTER (дефолты, локальный режим, клиент)
+const EV = () => (CTX && CTX.evc) || WINTER
+export function useCtx(ctx) { NOW = ctx.now; RNG = ctx.rng || Math.random; ME = ctx.me; CTX = ctx }
 function defaultEv(now) {
   return { id: WINTER.id, in: 0, sf: 0, tsf: 0, fs: 0, up: {}, e: WCLICK.max, et: now, lc: 0, cb: 0, gt: now, c: {}, story: [], day: -1, dq: [], dd: [], dp: {}, wk: -1, wp: {}, wd: [],
     ach: {}, ms: [], shop: {}, lim: { d: -1, battle: 0, clicker: 0, arena: 0 }, bd: -1, own: {}, opt: { frame: 1, crown: 1, skin: 'base' } }
@@ -1325,19 +1328,19 @@ export function evRoll(V, now) {
   if (wk > V.wk) { V.wk = wk; V.wp = {}; V.wd = [] }
   if (day > V.lim.d) V.lim = { d: day, battle: 0, clicker: 0, arena: 0 }
 }
-const evActive = (S, now = NOW) => !!(S.ev && S.ev.in && winterPhase(now) === 'active' && winterOn())
+const evActive = (S, now = NOW) => !!(S.ev && S.ev.in && winterPhase(now, EV()) === 'active' && winterOn())
 const evAddV = (V, k, n) => { V.c[k] = Math.min(1e9, (V.c[k] || 0) + n); V.dp[k] = (V.dp[k] || 0) + n; V.wp[k] = (V.wp[k] || 0) + n }
 function evAdd(S, k, n) { if (!(n > 0) || !evActive(S)) return; evRoll(S.ev, NOW); evAddV(S.ev, k, n) }
 // выдача снежинок; cap — ключ дневного предела (battle, clicker, arena): сверх предела не начисляется
 function evSf(S, n, cap) {
   const V = S.ev; evRoll(V, NOW)
-  if (cap) { n = Math.min(n, Math.max(0, WINTER.cap[cap] - V.lim[cap])); V.lim[cap] += n }
+  if (cap) { n = Math.min(n, Math.max(0, EV().cap[cap] - V.lim[cap])); V.lim[cap] += n }
   V.sf += n; V.tsf += n; return n
 }
-export const winterLeft = (S, cap, now = NOW) => { const V = S.ev; return !V || V.lim.d !== Math.floor(now / 864e5) ? WINTER.cap[cap] : Math.max(0, WINTER.cap[cap] - V.lim[cap]) }
+export const winterLeft = (S, cap, now = NOW) => { const V = S.ev; return !V || V.lim.d !== Math.floor(now / 864e5) ? EV().cap[cap] : Math.max(0, EV().cap[cap] - V.lim[cap]) }
 // энергия кликера события и «Тихое сияние» (до 8 часов без игры); работает и у клиента для плавного показа
 function winterTick(S, now) {
-  const V = S.ev; if (!V || typeof V !== 'object' || !V.in || winterPhase(now) !== 'active') return
+  const V = S.ev; if (!V || typeof V !== 'object' || !V.in || winterPhase(now, EV()) !== 'active') return
   evRoll(V, now)
   regen1(V, 'e', winterMax(S), 'et', WCLICK.regenMs, now)
   const rate = winterGlow(S); if (!rate) { V.gt = now; return }
@@ -1397,7 +1400,7 @@ const evTitle = (S, id) => { if (has(COS_TITLES, id) && !S.titles.includes(id)) 
 // автоматические награды: сюжет, ежедневные и еженедельные задания, контрольные награды кликера, достижения события
 function winterSync(S, now) {
   const V = S.ev; if (!S.name || !V || !V.in || !winterOn()) return
-  const ph = winterPhase(now); if (ph !== 'active' && ph !== 'shop') return
+  const ph = winterPhase(now, EV()); if (ph !== 'active' && ph !== 'shop') return
   const act = ph === 'active', msgs = []
   if (act) evRoll(V, now)
   const pay = n => { V.sf += n; V.tsf += n }
@@ -1438,8 +1441,8 @@ function winterSync(S, now) {
 }
 Object.assign(A, {
   winterEnter(S) {
-    if (!winterOn() || winterPhase(NOW) !== 'active') return err('Событие сейчас недоступно')
-    if (S.lvl < WINTER.lvl) return err('Событие открывается с ' + WINTER.lvl + ' уровня')
+    if (!winterOn() || winterPhase(NOW, EV()) !== 'active') return err('Событие сейчас недоступно')
+    if (S.lvl < EV().lvl) return err('Событие открывается с ' + EV().lvl + ' уровня')
     const V = S.ev; if (V.in) return
     V.in = 1; V.e = winterMax(S); V.et = NOW; V.gt = NOW; evRoll(V, NOW); evAddV(V, 'in', 1)
     toast('❄️ Добро пожаловать на Праздник Лунариса!')
@@ -1447,7 +1450,7 @@ Object.assign(A, {
   winterHunt(S) {
     if (!evActive(S)) return err('Событие недоступно')
     if (S.fight) return err('Сначала закончите бой')
-    if (S.lvl < WINTER.lvl) return err('Нужен уровень ' + WINTER.lvl)
+    if (S.lvl < EV().lvl) return err('Нужен уровень ' + EV().lvl)
     if (S.hp < 1) return err('Вы без сил — восстановитесь')
     if (!spend(S, WINTER.huntEn)) return
     startWinter(S, false)
@@ -1491,15 +1494,15 @@ Object.assign(A, {
   // осколки -> снежинки: k снежинок, курс WCLICK.rate, не больше дневного предела
   winterConvert(S, W, k) {
     if (!evActive(S)) return err('Событие недоступно')
-    if (!int(k, 1, WINTER.cap.clicker)) return err('Неверные данные')
+    if (!int(k, 1, EV().cap.clicker)) return err('Неверные данные')
     const V = S.ev; evRoll(V, NOW)
     if (V.fs < k * WCLICK.rate) return err('Не хватает осколков инея')
-    if (winterLeft(S, 'clicker') < k) return err('Лимит конвертации на сегодня: ' + WINTER.cap.clicker + ' ❄️')
+    if (winterLeft(S, 'clicker') < k) return err('Лимит конвертации на сегодня: ' + EV().cap.clicker + ' ❄️')
     V.fs -= k * WCLICK.rate; evSf(S, k, 'clicker'); evAdd(S, 'conv', k)
     toast('❄️ +' + k + ' снежинок за ' + k * WCLICK.rate + ' осколков')
   },
   winterBuy(S, W, id) {
-    const V = S.ev, ph = winterPhase(NOW)
+    const V = S.ev, ph = winterPhase(NOW, EV())
     if (!winterOn() || !V.in || (ph !== 'active' && ph !== 'shop')) return err('Магазин события закрыт')
     if (typeof id !== 'string' || !has(WSHOP, id)) return err('Неверные данные')
     const o = WSHOP[id], n = V.shop[id] || 0

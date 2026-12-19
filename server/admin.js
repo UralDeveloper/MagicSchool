@@ -2,7 +2,7 @@
 // Без токена в окружении эндпойнты выключены. Правки игроков — только валидируемые операции.
 // Здесь же расписание релизов (features) и баны: сервер сам решает, что доступно, по своим часам.
 import crypto from 'node:crypto'
-import { ITEMS, EQUIP, BOSSES, BOSS_MS, bossSlot, bossOf } from '../src/data.js'
+import { ITEMS, EQUIP, BOSSES, BOSS_MS, bossSlot, bossOf, WINTER, winterPhase } from '../src/data.js'
 import { FEATURES } from '../src/features.js'
 import { applyTuning, checkChanges, cleanMap, buildCatalog, currentTuning, tuningVersion, paramInfo, pathOk, TuningError } from '../src/tuning.js'
 
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
   loadCfg()
   // доступность: задана дата — работает по ней (с момента releaseAt), иначе ручной переключатель enabled
   const isOn = (k, now) => { const f = feats[k]; return !f || (f.releaseAt ? now >= f.releaseAt : f.enabled) }
-  const avail = (k, me, now = Date.now()) => preview.includes(me) || isOn(k, now)
+  const avail = (k, me, now = Date.now()) => preview.includes(me) || evPreview(k, me) || isOn(k, now)
   const featuresFor = (me, now = Date.now()) => {
     const out = {}
     for (const k of Object.keys(FEATURES)) {
@@ -40,6 +40,47 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
       if (!on && feats[k].announce && feats[k].releaseAt) out[k + '_at'] = feats[k].releaseAt
     }
     return out
+  }
+
+  /* ---- события: параметры запуска {id:{name,startAt,endAt,shopEndAt,lvl,cap:{battle,clicker,arena},preview:[id]}}, только отличия от кода (WINTER).
+     Включение события = функция features[feature] (старый переключатель в «Релизах»); пустая запись = значения из data.js ---- */
+  const EVENTS = { [WINTER.id]: { feature: 'winter', def: () => WINTER } }
+  const CAPS = ['battle', 'clicker', 'arena']
+  let evCfg = {}
+  const loadEv = () => { const c = readCfg('events', {}); evCfg = {}; for (const id of Object.keys(EVENTS)) evCfg[id] = c && typeof c[id] === 'object' && c[id] ? c[id] : {} }
+  loadEv()
+  const evPreview = (k, me) => Object.keys(EVENTS).some(id => EVENTS[id].feature === k && (evCfg[id].preview || []).includes(me))
+  // действующие параметры события (отличия из конфига поверх кода)
+  const evResolved = id => {
+    const d = EVENTS[id].def(), o = evCfg[id] || {}, cap = {}
+    for (const k of CAPS) cap[k] = o.cap && Number.isInteger(o.cap[k]) ? o.cap[k] : d.cap[k]
+    return { id, name: o.name || d.n, startAt: o.startAt ?? d.startAt, endAt: o.endAt ?? d.endAt, shopEndAt: o.shopEndAt ?? d.shopEndAt, lvl: o.lvl ?? d.lvl, cap }
+  }
+  // то же для игрока: у списка предпросмотра событие открыто независимо от дат
+  const evCtx = (me, now = Date.now()) => {
+    const c = evResolved(WINTER.id)
+    if (me != null && (preview.includes(me) || (evCfg[WINTER.id].preview || []).includes(me))) {
+      const ph = winterPhase(now, c)
+      if (ph === 'before') c.startAt = now - 1000
+      else if (ph === 'over') { c.endAt = now + 7 * 864e5; c.shopEndAt = c.endAt + 7 * 864e5 }
+    }
+    return c
+  }
+  let evStat = { at: 0, v: null }
+  const evStats = now => {
+    if (evStat.v && now - evStat.at < 15000) return evStat.v
+    const r = db.prepare(`SELECT COALESCE(SUM(CASE WHEN json_extract(save,'$.ev.in')=1 THEN 1 ELSE 0 END),0) AS joined, COALESCE(SUM(json_extract(save,'$.ev.tsf')),0) AS flakes,
+      COALESCE(SUM(json_extract(save,'$.ev.fs')),0) AS shards, COALESCE(SUM(json_extract(save,'$.ev.c.boss')),0) AS boss FROM players WHERE save IS NOT NULL AND name <> ''`).get()
+    evStat = { at: now, v: { joined: r.joined, flakes: r.flakes, shards: r.shards, boss: r.boss } }; return evStat.v
+  }
+  const evView = (id, now) => {
+    const c = evResolved(id), d = EVENTS[id].def(), o = evCfg[id], f = feats[EVENTS[id].feature], ph = winterPhase(now, c)
+    const live = isOn(EVENTS[id].feature, now)
+    const timers = { toStart: ph === 'before' ? c.startAt - now : 0, toEnd: ph === 'active' ? c.endAt - now : 0, toShop: ph === 'active' || ph === 'shop' ? c.shopEndAt - now : 0 }
+    return { ...c, feature: EVENTS[id].feature, enabled: f.enabled, releaseAt: f.releaseAt, live, phase: ph, status: !live ? 'off' : ph, timers,
+      def: { name: d.n, startAt: d.startAt, endAt: d.endAt, shopEndAt: d.shopEndAt, lvl: d.lvl, cap: { ...d.cap } },
+      custom: { name: !!o.name, startAt: o.startAt != null, endAt: o.endAt != null, shopEndAt: o.shopEndAt != null, lvl: o.lvl != null, cap: Object.fromEntries(CAPS.map(k => [k, !!(o.cap && o.cap[k] != null)])) },
+      preview: o.preview || [], stats: evStats(now) }
   }
 
   /* ---- настройки баланса (tuning): одна запись JSON {путь: значение}; применяются к данным игры сразу и при старте ---- */
@@ -158,6 +199,47 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
         log(actor, 'features', '', { features: b.features, preview: b.preview })
         return out(200, { ok: true })
       }
+      if (rest === '/events' && req.method === 'GET') return out(200, { now, events: Object.keys(EVENTS).map(id => evView(id, now)), preview })
+      const em = /^\/events\/(set|start|end|extend)$/.exec(rest)
+      if (em && req.method === 'POST') {
+        const id = String(b.id || ''); if (!Object.prototype.hasOwnProperty.call(EVENTS, id)) throw new Bad('Неизвестное событие')
+        const fk = EVENTS[id].feature, o = { ...evCfg[id], cap: { ...(evCfg[id].cap || {}) } }, f = { ...feats[fk] }, ch = {}
+        const date = (v, name) => int(+v, 1e12, 4e12, name)
+        const cur = evResolved(id), sec = x => Math.floor(x / 1000) * 1000
+        if (em[1] === 'set') {
+          for (const k of ['startAt', 'endAt', 'shopEndAt']) if (b[k] !== undefined) { if (b[k] === null || b[k] === '') delete o[k]; else o[k] = date(b[k], k); ch[k] = o[k] ?? null }
+          if (b.lvl !== undefined) { if (b.lvl === null || b.lvl === '') delete o.lvl; else o.lvl = int(+b.lvl, 1, 200, 'уровень'); ch.lvl = o.lvl ?? null }
+          if (b.name !== undefined) { const t = text(b.name, 80); if (t && t !== EVENTS[id].def().n) o.name = t; else delete o.name; ch.name = o.name ?? null }
+          if (b.cap !== undefined) {
+            if (!b.cap || typeof b.cap !== 'object') throw new Bad('Неверные лимиты')
+            for (const k of CAPS) if (b.cap[k] !== undefined) { if (b.cap[k] === null || b.cap[k] === '') delete o.cap[k]; else o.cap[k] = int(+b.cap[k], 0, 1e5, 'лимит'); (ch.cap = ch.cap || {})[k] = o.cap[k] ?? null }
+          }
+          if (b.preview !== undefined) { if (!Array.isArray(b.preview) || b.preview.length > 50) throw new Bad('Неверный список предпросмотра'); o.preview = [...new Set(b.preview.map(x => int(+x, 1, 1e15, 'id')))]; ch.preview = o.preview }
+          if (b.enabled !== undefined) { f.enabled = !!b.enabled; f.releaseAt = null; f.announce = false; ch.enabled = f.enabled }
+        } else if (em[1] === 'start') {
+          const t = sec(now), n = { ...cur, startAt: t }, span = Math.max(864e5, cur.endAt - cur.startAt), gap = Math.max(0, cur.shopEndAt - cur.endAt)
+          if (cur.endAt <= t) { n.endAt = t + span; n.shopEndAt = n.endAt + gap }
+          o.startAt = n.startAt; o.endAt = n.endAt; o.shopEndAt = Math.max(n.shopEndAt, n.endAt)
+          f.enabled = true; f.releaseAt = null; f.announce = false; ch.startAt = o.startAt; ch.endAt = o.endAt; ch.shopEndAt = o.shopEndAt
+        } else if (em[1] === 'end') {
+          const t = sec(now) - 1000
+          if (cur.startAt > t) throw new Bad('Событие ещё не началось')
+          o.endAt = Math.min(cur.endAt, t); if (b.shop) o.shopEndAt = o.endAt; else o.shopEndAt = Math.max(cur.shopEndAt, o.endAt)
+          ch.endAt = o.endAt; ch.shopEndAt = o.shopEndAt
+        } else {
+          const days = int(+b.days, 1, 365, 'дней')
+          o.endAt = cur.endAt + days * 864e5; o.shopEndAt = cur.shopEndAt + days * 864e5; ch.endAt = o.endAt; ch.shopEndAt = o.shopEndAt; ch.days = days
+        }
+        const r = { ...cur, ...o, cap: { ...cur.cap, ...o.cap } }
+        if (!(r.startAt < r.endAt && r.endAt <= r.shopEndAt)) throw new Bad('Даты: начало < конец <= конец магазина')
+        if (!Object.keys(o.cap).length) delete o.cap
+        const all = { ...readCfg('events', {}), [id]: o }
+        cfgSet.run('events', JSON.stringify(all))
+        if (Object.keys(ch).includes('enabled') || em[1] === 'start') { const nf = { ...feats, [fk]: f }; cfgSet.run('features', JSON.stringify(nf)) }
+        loadEv(); loadCfg(); evStat = { at: 0, v: null }
+        log(actor, 'event:' + em[1], id, ch)
+        return out(200, { ok: true, event: evView(id, Date.now()) })
+      }
       if (rest === '/log' && req.method === 'GET') {
         const lim = Math.min(200, +sp.get('limit') || 50)
         return out(200, { log: db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?').all(lim) })
@@ -193,5 +275,5 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
       console.error('admin', e); return out(500, { error: 'server' })
     }
   }
-  return { handle, avail, featuresFor, banMessage, tuningPack: () => tunPack, enabled: !!ADMIN_TOKEN }
+  return { handle, avail, featuresFor, evCtx, banMessage, tuningPack: () => tunPack, enabled: !!ADMIN_TOKEN }
 }

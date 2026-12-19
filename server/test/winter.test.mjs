@@ -116,4 +116,25 @@ ok(winterPhase(WINTER.startAt - 1) === 'before' && winterPhase(WINTER.startAt) =
   raw.ev = { in: 1, sf: -5, fs: 'x', up: { power: 99, evil: 3 }, c: { kills: 7, bad: 1 }, own: { frame: 1, hack: 1 }, opt: { skin: 'rime' }, story: ['s1', 'zz'] }
   const M2 = E.migrate(raw, T0); ok(M2.ev.sf === 0 && M2.ev.fs === 0 && M2.ev.up.power === 5 && !M2.ev.up.evil && M2.ev.c.kills === 7 && !M2.ev.c.bad && !M2.ev.own.hack && M2.ev.opt.skin === 'base' && M2.ev.story.length === 1, 'мусор в ev очищается') }
 
+/* параметры запуска из конфигурации (ctx.evc) */
+{ const evc = (o = {}) => ({ id: WINTER.id, startAt: WINTER.startAt, endAt: WINTER.endAt, shopEndAt: WINTER.shopEndAt, lvl: WINTER.lvl, cap: { ...WINTER.cap }, ...o })
+  const c1 = evc({ startAt: T0 + 10 * DAY, endAt: T0 + 20 * DAY, shopEndAt: T0 + 25 * DAY })
+  ok(winterPhase(T0, c1) === 'before' && winterPhase(T0 + 11 * DAY, c1) === 'active' && winterPhase(T0 + 22 * DAY, c1) === 'shop' && winterPhase(T0 + 30 * DAY, c1) === 'over', 'winterPhase читает даты из конфигурации')
+  { const S = mk(); run(S, 'winterEnter', [], T0, undefined, { evc: c1 }); ok(!S.ev.in, 'даты из конфига: до старта войти нельзя')
+    run(S, 'winterEnter', [], T0 + 11 * DAY, undefined, { evc: c1 }); ok(S.ev.in === 1, 'даты из конфига: событие идёт, вход открыт')
+    run(S, 'winterHunt', [], T0 + 21 * DAY, undefined, { evc: c1 }); ok(!S.fight, 'после конца по конфигу бои закрыты') }
+  { const S = mk({ lvl: 5 }); run(S, 'winterEnter', [], T0, undefined, { evc: evc({ lvl: 10 }) }); ok(!S.ev.in, 'минимальный уровень из конфига')
+    run(S, 'winterEnter', [], T0, undefined, { evc: evc({ lvl: 5 }) }); ok(S.ev.in === 1, 'уровень 5 по конфигу — вход открыт') }
+  { const S = mk(); const x = { evc: evc({ cap: { battle: 10, clicker: 3, arena: 25 } }) }; run(S, 'winterEnter', [], T0, undefined, x); S.ev.fs = 1000
+    ok(E.winterLeft(S, 'clicker') === 3, 'остаток лимита конвертации 3')
+    run(S, 'winterConvert', [5], T0, undefined, x); ok(S.ev.fs === 1000, 'конвертация сверх лимита из конфига отклонена')
+    run(S, 'winterConvert', [3], T0, undefined, x); ok(S.ev.fs === 1000 - 3 * WCLICK.rate && S.ev.lim.clicker === 3, 'лимит конвертации 3 из конфига')
+    run(S, 'winterConvert', [1], T0, undefined, x); ok(S.ev.lim.clicker === 3, 'сверх лимита ничего не выдано')
+    run(S, 'winterHunt', [], T0, undefined, x); win(S, T0); S.ev.lim.battle = 8; run(S, 'closeFight', [], T0, undefined, x); run(S, 'winterHunt', [], T0, undefined, x); const sf = S.ev.sf; S.fight.mon.cur = 1; S.fight.mon.atk = [0, 0]; run(S, 'attack', [], T0, () => 0.99, x)
+    ok(S.fight.loot.sf <= 2 && S.ev.lim.battle <= 10, 'дневной предел боёв из конфига') }
+  // предпросмотр = раскрытые даты в ctx.evc: работает до старта
+  { const S = mk(), pv = evc({ startAt: T0 - 1000 }); const t = WINTER.startAt - 5 * DAY
+    run(S, 'winterEnter', [], t, undefined, {}); ok(!S.ev.in, 'без предпросмотра до старта закрыто')
+    run(S, 'winterEnter', [], t, undefined, { evc: evc({ startAt: t - 1000 }) }); ok(S.ev.in === 1, 'предпросмотр: вход до старта') }
+}
 console.log('winter: все проверки пройдены (' + n + ')')
