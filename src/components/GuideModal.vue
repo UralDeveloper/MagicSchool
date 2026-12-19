@@ -6,10 +6,11 @@ import Rich from './Rich.vue'
 import GI from './GI.vue'
 const g = useGame(), S = g.S
 const tab = ref('tasks'), open = ref(-1)
-const done = computed(() => STEPS.filter(s => S.guide.done[s.id]).length)
+const steps = computed(() => g.steps)
+const done = computed(() => steps.value.filter(s => S.guide.done[s.id]).length)
 const groups = computed(() => {
   const m = {}
-  for (const u of UNLOCKS) (m[u.group] = m[u.group] || []).push({ ...u, ok: unlocked(S, u) })
+  for (const u of UNLOCKS) if (!u.feature || g.on(u.feature)) (m[u.group] = m[u.group] || []).push({ ...u, ok: unlocked(S, u) })
   return Object.entries(m)
 })
 const go = t => { g.tab = t; g.modal = null }
@@ -18,12 +19,12 @@ const rw = r => [r.gold ? '+' + r.gold + ' 🪙' : '', r.gems ? '+' + r.gems + '
 <template>
   <div class="mhead"><h3>Путеводитель</h3><button class="mclose" @click="g.modal = null">✕</button></div>
   <div class="tabs">
-    <button :class="{ on: tab === 'tasks' }" @click="tab = 'tasks'">Задания {{ done }}/{{ STEPS.length }}</button>
+    <button :class="{ on: tab === 'tasks' }" @click="tab = 'tasks'">Задания {{ done }}/{{ steps.length }}</button>
     <button :class="{ on: tab === 'open' }" @click="tab = 'open'">Открытия</button>
     <button :class="{ on: tab === 'help' }" @click="tab = 'help'">Справка</button>
   </div>
   <template v-if="tab === 'tasks'">
-    <div v-for="s in STEPS" :key="s.id" class="gstep" :class="{ ok: S.guide.done[s.id] }">
+    <div v-for="s in steps" :key="s.id" class="gstep" :class="{ ok: S.guide.done[s.id] }">
       <div class="row sp"><b>{{ S.guide.done[s.id] ? '✅' : '▫️' }} {{ s.title }}</b><span class="mut"><Rich :t="rw(s.reward)" /></span></div>
       <div class="mut">{{ s.text }}</div>
       <button v-if="!S.guide.done[s.id]" class="btn s" style="margin-top:6px" @click="go(s.tab)">Перейти</button>

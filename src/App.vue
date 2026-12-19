@@ -11,7 +11,6 @@ import Almanac from './components/Almanac.vue'
 import NewsModal from './components/NewsModal.vue'
 import Rich from './components/Rich.vue'
 import GoalBar from './components/GoalBar.vue'
-import { STEPS } from './guide.js'
 import School from './views/School.vue'
 import Hunt from './views/Hunt.vue'
 import Craft from './views/Craft.vue'
@@ -21,9 +20,11 @@ import Me from './views/Me.vue'
 import Clicker from './views/Clicker.vue'
 
 const g = useGame()
-const NAV = [['school', 'school', 'Школа', School], ['hunt', 'trophy', 'Бои', Hunt], ['craft', 'craft', 'Ремесло', Craft], ['market', 'market', 'Рынок', Market], ['biz', 'business', 'Бизнес', Biz], ['clicker', 'crystal', 'Кристалл', Clicker], ['me', 'chest', 'Профиль', Me]]
+const NAV_ALL = [['school', 'school', 'Школа', School], ['hunt', 'trophy', 'Бои', Hunt], ['craft', 'craft', 'Ремесло', Craft], ['market', 'market', 'Рынок', Market], ['biz', 'business', 'Бизнес', Biz], ['clicker', 'crystal', 'Кристалл', Clicker], ['me', 'chest', 'Профиль', Me]]
+const NAV = computed(() => NAV_ALL.filter(n => n[0] !== 'clicker' || g.on('clicker')))
+const cur = computed(() => NAV.value.find(n => n[0] === g.tab) || NAV.value[0])
 const view = ref(null), top = ref(null)
-const hint = computed(() => { const s = STEPS.find(x => !g.S.guide.done[x.id]); return s && s.tab })
+const hint = computed(() => { if (!g.on('guide')) return null; const s = g.steps.find(x => !g.S.guide.done[x.id]); return s && s.tab })
 onMounted(() => g.init())
 const fit = () => nextTick(() => { if (top.value) document.documentElement.style.setProperty('--topH', top.value.$el.offsetHeight + 'px') })
 watch(() => g.ready, fit); onMounted(fit)
@@ -62,15 +63,16 @@ watch(() => g.modal, m => { if (m) clearHint() })
 
 <template>
   <div v-if="g.loading" class="loading">Загрузка…</div>
+  <div v-else-if="g.banned" class="loading">{{ g.banned }}</div>
   <template v-else-if="g.ready">
     <TopBar ref="top" />
-    <main id="view" ref="view"><GoalBar /><component :is="NAV.find(n => n[0] === g.tab)[3]" /></main>
+    <main id="view" ref="view"><GoalBar v-if="g.on('guide')" /><component :is="cur[3]" /></main>
     <nav id="nav">
-      <button v-for="n in NAV" :key="n[0]" :class="{ on: n[0] === g.tab, hint: n[0] === hint && n[0] !== g.tab }" @click="g.tab = n[0]"><Icon :name="n[1]" :size="30" />{{ n[2] }}</button>
+      <button v-for="n in NAV" :key="n[0]" :class="{ on: n[0] === cur[0], hint: n[0] === hint && n[0] !== g.tab }" @click="g.tab = n[0]"><Icon :name="n[1]" :size="30" />{{ n[2] }}</button>
     </nav>
     <div v-if="g.modal" id="modal" @click.self="g.modal = null"><div class="box"><ListModal v-if="g.modal.type === 'list'" /><GuideModal v-else-if="g.modal.type === 'guide'" /><Changelog v-else-if="g.modal.type === 'changelog'" /><Almanac v-else-if="g.modal.type === 'almanac'" /></div></div>
     <div v-if="plaque" class="hint-plaque" :style="{ left: plaque.x + 'px', top: plaque.y + 'px' }">{{ plaque.text }}</div>
-    <NewsModal v-if="!g.modal && g.S.guide.news.length" />
+    <NewsModal v-if="!g.modal && g.on('guide') && g.news.length" />
   </template>
   <Welcome v-else />
   <div id="toast"><div v-for="t in g.toasts" :key="t.id"><Rich :t="t.t" /></div></div>

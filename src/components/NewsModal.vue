@@ -4,11 +4,11 @@ import { useGame } from '../store'
 import { NEWS, UNLOCK_BY_ID } from '../guide.js'
 import GI from './GI.vue'
 const g = useGame()
-const id = computed(() => g.S.guide.news[0])
+const id = computed(() => g.news[0])
 const n = computed(() => NEWS[id.value] || UNLOCK_BY_ID[id.value])
 const ok = () => g.act('ackNews', id.value)
 const go = () => { const t = n.value.tab; ok(); if (t) g.tab = t }
-const more = computed(() => g.S.guide.news.length - 1)
+const more = computed(() => g.news.length - 1)
 </script>
 <template>
   <div v-if="n" id="modal" class="center"><div class="box" style="text-align:center">

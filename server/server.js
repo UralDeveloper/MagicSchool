@@ -4,6 +4,9 @@ import http from 'node:http'
 import crypto from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import * as E from '../src/engine/engine.js'
+import { ACTION_FEATURE, FEATURES } from '../src/features.js'
+import { VERSION } from '../src/changelog.js'
+import { createAdmin } from './admin.js'
 
 const TOKEN = process.env.TG_BOT_TOKEN
 if (!TOKEN) { console.error('TG_BOT_TOKEN не задан'); process.exit(1) }
@@ -63,6 +66,7 @@ function persist(id) {
   q.save.run(JSON.stringify(S), (r.version || 0) + 1, Math.max(1, S.lvl | 0), Math.max(0, Math.floor(S.gold)), String(S.name || '').slice(0, 24), Date.now(), id)
   dirty.delete(id)
 }
+const admin = createAdmin({ db, E, getPlayer, persist, touch, getW: () => W, cache, startedAt: Date.now(), version: VERSION })
 const ctxFor = me => ({ now: Date.now(), rng: Math.random, me, players: getPlayer, touch })
 setInterval(() => { try { E.worldTick(W, ctxFor(null)); for (const id of [...dirty]) persist(id); qw.set.run(JSON.stringify(W)) } catch (e) { console.error('tick', e) } }, 1000)
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { for (const id of cache.keys()) persist(id); qw.set.run(JSON.stringify(W)) } catch {} process.exit(0) })
@@ -74,18 +78,21 @@ const send = (res, code, obj, origin) => {
 }
 const body = req => new Promise((ok, no) => { let s = ''; req.on('data', c => { s += c; if (s.length > 1e5) { req.destroy(); no(new Error('big')) } }); req.on('end', () => ok(s)); req.on('error', no) })
 const lastAct = new Map()
-const packState = (S, me) => { const out = { state: S, lots: E.viewLots(W, me), now: Date.now() }; return out }
+const packState = (S, me) => ({ state: S, lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me) })
 
 http.createServer(async (req, res) => {
   const origin = ORIGINS.includes(req.headers.origin) ? req.headers.origin : ORIGINS[0]
   if (req.method === 'OPTIONS') return send(res, 204, {}, origin)
   const path = new URL(req.url, 'http://x').pathname.replace(/^\/magic/, '')
   try {
+    if (/^\/admin(\/|$)/.test(req.url.split('?')[0])) return admin.handle(req, res, new URL(req.url, 'http://x').pathname, body)
     if (path === '/api/health') return send(res, 200, { ok: true }, origin)
     const m = /^tma (.+)$/.exec(req.headers.authorization || '')
     const user = verify(m && m[1])
     if (!user) return send(res, 401, { error: 'auth' }, origin)
     const now = Date.now(), me = user.id
+    const ban = admin.banMessage(me)
+    if (ban && (path === '/api/state' || path === '/api/act')) return send(res, 403, { error: 'banned', message: ban }, origin)
     q.ins.run(me, [user.first_name, user.last_name].filter(Boolean).join(' '), user.username || null, safePhoto(user.photo_url), now, now)
     const S = getPlayer(me)
 
@@ -98,10 +105,15 @@ http.createServer(async (req, res) => {
       if (now - (lastAct.get(me) || 0) < 80) return send(res, 429, { error: 'slow' }, origin)
       lastAct.set(me, now)
       const b = JSON.parse(await body(req))
+      const fk = ACTION_FEATURE[String(b.name)]
+      if (fk && !admin.avail(fk, me, now)) {
+        const at = admin.featuresFor(me, now)[fk + '_at']
+        return send(res, 200, { ok: false, toasts: ['🔒 «' + FEATURES[fk] + '» пока недоступно' + (at ? ' · откроется ' + new Date(at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' МСК' : '')], phases: [{ events: [], wait: 0 }], state: S, lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me) }, origin)
+      }
       const inbox = S.name ? E.takeInbox(S) : []
       const r = E.act(S, W, String(b.name), b.args || [], ctxFor(me))
       persist(me)
-      return send(res, 200, { ...r, toasts: [...inbox, ...r.toasts], lots: E.viewLots(W, me), now: Date.now() }, origin)
+      return send(res, 200, { ...r, toasts: [...inbox, ...r.toasts], lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me) }, origin)
     }
     if (path === '/api/top') {
       const top = q.top.all().map(({ tg_id, ...r }) => ({ ...r, me: tg_id === me }))

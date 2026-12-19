@@ -1,0 +1,15 @@
+// Функции игры, которыми можно управлять расписанием релизов (админка). Общий модуль: сервер, клиент.
+export const FEATURES = {
+  guide: 'Путеводитель', gear: 'Снаряжение и Герой', arena: 'Арена', almanac: 'Альманах',
+  gemshop: 'Магазин алмазов', clicker: 'Кристалл Луны', bosses: 'Боссы', changelog: 'Обновления'
+}
+// действие движка -> функция, без которой оно отклоняется
+export const ACTION_FEATURE = {
+  craftGear: 'gear', equip: 'gear', unequip: 'gear', upgradeGear: 'gear', sellGear: 'gear',
+  arenaFind: 'arena', arenaFight: 'arena', arenaBuy: 'arena',
+  buyGem: 'gemshop', gemsToGold: 'gemshop',
+  click: 'clicker', clickBuy: 'clicker',
+  fightBoss: 'bosses'
+}
+// features от сервера: нет поля или ключа — функция включена (старый сервер, локальный режим)
+export const featureOn = (f, key) => !f || f[key] !== false

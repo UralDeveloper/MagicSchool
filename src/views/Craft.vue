@@ -11,7 +11,7 @@ import { tm } from '../utils'
 const g = useGame(), S = g.S
 const cap = computed(() => gearCap(g.S))
 const openR = ref(''), tog = k => openR.value = openR.value === k ? '' : k
-const sub = computed({ get: () => g.subs.craft || 'garden', set: v => g.subs.craft = v })
+const sub = computed({ get: () => (g.subs.craft === 'gear' && !g.on('gear') ? 'garden' : g.subs.craft) || 'garden', set: v => g.subs.craft = v })
 const slots = computed(() => 1 + Math.floor(S.sk.potion.l / 3))
 const plotCost = computed(() => Math.floor(100 * Math.pow(2.5, S.plots.length - 2)))
 const canGear = it => S.lvl >= it.lvl && S.gold >= it.gold && S.gear.length < cap.value && Object.entries(it.mat).every(([i, n]) => g.have(i) >= n)
@@ -22,7 +22,7 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
 <template>
   <Banner title="Мастерская" sub="Травы, зелья и заказы" icon="craft" />
   <div class="tabs">
-    <button v-for="n in [['garden', 'Сад', 'herb'], ['lab', 'Лаборатория', 'potions'], ['gear', 'Снаряжение', 'smithing'], ['orders', 'Заказы', 'quests']]" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><Icon :name="n[2]" :size="22" /> {{ n[1] }}</button>
+    <button v-for="n in [['garden', 'Сад', 'herb'], ['lab', 'Лаборатория', 'potions'], ['gear', 'Снаряжение', 'smithing'], ['orders', 'Заказы', 'quests']].filter(x => x[0] !== 'gear' || g.on('gear'))" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><Icon :name="n[2]" :size="22" /> {{ n[1] }}</button>
   </div>
 
   <template v-if="sub === 'garden'">

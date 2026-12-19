@@ -243,3 +243,4 @@ body::before{content:'';position:fixed;top:0;bottom:0;left:50%;width:var(--w);tr
 .bwarn{position:absolute;top:8px;left:8px;right:8px;z-index:3;text-align:center;font-size:13px;font-weight:700;color:#ffe27a;background:#000a;border:1px solid #ff7a3a;border-radius:8px;padding:4px 6px;animation:pulseW 1s ease-in-out infinite}
 @keyframes pulseW{50%{box-shadow:0 0 12px #ff7a3a}}
 .clist{margin:6px 0 0;padding-left:18px}.clist li{margin-bottom:3px}
+.soon{text-align:center;color:var(--ac2);font-size:14px;border-style:dashed}

@@ -6,6 +6,7 @@ import { ZONES, SPELLS, RECIPES, ITEMS } from '../data'
 import Avatar from '../components/Avatar.vue'
 import FightResult from '../components/FightResult.vue'
 import Arena from '../components/Arena.vue'
+import Soon from '../components/Soon.vue'
 import BossCard from '../components/BossCard.vue'
 import { pic } from '../monpic'
 import { zoneInfo } from '../almanac'
@@ -21,14 +22,15 @@ const cd = s => (S.fight && S.fight.cd && S.fight.cd[s.id] || 0) - 0
 const mine = computed(() => SPELLS.filter(s => S.sk.spell.l >= s.lvl))
 const scrolls = computed(() => SPELLS.filter(s => s.scroll && g.have(s.scroll)))
 const potions = computed(() => Object.keys(S.inv).filter(k => RECIPES[k] && (RECIPES[k].hp || RECIPES[k].mp || RECIPES[k].use || RECIPES[k].evade || RECIPES[k].luck)))
-const mode = computed({ get: () => g.subs.hunt || 'hunt', set: v => g.subs.hunt = v })
+const mode = computed({ get: () => (g.subs.hunt === 'arena' && !g.on('arena') ? 'hunt' : g.subs.hunt) || 'hunt', set: v => g.subs.hunt = v })
 const logEl = ref(null)
 watch(() => f.value && f.value.log.length, () => nextTick(() => { if (logEl.value) logEl.value.scrollTop = logEl.value.scrollHeight }), { flush: 'post' })
 const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
 </script>
 <template>
   <Banner v-if="!f && mode === 'hunt'" title="Охота" sub="Монстры, добыча и опыт" icon="trophy" />
-  <div v-if="!f" class="tabs">
+  <Soon v-if="!f" :keys="['arena', 'bosses']" />
+  <div v-if="!f && g.on('arena')" class="tabs">
     <button :class="{ on: mode === 'hunt' }" @click="mode = 'hunt'"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>
     <button data-hint="arena" :class="{ on: mode === 'arena' }" @click="mode = 'arena'"><GI n="ui-arena" :s="20" fb="🏟️" /> Арена</button>
   </div>
@@ -72,7 +74,7 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
 
   <!-- Выбор зоны -->
   <template v-else-if="mode === 'hunt'">
-    <BossCard />
+    <BossCard v-if="g.on('bosses')" />
     <div class="card"><div class="mut">Охота стоит 8 энергии, добыча 6 (с шансом засады). Заклинания и щит работают только в бою. Здоровье и мана восстанавливаются со временем, быстрее — зельями.<span v-if="S.luck"><br>🍀 Удача: следующая победа даёт двойную добычу</span></div></div>
     <div v-for="(z, k) in ZONES" :key="k" class="card" :class="{ lock: S.lvl < z.lvl }" :data-hint="'zone:' + k">
       <div style="cursor:pointer" @click="togZ(k)">

@@ -3,16 +3,18 @@ import { computed } from 'vue'
 import { useGame } from '../store'
 import { HERBS, ITEMS } from '../data'
 import { tm } from '../utils'
+import Soon from '../components/Soon.vue'
 import GemShop from '../components/GemShop.vue'
 const g = useGame(), S = g.S
-const sub = computed({ get: () => g.subs.market || 'shop', set: v => g.subs.market = v })
+const sub = computed({ get: () => (g.subs.market === 'gems' && !g.on('gemshop') ? 'shop' : g.subs.market) || 'shop', set: v => g.subs.market = v })
 const mine = computed(() => g.lots.filter(l => l.mine))
 const oth = computed(() => g.lots.filter(l => !l.mine))
 const first = computed(() => Object.keys(S.inv)[0])
 </script>
 <template>
   <Banner title="Торговля" sub="Рынок и аукцион" icon="market" />
-  <div class="tabs"><button :class="{ on: sub === 'shop' }" @click="sub = 'shop'"><Icon name="market" :size="22" /> Рынок</button><button :class="{ on: sub === 'auc' }" @click="sub = 'auc'"><GI n="ui-auction" :s="22" fb="🔨" /> Аукцион</button><button :class="{ on: sub === 'gems' }" @click="sub = 'gems'"><Icon name="diamond" :size="22" /> Алмазы</button></div>
+  <div class="tabs"><button :class="{ on: sub === 'shop' }" @click="sub = 'shop'"><Icon name="market" :size="22" /> Рынок</button><button :class="{ on: sub === 'auc' }" @click="sub = 'auc'"><GI n="ui-auction" :s="22" fb="🔨" /> Аукцион</button><button v-if="g.on('gemshop')" :class="{ on: sub === 'gems' }" @click="sub = 'gems'"><Icon name="diamond" :size="22" /> Алмазы</button></div>
+  <Soon :keys="['gemshop']" />
   <GemShop v-if="sub === 'gems'" />
 
   <template v-else-if="sub === 'shop'">

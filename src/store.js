@@ -5,6 +5,8 @@ import * as E from './engine/engine'
 import { uid, rnd } from './utils'
 import { hap, tgUser } from './tg'
 import api from './api'
+import { FEATURES, featureOn } from './features'
+import { STEPS, NEWS, UNLOCK_BY_ID } from './guide'
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const LOCAL = 'local'
@@ -20,6 +22,15 @@ export const useGame = defineStore('game', () => {
   const modal = ref(null)
   const hint = ref(null)          // подсветка на экране: {tab, subs, sel, fb, text, until}
   const ready = computed(() => !!S.name)
+  /* ---- функции по расписанию релизов (сервер присылает features; нет поля — всё включено) ---- */
+  const features = ref(null)
+  const on = k => featureOn(features.value, k)
+  const soon = k => (!on(k) && features.value && features.value[k + '_at']) || 0   // дата анонса (мс) или 0
+  const announced = computed(() => Object.keys(FEATURES).filter(k => soon(k)).map(k => ({ key: k, name: FEATURES[k], at: soon(k) })))
+  const setFeatures = r => { if (r && r.features) features.value = r.features }
+  const steps = computed(() => STEPS.filter(s => !s.feature || on(s.feature)))
+  const news = computed(() => S.guide.news.filter(id => { const f = (NEWS[id] || UNLOCK_BY_ID[id] || {}).feature; return !f || on(f) }))
+  const banned = ref('')
   let skew = 0                    // серверное время минус локальное
   let W = { lots: [] }            // мир аукциона (только локальный режим)
   let acting = false
@@ -84,8 +95,8 @@ export const useGame = defineStore('game', () => {
     let res = null
     try {
       if (api.remote) {
-        try { res = await api.act('click', [n]); skew = res.now - Date.now(); lots.value = res.lots }
-        catch (e) { toast(e.status === 429 ? 'Слишком быстро' : 'Нет связи с сервером'); const r = await api.state().catch(() => null); if (r) { skew = r.now - Date.now(); apply(r.state) } }
+        try { res = await api.act('click', [n]); skew = res.now - Date.now(); lots.value = res.lots; setFeatures(res) }
+        catch (e) { toast(e.status === 429 ? 'Слишком быстро' : 'Нет связи с сервером'); const r = await api.state().catch(() => null); if (r) { skew = r.now - Date.now(); apply(r.state); setFeatures(r) } }
       } else res = E.act(S, W, 'click', [n], localCtx())
       if (res) { res.toasts.forEach(toast); apply(res.state) }
     } finally { ck.sent = 0; acting = false }
@@ -131,8 +142,8 @@ export const useGame = defineStore('game', () => {
       let res
       if (api.remote) {
         try { res = await api.act(name, args) }
-        catch (e) { toast(e.status === 401 ? 'Сессия истекла — перезапустите игру' : e.status === 429 ? 'Слишком быстро' : 'Нет связи с сервером'); return }
-        skew = res.now - Date.now(); lots.value = res.lots
+        catch (e) { if (e.status === 403) banned.value = e.message || 'Доступ закрыт'; toast(e.status === 403 ? (e.message || 'Доступ закрыт') : e.status === 401 ? 'Сессия истекла — перезапустите игру' : e.status === 429 ? 'Слишком быстро' : 'Нет связи с сервером'); return }
+        skew = res.now - Date.now(); lots.value = res.lots; setFeatures(res)
       } else {
         const ctx = localCtx(); res = E.act(S, W, name, args, ctx); lots.value = E.viewLots(W, LOCAL)
       }
@@ -164,13 +175,13 @@ export const useGame = defineStore('game', () => {
     if (!api.remote || acting || fightUi.busy) return
     try {
       const r = await api.state(); if (acting || fightUi.busy) return
-      skew = r.now - Date.now(); apply(r.state); lots.value = r.lots; r.toasts.forEach(toast)
-    } catch (e) { /* нет связи — повторим */ }
+      skew = r.now - Date.now(); apply(r.state); lots.value = r.lots; setFeatures(r); r.toasts.forEach(toast)
+    } catch (e) { if (e.status === 403) banned.value = e.message }
   }
   async function init() {
     if (api.remote) {
-      try { const r = await api.state(); skew = r.now - Date.now(); apply(r.state); lots.value = r.lots; r.toasts.forEach(toast) }
-      catch (e) { toast(e.status === 401 ? 'Не удалось войти — откройте игру из бота' : 'Сервер недоступен') }
+      try { const r = await api.state(); skew = r.now - Date.now(); apply(r.state); lots.value = r.lots; setFeatures(r); r.toasts.forEach(toast) }
+      catch (e) { if (e.status === 403) banned.value = e.message || 'Доступ закрыт'; else toast(e.status === 401 ? 'Не удалось войти — откройте игру из бота' : 'Сервер недоступен') }
       loading.value = false
       setInterval(poll, 4000)
     } else {
@@ -181,5 +192,5 @@ export const useGame = defineStore('game', () => {
     document.addEventListener('visibilitychange', () => { if (document.hidden) flushClicks(); else { tick(); poll() } })
   }
 
-  return { S, ck, ckPower, ckEnergy, ckShards, tap, flushClicks, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, hint, goTo, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
+  return { S, features, on, soon, announced, steps, news, banned, ck, ckPower, ckEnergy, ckShards, tap, flushClicks, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, hint, goTo, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
 })

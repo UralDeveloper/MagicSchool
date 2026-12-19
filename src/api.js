@@ -12,7 +12,7 @@ export default {
   loadLocal() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.S) return d; const o = JSON.parse(localStorage.getItem(OLD)); return o ? { S: o, W: null } : null } catch (e) { return null } },
   saveLocal(S, W) { localStorage.setItem(KEY, JSON.stringify({ S, W })) },
   // сервер
-  async state() { const r = await call('GET', '/state'); if (r.status !== 200) throw Object.assign(new Error('state'), { status: r.status }); return r },
-  async act(name, args) { const r = await call('POST', '/act', { name, args }); if (r.status !== 200) throw Object.assign(new Error('act'), { status: r.status }); return r },
+  async state() { const r = await call('GET', '/state'); if (r.status !== 200) throw Object.assign(new Error(r.message || 'state'), { status: r.status }); return r },
+  async act(name, args) { const r = await call('POST', '/act', { name, args }); if (r.status !== 200) throw Object.assign(new Error(r.message || 'act'), { status: r.status }); return r },
   async top() { const r = await call('GET', '/top'); if (r.status !== 200) throw new Error('top ' + r.status); return r }
 }
