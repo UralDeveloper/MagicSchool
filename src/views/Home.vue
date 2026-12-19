@@ -1,36 +1,93 @@
 <script setup>
 import { computed } from 'vue'
 import { useGame } from '../store'
-import { xpNeed } from '../data'
-import { fmt } from '../utils'
+import { xpNeed, ARENA, BOSS_LVL, bossSlot, bossEnd, bossOf, BOSSES } from '../data'
+import { Q_DONE } from '../quests.js'
+import { useQuestGroups } from '../questsView.js'
+import { CHANGELOG, VERSION } from '../changelog.js'
+import { dh, fmt } from '../utils'
+import Icon from '../components/Icon.vue'
+import Avatar from '../components/Avatar.vue'
+import GI from '../components/GI.vue'
 const g = useGame(), S = g.S
-const hour = new Date().getHours()
-const hello = hour < 6 ? 'Доброй ночи' : hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер'
+const groups = useQuestGroups()
 const step = computed(() => g.on('guide') ? g.steps.find(s => !S.guide.done[s.id]) : null)
-const go = t => { g.tab = t }
-const tiles = computed(() => [
-  ['school', 'school', 'Школа', 'Уроки, заклинания, экзамены'],
-  ['hunt', 'trophy', 'Бои', 'Охота, арена, боссы'],
-  ['craft', 'craft', 'Ремесло', 'Сад, лаборатория, заказы'],
-  ['market', 'market', 'Рынок', 'Торговля, аукцион, алмазы'],
-  ['biz', 'business', 'Бизнес', 'Пассивный доход'],
-  ...(g.on('clicker') ? [['clicker', 'crystal', 'Кристалл', 'Тапай и копи осколки']] : []),
-  ['me', 'chest', 'Профиль', 'Герой, снаряжение, таланты'],
-])
+const stepNo = computed(() => step.value ? g.steps.indexOf(step.value) + 1 : 0)
+const dailyDone = computed(() => S.daily === new Date(g.clock).toDateString())
+
+// охота и энергия
+const hp = computed(() => Math.round(S.hp / g.maxHp * 100))
+// босс: слот меняется раз в 4 часа, одна попытка на слот
+const boss = computed(() => {
+  if (!g.on('bosses')) return null
+  if (S.lvl < BOSS_LVL) return { t: 'С ' + BOSS_LVL + ' уровня', ok: false }
+  const sl = bossSlot(g.clock), used = !!(S.boss && S.boss.slot === sl && S.boss.done)
+  if (used) return { t: 'Следующий через ' + dh(bossEnd(sl) - g.clock), ok: false }
+  return { t: BOSSES[bossOf(sl)].n + ' · ещё ' + dh(bossEnd(sl) - g.clock), ok: true }
+})
+const arena = computed(() => g.on('arena') && S.arena && S.lvl >= ARENA.lvl ? S.arena : null)
+const q = computed(() => S.q ? groups.value.map(x => ({ title: x.title, n: Math.min(x.n, Q_DONE), done: x.list.filter(i => i.done).length, ready: x.list.filter(i => !i.done && i.have >= i.need).length })) : null)
+// сад, лаборатория и заказы: берём прямо из состояния
+const plotsReady = computed(() => S.plots.filter(p => p && p.ready <= g.clock).length)
+const labReady = computed(() => (S.queue || []).filter(x => x && x.ready <= g.clock).length)
+const ordersReady = computed(() => (S.orders || []).filter(o => o.exp > g.clock && g.have(o.id) >= o.qty).length)
+const craftTxt = computed(() => {
+  const a = []
+  if (plotsReady.value) a.push('урожай: ' + plotsReady.value)
+  if (labReady.value) a.push('зелья: ' + labReady.value)
+  if (ordersReady.value) a.push('заказы: ' + ordersReady.value)
+  return a.length ? a.join(' · ') : 'Ничего не созрело'
+})
+const craftHot = computed(() => plotsReady.value + labReady.value + ordersReady.value > 0)
+const biz = computed(() => g.bizPending)
+const news = computed(() => CHANGELOG.filter(c => !c.feature || g.on(c.feature)).slice(0, 1))
+function go(tab, subs) { if (subs) for (const [k, v] of Object.entries(subs)) g.subs[k] = v; g.tab = tab }
 </script>
 <template>
-  <Banner :title="hello + ', ' + S.name + '!'" sub="Добро пожаловать в Lunaris Academy" icon="guild" />
-  <button v-if="g.evOn" class="wev-banner winter-event-banner" @click="g.tab = 'event'"><GI n="winter-event-banner" :s="320" fb="❄️" /><span class="wev-cap">❄️ Праздник Лунариса<small>Событие: Корона Вечной Зимы</small></span></button>
-  <div v-if="step" class="card home-goal">
-    <small class="mut">Задание {{ g.steps.indexOf(step) + 1 }}/{{ g.steps.length }}</small>
-    <div class="row sp"><b>{{ step.title }}</b><button class="btn s" @click="go(step.tab)">Перейти</button></div>
+  <div class="card hhero" @click="go('me')">
+    <Avatar self :size="54" />
+    <div class="col"><b class="hname">{{ S.name }}</b><div class="mut">{{ g.title }}</div>
+      <div class="row" style="gap:6px;margin-top:5px"><span class="lvl" style="margin:0">ур. {{ S.lvl }}</span><div class="col"><div class="bar"><i :style="{ width: Math.min(100, S.xp / xpNeed(S.lvl) * 100) + '%' }"></i></div></div></div>
+    </div>
   </div>
-  <div class="card home-me">
-    <div class="row sp"><span>Уровень {{ S.lvl }} · {{ g.title }}</span><span class="mut">{{ fmt(S.xp) }}/{{ fmt(xpNeed(S.lvl)) }} оп.</span></div>
-    <div class="bar" style="margin:6px 0"><i :style="{ width: Math.min(100, S.xp / xpNeed(S.lvl) * 100) + '%' }"></i></div>
-    <div class="row" style="gap:14px"><span><Icon name="pouch" :size="18" /> {{ fmt(S.gold) }}</span><span><Icon name="diamond" :size="18" /> {{ S.gems }}</span><span><Icon name="energy" :size="18" /> {{ S.energy }}/{{ g.maxEn }}</span></div>
+
+  <button v-if="g.evOn" class="wev-banner winter-event-banner" data-hint="winter-event" @click="g.tab = 'event'"><GI n="winter-event-banner" :s="320" fb="❄️" /><span class="wev-cap">❄️ Праздник Лунариса<small>Событие: Король Вечной Зимы, кликер, награды и магазин</small></span></button>
+
+  <button v-if="step" class="card hgoal" @click="go(step.tab)">
+    <small class="mut">Ближайшая цель {{ stepNo }}/{{ g.steps.length }}</small>
+    <b>{{ step.title }}</b>
+  </button>
+
+  <div class="hhead">Продолжить</div>
+  <div class="hgrid">
+    <button class="hcard" @click="go('hunt', { hunt: 'hunt' })"><Icon name="trophy" :size="30" /><b>Охота</b><span><Icon name="energy" :size="13" /> {{ S.energy }}/{{ g.maxEn }}</span><span><Icon name="health-potion" :size="13" /> {{ hp }}% здоровья</span></button>
+    <button v-if="boss" class="hcard" :class="{ hot: boss.ok }" @click="go('hunt', { hunt: 'hunt' })"><GI n="ui-boss" :s="30" fb="👹" /><b>Босс</b><span>{{ boss.ok ? 'Доступен' : 'Ждём' }}</span><span class="mut">{{ boss.t }}</span></button>
+    <button v-if="arena" class="hcard" :class="{ hot: arena.tk > 0 }" @click="go('hunt', { hunt: 'arena' })"><GI n="ui-arena" :s="30" fb="⚔️" /><b>Арена</b><span><GI n="ui-ticket" :s="14" fb="🎟️" /> {{ arena.tk }}/{{ ARENA.tk }}</span><span class="mut">Кубки: {{ arena.cups }}</span></button>
+    <button v-if="g.on('clicker')" class="hcard" @click="g.tab = 'clicker'"><Icon name="crystal" :size="30" /><b>Кристалл</b><span><Icon name="energy" :size="13" /> {{ Math.floor(g.ckEnergy) }}</span><span class="mut">Осколки: {{ fmt(g.ckShards) }}</span></button>
+    <button v-if="q" class="hcard" :class="{ hot: q.some(x => x.ready) }" @click="go('school')"><Icon name="quests" :size="30" /><b>Задания</b><span v-for="x in q" :key="x.title">{{ x.title }}: {{ x.n }}/{{ Q_DONE }}<template v-if="x.ready"> (+{{ x.ready }})</template></span></button>
+    <button class="hcard" :class="{ hot: craftHot }" @click="go('craft', { craft: plotsReady ? 'garden' : labReady ? 'lab' : ordersReady ? 'orders' : 'garden' })"><Icon name="craft" :size="30" /><b>Ремесло</b><span>{{ craftTxt }}</span></button>
+    <button v-if="biz > 0" class="hcard hot" @click="g.tab = 'biz'"><Icon name="business" :size="30" /><b>Бизнес</b><span>Доход ждёт: {{ fmt(biz) }}</span></button>
+    <button v-if="!dailyDone" class="hcard hot" @click="g.tab = 'me'"><Icon name="gift" :size="30" /><b>Бонус дня</b><span>Можно забрать</span><span class="mut">Серия: {{ S.streak }} дн.</span></button>
   </div>
-  <div class="grid home-grid">
-    <button v-for="t in tiles" :key="t[0]" class="card home-tile" @click="go(t[0])"><Icon :name="t[1]" :size="40" /><b>{{ t[2] }}</b><small class="mut">{{ t[3] }}</small></button>
-  </div>
+
+  <template v-if="g.on('changelog') && news.length">
+    <div class="hhead">Новости</div>
+    <div v-for="c in news" :key="c.id" class="card hnews">
+      <div class="row sp"><b>{{ c.title }}</b><span class="tag">v{{ c.v }}</span></div>
+      <div class="mut" style="margin-top:4px">{{ c.items[0] }}</div>
+      <button class="btn s g" style="margin-top:8px" @click="g.modal = { type: 'changelog' }">Все обновления</button>
+    </div>
+  </template>
 </template>
+<style>
+.hhero{display:flex;align-items:center;gap:12px;cursor:pointer}
+.hname{font-size:17px;color:var(--ac2)}
+.hgoal{display:block;background-color:transparent;width:100%;text-align:left;color:var(--tx);font:inherit;border:1.5px solid #d9a85a77}
+.hgoal b{display:block}
+.hhead{margin:4px 2px 8px;font-size:14px;font-weight:700;color:var(--ac2)}
+.hgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.hcard{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:10px;min-width:0;text-align:left;font:inherit;font-size:12px;color:var(--tx);background:var(--card);border:1.5px solid #ffffff22;border-radius:12px}
+.hcard b{font-size:14px}.hcard span{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.hcard.hot{border-color:#ffd36b99;background:var(--card2)}
+.hcard:active{transform:scale(.97)}
+</style>
