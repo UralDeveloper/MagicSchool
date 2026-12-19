@@ -52,6 +52,12 @@ const DAY = 864e5
 /* арена: K=24 и дневной лимит кубков с ботов */
 { ok(D.ARENA.K === 24, 'K Эло = 24'); ok(E.duelCups(700, 700, true) === 12 && E.duelCups(700, 700, false) === -12, 'равные 700: +12/−12') }
 
+/* уровень: полное восстановление только на каждом 5-м уровне */
+{ const S = mk({ lvl: 2, xp: 0, energy: 10, hp: 10, mp: 5 }); S.xp = 200; E.act(S, { lots: [] }, 'lesson', ['spell', 'lec'], { now: T0, rng: () => 0.5, me: 1, players: () => null, touch() {}, mail() {} })
+  ok(S.lvl === 3 && S.energy < E.maxEn(S) && S.hp < E.maxHp(S), 'уровень 3: частичное восстановление, не полное')
+  const F = mk({ lvl: 4, xp: 0, energy: 10, hp: 10, mp: 5 }); F.xp = 400; E.act(F, { lots: [] }, 'lesson', ['spell', 'lec'], { now: T0, rng: () => 0.5, me: 1, players: () => null, touch() {}, mail() {} })
+  ok(F.lvl === 5 && F.energy === E.maxEn(F) && F.hp === E.maxHp(F) && F.mp === E.maxMp(F), 'уровень 5: полное восстановление') }
+
 /* вредные входные данные */
 { const S = mk({ gems: 10 }); for (const a of [[NaN], [-5], [Infinity], ['5'], [0]]) run(S, 'gemsToGold', a); ok(S.gems === 10, 'некорректные аргументы обмена отклонены')
   const bad = E.migrate({ ...mk(), dl: { d: 'x', n: { '__proto__': 5, ok: -1 } }, att: { 'x y': true } }, T0); ok(Object.keys(bad.dl.n).length === 0 && Object.keys(bad.att).length === 0, 'суточные счётчики и аттестации чистятся при загрузке') }

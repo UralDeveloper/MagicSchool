@@ -146,7 +146,12 @@ function useMp(S, n) { if (S.mp >= maxMp(S)) S.mt = NOW; S.mp -= n }
 function addEnergy(S, n) { S.energy = Math.min(maxEn(S), S.energy + n) }
 function gainXp(S, n) {
   S.xp += n
-  while (S.xp >= S.lvl * 100) { S.xp -= S.lvl * 100; S.lvl++; S.gems += 2; S.energy = maxEn(S); S.hp = maxHp(S); S.mp = maxMp(S); toast('🎉 Уровень ' + S.lvl + '! +2 💎') }
+  while (S.xp >= S.lvl * 100) { S.xp -= S.lvl * 100; S.lvl++; S.gems += 2
+    // полное восстановление — на каждом 5-м уровне, иначе +25 энергии и +25% HP/MP (в бою здоровье и мана не восстанавливаются)
+    const full = S.lvl % 5 === 0, live = S.fight && !S.fight.over
+    S.energy = full ? Math.max(S.energy, maxEn(S)) : Math.min(maxEn(S), S.energy + 25)
+    if (!live) { S.hp = full ? maxHp(S) : Math.min(maxHp(S), S.hp + Math.round(maxHp(S) * 0.25)); S.mp = full ? maxMp(S) : Math.min(maxMp(S), S.mp + Math.round(maxMp(S) * 0.25)) }
+    toast('🎉 Уровень ' + S.lvl + '! +2 💎' + (full ? ', полное восстановление' : '')) }
 }
 function gainSkill(S, k, n) {
   const bonus = (k === 'spell' && S.fac === 'fire') || (k === 'potion' && S.fac === 'water') ? 1.1 : 1
