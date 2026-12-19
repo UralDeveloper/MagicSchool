@@ -1,6 +1,6 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
-import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, GEAR_BAG, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, BAG_STEP, PLOT_MAX, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet } from '../data.js'
+import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, GEAR_BAG, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, BAG_STEP, PLOT_MAX, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats } from '../data.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
@@ -15,8 +15,8 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   sk: { spell: { l: 1, xp: 0 }, potion: { l: 1, xp: 0 }, herb: { l: 1, xp: 0 } },
   inv: { moon: 2, dew: 2 }, plots: [null, null], queue: [], orders: [], biz: {}, bizAt: now,
   hp: 50, mp: 25, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
-  daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now)
+  daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -36,12 +36,17 @@ export function migrate(raw, now = Date.now()) {
   if (!(raw && raw.equip)) for (const u of UNLOCKS) if (u.id.startsWith('gear:') && unlocked(S, u)) S.guide.seen[u.id] = true   // старичкам не показываем уже доступное снаряжение
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 20); if (!S.titles.includes(S.ttl)) S.ttl = ''
-  S.clicker = cleanClicker(S.clicker, now)
+  S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss)
   S.gear = S.gear.slice(0, gearCap(S))
   S.v = 2
   return S
 }
 const cleanInst = g => g && typeof g === 'object' && has(EQUIP, g.id) ? { id: g.id, up: Number.isInteger(g.up) ? Math.min(GEAR_MAX_UP, Math.max(0, g.up)) : 0 } : null
+export const defaultBoss = () => ({ slot: -1, done: false, id: '', res: '' })
+function cleanBoss(b) {
+  if (!b || typeof b !== 'object') return defaultBoss()
+  return { slot: Number.isInteger(b.slot) ? b.slot : -1, done: b.done === true, id: has(BOSSES, b.id) ? b.id : '', res: ['win', 'lose', 'flee'].includes(b.res) ? b.res : '' }
+}
 export const gearCap = S => GEAR_BAG + BAG_STEP * ((S.gb && S.gb.g_bag) || 0)
 function cleanCounts(o, cat) {
   const r = {}; if (o && typeof o === 'object') for (const k of Object.keys(o)) if (has(cat, k) && Number.isInteger(o[k]) && o[k] > 0) r[k] = Math.min(o[k], 999)
@@ -227,34 +232,96 @@ function startFight(S, z, ambush) {
 function heroHit(S, f, d, label, tone) {
   const t = gearTotals(S); d = Math.round(d * (1 + t.sp / 100))
   if (t.crit > 0 && RNG() < t.crit / 100) { d = Math.round(d * 1.5); label += ' (крит!)'; fx('crit', 'mon', 'Крит!') }
-  hit(f, Math.max(1, d), label, tone)
+  const dd = hit(f, Math.max(1, d), label, tone), m = f.mon
+  if (m.mirror && dd > 0) { const r = Math.max(1, Math.round(dd * (m.mirP || 0) / 100)); hurt(S, r); f.log.push('🪞 Зеркало вернуло вам урон: −' + r + ' ❤️'); fx('hit', 'hero', r) }
 }
-function hit(f, d, label, tone = 'phys') { f.mon.cur = Math.max(0, f.mon.cur - d); f.log.push(label + ': −' + d); fx('hit', 'mon', d, tone) }
+// удар по монстру; барьер босса поглощает урон первым. Возвращает урон, дошедший до здоровья
+function hit(f, d, label, tone = 'phys') {
+  const m = f.mon
+  if (m.armor > 0) { const a = Math.min(m.armor, d); m.armor -= a; d -= a; f.log.push('🛡️ Барьер поглотил ' + a); fx('block', 'mon', a) }
+  m.cur = Math.max(0, m.cur - d)
+  if (d > 0) { f.log.push(label + ': −' + d); fx('hit', 'mon', d, tone) }
+  return d
+}
+const immune = f => !!(f.mon.mech && f.mon.mech.some(x => x.t === 'freezeImmune'))
+function freezeMon(f, n) {
+  if (immune(f)) { f.log.push('🧊 ' + f.mon.n + ' не боится холода'); fx('buff', 'mon', 'Иммунитет'); return false }
+  f.frozen = n; f.log.push('❄️ Враг заморожен'); fx('freeze', 'mon', '❄️'); return true
+}
 function monsterTurn(S, f) {
   if (f.mon.cur <= 0) return
   if (f.frozen > 0) { f.frozen--; f.log.push('❄️ ' + f.mon.n + ' скован льдом'); fx('freeze', 'mon', '❄️'); return }
+  const mult = f.mon.boss ? bossBegin(S, f) : 1
+  const dealt = monsterAttack(S, f, mult)
+  if (f.mon.boss) bossAfter(S, f, dealt)
+}
+function monsterAttack(S, f, mult) {
   fx('lunge', 'mon'); next(S, 550, false)                 // замах врага
-  if (f.evade > 0) { f.evade--; f.log.push('💨 Вы уклонились от удара'); fx('dodge', 'hero', 'Уворот!'); return }
+  if (f.evade > 0) { f.evade--; f.log.push('💨 Вы уклонились от удара'); fx('dodge', 'hero', 'Уворот!'); return 0 }
   const gt = gearTotals(S)
-  if (gt.dodge > 0 && RNG() < gt.dodge / 100) { f.log.push('💨 Вы увернулись от удара'); fx('dodge', 'hero', 'Уворот!'); return }
-  let d = rnd(f.mon.atk[0], f.mon.atk[1])
+  if (gt.dodge > 0 && RNG() < gt.dodge / 100) { f.log.push('💨 Вы увернулись от удара'); fx('dodge', 'hero', 'Уворот!'); return 0 }
+  let d = Math.round(rnd(f.mon.atk[0], f.mon.atk[1]) * mult)
   if (gt.def > 0) d = Math.max(1, Math.round(d * (1 - defCut(S))))
   if (f.shield > 0) { const a = Math.min(f.shield, d); f.shield -= a; d -= a; f.log.push('🛡️ Щит поглотил ' + a); fx('block', 'hero', a) }
   if (d > 0) { hurt(S, d); f.log.push(f.mon.e + ' ' + f.mon.n + ' бьёт: −' + d + ' ❤️'); fx('hit', 'hero', d) }
+  return d
+}
+/* ---------- боссы: особые механики (описание — BOSSES.mech в data.js) ---------- */
+const mechOf = (m, t) => m.mech && m.mech.find(x => x.t === t)
+// начало хода босса: самолечение, ярость, срабатывание накопленного удара; возвращает множитель урона
+function bossBegin(S, f) {
+  const m = f.mon; m.bt = (m.bt || 0) + 1; m.mirror = 0
+  let mult = 1
+  const h = mechOf(m, 'heal'); if (h && m.bt % h.every === 0 && m.cur < m.hp) { const v = Math.max(1, Math.round(m.hp * h.pct / 100)); m.cur = Math.min(m.hp, m.cur + v); f.log.push('💚 ' + m.n + ' лечится: +' + v); fx('heal', 'mon', '+' + v) }
+  const en = mechOf(m, 'enrage'); if (en && !m.enr && m.cur < m.hp * en.below / 100) { m.enr = 1; f.log.push('😡 ' + m.n + ' впадает в ярость!'); fx('buff', 'mon', '🔥 Ярость!') }
+  if (m.enr && en) mult *= en.mult
+  if (m.chg) { mult *= m.chg; m.chg = 0; f.log.push('💥 ' + m.n + ' обрушивает накопленную силу!') }
+  return mult
+}
+// конец хода босса: вампиризм и подготовка следующих особых действий (предупреждение видно в m.warn)
+function bossAfter(S, f, dealt) {
+  const m = f.mon, dr = mechOf(m, 'drain')
+  if (dr && dealt > 0 && m.cur > 0) { const v = Math.max(1, Math.round(dealt * dr.pct / 100)); m.cur = Math.min(m.hp, m.cur + v); f.log.push('🩸 ' + m.n + ' крадёт жизнь: +' + v); fx('heal', 'mon', '+' + v) }
+  const ch = mechOf(m, 'charge'); if (ch && m.bt % ch.every === ch.every - 1) { m.chg = ch.mult; f.log.push('⚠️ ' + m.n + ' копит силу! Следующий удар ×' + ch.mult); fx('buff', 'mon', '⚠️ Зарядка!') }
+  const mi = mechOf(m, 'mirror'); if (mi && m.bt % mi.every === mi.every - 1) { m.mirror = 1; m.mirP = mi.pct; f.log.push('🪞 ' + m.n + ' поднимает зеркальный щит: ' + mi.pct + '% вашего урона вернётся'); fx('buff', 'mon', '🪞 Зеркало') }
+  const ar = mechOf(m, 'armor'); if (ar && m.bt % ar.every === 0) { m.armor = ar.v; f.log.push('🛡️ ' + m.n + ' закрывается барьером: ' + ar.v); fx('buff', 'mon', '🛡️ Барьер') }
+  m.warn = [m.chg ? '⚠️ Зарядка: следующий удар ×' + m.chg : '', m.mirror ? '🪞 Зеркало: ' + m.mirP + '% урона вернётся вам' : '', m.armor > 0 ? '🛡️ Барьер: ' + m.armor : ''].filter(Boolean).join(' · ')
+}
+// воскрешение босса с механикой rebirth (до проверки смерти)
+function reviveBoss(S, f) {
+  const m = f.mon, r = m.boss && mechOf(m, 'rebirth'); if (!r || m.cur > 0 || m.reborn) return
+  m.reborn = 1; m.cur = Math.round(m.hp * r.pct / 100); m.armor = 0; f.frozen = 0
+  f.log.push('🔥 ' + m.n + ' возрождается из пепла!'); fx('heal', 'mon', '+' + m.cur)
+}
+function startBoss(S, slot) {
+  const id = bossOf(slot), m = bossStats(id, S.lvl)
+  S.boss = { slot, done: true, id, res: '' }
+  S.fight = { zone: BOSSES[id].z, boss: true, mon: { ...m, cur: m.hp, bt: 0, armor: 0, mirror: 0, mirP: 0, chg: 0, enr: 0, reborn: 0, warn: '' }, shield: 0, frozen: 0, evade: 0, cd: {}, over: null, reward: '', loot: null, log: [m.e + ' ' + m.n + ' появляется!'] }
 }
 // награда за победу: общая для обычного и быстрого боя; структурированная добыча кладётся в f.loot
 function winFight(S, f) {
   const m = f.mon, g = rnd(m.gold[0], m.gold[1]), got = [], rolls = S.luck ? 2 : 1, loot = { gold: g, xp: m.xp, items: {}, gear: [], lost: 0 }
   for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < ch) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
-  for (const [id, ch] of GEAR_DROPS[m.id] || []) if (RNG() < ch * (rolls)) {
+  for (const [id, ch] of (m.boss ? m.gear : GEAR_DROPS[m.id]) || []) if (RNG() < ch * (rolls)) {
     const inst = { id, up: 0 }
     if (S.gear.length < gearCap(S)) { S.gear.push(inst); got.push(EQUIP[id].e + ' ' + EQUIP[id].n); loot.gear.push({ id }) }
     else { const v = gearValue(inst); addGold(S, v); got.push(EQUIP[id].n + ' (сумка полна, продано за ' + v + ' 🪙)'); loot.gear.push({ id, sold: v }) }
+  }
+  if (m.boss) {
+    const gm = rnd(m.gems[0], m.gems[1]); S.gems += gm; loot.gems = gm; got.push(gm + '💎'); S.stats.bosses++
+    if (m.title && has(COS_TITLES, m.title) && !S.titles.includes(m.title)) { S.titles.push(m.title); loot.title = m.title; got.push('титул «' + COS_TITLES[m.title].n + '»') }
+    if (S.boss) S.boss.res = 'win'
   }
   S.luck = false; addGold(S, g); gainXp(S, m.xp); S.stats.wins++
   f.over = 'win'; f.loot = loot; f.reward = '+' + g + ' 🪙, +' + m.xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
 }
 function loseFight(S, f) {
+  if (f.mon.boss) {   // босс: золото не отбирают, дают малое утешение
+    const g = Math.round(f.mon.gold[0] * 0.1), x = Math.round(f.mon.xp * 0.1); addGold(S, g); gainXp(S, x); S.hp = Math.ceil(maxHp(S) * 0.3)
+    f.over = 'lose'; f.loot = { gold: g, xp: x, items: {}, gear: [], lost: 0 }; f.reward = 'Босс победил. Утешительно: +' + g + ' 🪙, +' + x + ' опыта'
+    if (S.boss) S.boss.res = 'lose'
+    return
+  }
   const lost = Math.floor(S.gold * 0.1); S.gold -= lost; S.hp = Math.ceil(maxHp(S) * 0.3)
   f.over = 'lose'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost }; f.reward = 'Вы потеряли ' + lost + ' 🪙'
 }
@@ -284,7 +351,7 @@ function autoFight(S, f) {
         if (best) {
           useMp(S, best.mp); if (best.cd) f.cd[best.id] = best.cd + 1
           heroHit(S, f, Math.round(best.v + best.per * lv), best.e + ' ' + best.n, best.id)
-          if (best.freeze && f.mon.cur > 0 && f.frozen <= 0 && !thaw) { f.frozen = best.freeze; f.log.push('❄️ Враг заморожен') }
+          if (best.freeze && f.mon.cur > 0 && f.frozen <= 0 && !thaw) freezeMon(f, best.freeze)
           S.stats.casts++; gainSkill(S, 'spell', 3)
         } else heroHit(S, f, rnd(3, 5) + S.lvl, 'Вы бьёте посохом', 'phys')
       }
@@ -298,6 +365,7 @@ function autoFight(S, f) {
 function fightAct(S, fn) {
   const f = S.fight; if (!f || f.over) return err('Бой не идёт')
   if (fn(f) === false) return false
+  reviveBoss(S, f)
   if (!f.cd) f.cd = {}
   for (const k of Object.keys(f.cd)) if (--f.cd[k] <= 0) delete f.cd[k]
   f.log = f.log.slice(-30)
@@ -568,6 +636,16 @@ const A = {
     if (!spend(S, 8)) return
     startFight(S, z, false)
   },
+  // босс текущего 4-часового окна (глобальное расписание, слот считается по времени сервера); одна попытка на слот
+  fightBoss(S, W, ...extra) {
+    if (extra.length) return err('Неверные данные')
+    if (S.fight) return err('Сначала закончите бой')
+    if (S.lvl < BOSS_LVL) return err('Боссы доступны с ' + BOSS_LVL + ' уровня')
+    const slot = bossSlot(NOW), B = S.boss && typeof S.boss === 'object' ? S.boss : null
+    if (B && B.slot === slot && B.done) return err('Попытка на этого босса уже использована')
+    if (S.hp < maxHp(S) * 0.5) return err('Восстановите здоровье: нужно хотя бы половина')
+    startBoss(S, slot)
+  },
   gather(S, W, z) {
     if (!has(ZONES, z)) return err('Неверные данные')
     const Z = ZONES[z]; if (S.fight) return err('Сначала закончите бой')
@@ -584,12 +662,14 @@ const A = {
   quickHunt(S, W, z) {
     if (!has(ZONES, z)) return err('Неверные данные')
     if (S.fight && !S.fight.over) return err('Сначала закончите бой')
+    if (S.fight && S.fight.boss) return err('После босса быстрая охота недоступна')
     if (!huntReady(S, z)) return
     S.fight = null; spend(S, 8); startFight(S, z, false); autoFight(S, S.fight)
   },
   continueHunt(S, W, z) {
     if (!has(ZONES, z)) return err('Неверные данные')
     if (!S.fight || !S.fight.over) return err('Бой не окончен')
+    if (S.fight.boss) return err('После босса охота из окна итога недоступна')
     if (!huntReady(S, z)) return
     S.fight = null; spend(S, 8); startFight(S, z, false)
   },
@@ -605,7 +685,7 @@ const A = {
       }
       if (scroll === true) take(S, sp.scroll, 1); else { useMp(S, sp.mp); if (sp.cd) (f.cd = f.cd || {})[id] = sp.cd + 1 }
       const lv = S.sk.spell.l
-      if (sp.kind === 'dmg') { heroHit(S, f, Math.round(sp.v + sp.per * lv), sp.e + ' ' + sp.n, sp.id); if (sp.freeze) { f.frozen = sp.freeze; f.log.push('❄️ Враг заморожен'); fx('freeze', 'mon', '❄️') } }
+      if (sp.kind === 'dmg') { heroHit(S, f, Math.round(sp.v + sp.per * lv), sp.e + ' ' + sp.n, sp.id); if (sp.freeze) freezeMon(f, sp.freeze) }
       else if (sp.kind === 'shield') { const v = Math.round(sp.v + sp.per * lv); f.shield += v; f.log.push('🛡️ Щит: ' + f.shield); fx('buff', 'hero', '🛡️ +' + v) }
       else if (sp.kind === 'evade') { f.evade += sp.v; f.log.push('🌀 Вы ускользаете от ударов'); fx('buff', 'hero', '💨 Уклон') }
       gainSkill(S, 'spell', 3); S.stats.casts++; return true
@@ -617,7 +697,7 @@ const A = {
   },
   flee(S) {
     const f = S.fight; if (!f || f.over) return err('Бой не идёт')
-    if (f.evade > 0 || RNG() < 0.7) { f.over = 'flee'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.log.push('🏃 Вы сбежали') }
+    if (f.evade > 0 || RNG() < 0.7) { f.over = 'flee'; if (f.boss && S.boss) S.boss.res = 'flee'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.log.push('🏃 Вы сбежали') }
     else { f.log.push('Не удалось сбежать!'); monsterTurn(S, f); checkEnd(S, f); next(S, 600, true) }
   },
   closeFight(S) { if (S.fight && S.fight.over) S.fight = null },
@@ -659,6 +739,7 @@ const A = {
     if (!has(EQUIP, id)) return err('Неверные данные')
     const it = EQUIP[id]; if (it.arena) return err('Это снаряжение продаётся в магазине арены')
     if (it.clicker) return err('Это снаряжение продаётся в магазине кликера')
+    if (it.boss) return err('Это снаряжение выпадает только с боссов')
     if (S.lvl < it.lvl) return err('Нужен уровень героя ' + it.lvl)
     if (S.gear.length >= gearCap(S)) return err('Сумка снаряжения полна')
     for (const [k, n] of Object.entries(it.mat)) if (have(S, k) < n) return err('Не хватает материалов')

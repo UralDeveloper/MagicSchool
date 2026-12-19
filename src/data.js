@@ -54,27 +54,27 @@ export const SPELLS = [
   { id: 'step', cd: 3, lvl: 16, n: 'Пространственный шаг', e: '🌀', mp: 14, kind: 'evade', v: 2, per: 0, d: 'Уклон от двух атак' }
 ]
 export const ZONES = {
-  forest: { n: 'Тёмный лес', e: '🌲', lvl: 1,
+  forest: { n: 'Тёмный лес', e: '🌲', lvl: 1, d: 'Старый лес у стен академии: волки и гоблины, дерево, шкуры и первые травы. Хорошее место для новичка.',
     mons: [
       { id: 'wolf', n: 'Волк', e: '🐺', hp: 24, atk: [3, 6], gold: [5, 12], xp: 12, loot: [['hide', .7, 1, 2], ['fang', .25, 1, 1]] },
       { id: 'goblin', n: 'Гоблин', e: '👺', hp: 32, atk: [4, 7], gold: [10, 18], xp: 16, loot: [['wood', .5, 1, 3], ['moon', .4, 1, 2]] }],
     gather: [['wood', 2, 4], ['moon', 1, 3], ['dew', 1, 2]] },
-  swamp: { n: 'Мглистое болото', e: '🌫️', lvl: 3,
+  swamp: { n: 'Мглистое болото', e: '🌫️', lvl: 3, d: 'Туманная трясина со слизью и ведьмами. Здесь берут слизь для зелий и травы для лаборатории.',
     mons: [
       { id: 'slime', n: 'Болотная слизь', e: '🟢', hp: 48, atk: [6, 9], gold: [14, 24], xp: 26, loot: [['slime', .85, 1, 3], ['dew', .4, 1, 2]] },
       { id: 'witch', n: 'Болотная ведьма', e: '🧙‍♀️', hp: 62, atk: [8, 12], gold: [24, 40], xp: 38, loot: [['slime', .5, 1, 2], ['fire', .4, 1, 2], ['sun', .25, 1, 1]] }],
     gather: [['slime', 1, 3], ['dew', 2, 4], ['fire', 1, 2]] },
-  caves: { n: 'Хрустальные пещеры', e: '🕳️', lvl: 5,
+  caves: { n: 'Хрустальные пещеры', e: '🕳️', lvl: 5, d: 'Тёмные пещеры, где бродят скелеты и големы. Руда, кости и кристаллы для снаряжения.',
     mons: [
       { id: 'skel', n: 'Скелет-страж', e: '💀', hp: 85, atk: [10, 15], gold: [30, 50], xp: 55, loot: [['bone', .8, 1, 3], ['ore', .3, 1, 2]] },
       { id: 'golem', n: 'Каменный голем', e: '🗿', hp: 130, atk: [13, 19], gold: [45, 75], xp: 80, loot: [['ore', .85, 1, 3], ['crystal', .35, 1, 1]] }],
     gather: [['ore', 1, 3], ['crystal', 1, 2], ['bone', 1, 2]] },
-  volcano: { n: 'Вулкан Ашгар', e: '🌋', lvl: 8,
+  volcano: { n: 'Вулкан Ашгар', e: '🌋', lvl: 8, d: 'Жаркий вулкан с элементалями и молодыми драконами. Уголь и драконья чешуя для эпических вещей.',
     mons: [
       { id: 'ele', n: 'Огненный элементаль', e: '🔥', hp: 170, atk: [18, 26], gold: [70, 110], xp: 120, loot: [['ember', .8, 1, 3], ['storm', .3, 1, 2]] },
       { id: 'drake', n: 'Молодой дракон', e: '🐉', hp: 250, atk: [24, 34], gold: [110, 170], xp: 190, loot: [['scale', .6, 1, 2], ['ember', .6, 1, 2]] }],
     gather: [['ember', 1, 3], ['ore', 2, 4], ['storm', 1, 2]] },
-  ruins: { n: 'Звёздные руины', e: '🏛️', lvl: 12,
+  ruins: { n: 'Звёздные руины', e: '🏛️', lvl: 12, d: 'Древние руины под звёздами. Призраки и стражи охраняют звёздную пыль и легендарное снаряжение.',
     mons: [
       { id: 'wraith', n: 'Призрак', e: '👻', hp: 320, atk: [30, 42], gold: [150, 240], xp: 280, loot: [['dust', .6, 1, 2], ['star', .35, 1, 2]] },
       { id: 'sgolem', n: 'Звёздный страж', e: '🌟', hp: 480, atk: [38, 52], gold: [230, 360], xp: 420, loot: [['dust', .8, 1, 3], ['scale', .4, 1, 2], ['crystal', .5, 1, 3]] }],
@@ -266,4 +266,70 @@ export function clickerSet(week) {
   const n = CLICKER.setMin + Math.floor(r() * (CLICKER.setMax - CLICKER.setMin + 1)), out = [pick(gear)]
   const pool = [...gear, ...rest]; while (out.length < n) { const k = pick(pool); if (!out.includes(k)) out.push(k) }
   return out
+}
+
+/* ---------- боссы: раз в 4 часа, один на всех игроков ---------- */
+export const BOSS_MS = 4 * 3600e3
+export const BOSS_LVL = 8
+export const bossSlot = now => Math.floor(now / BOSS_MS)
+export const bossEnd = slot => (slot + 1) * BOSS_MS
+// эксклюзивные титулы и снаряжение боссов (boss:true — не крафтится, падает только с босса)
+Object.assign(COS_TITLES, {
+  tb_hydra: { n: 'Убийца гидры' }, tb_phoenix: { n: 'Пепельный победитель' }, tb_dragon: { n: 'Драконоборец' }, tb_archon: { n: 'Погасивший звёзды' }
+})
+Object.assign(EQUIP, {
+  staff_lich: { slot: 'weapon', n: 'Посох короля-лича', e: '💀', rarity: 'legendary', lvl: 10, st: { sp: 14, crit: 4, mp: 14 }, mat: { bone: 6 }, gold: 2200, boss: true },
+  amu_colossus: { slot: 'amulet', n: 'Сердце колосса', e: '💎', rarity: 'epic', lvl: 8, st: { hp: 26, def: 6, mp: 10 }, mat: { crystal: 3 }, gold: 800, boss: true },
+  ring_phoenix: { slot: 'ring', n: 'Перо феникса', e: '🪶', rarity: 'legendary', lvl: 10, st: { sp: 7, crit: 3, dodge: 3 }, mat: { ember: 4 }, gold: 2100, boss: true },
+  robe_dragon: { slot: 'robe', n: 'Мантия древнего дракона', e: '🐲', rarity: 'legendary', lvl: 11, st: { hp: 30, def: 7, mp: 8, dodge: 2 }, mat: { scale: 4 }, gold: 2300, boss: true },
+  amu_archon: { slot: 'amulet', n: 'Око архонта', e: '👁️', rarity: 'legendary', lvl: 12, st: { sp: 9, crit: 3, mp: 14, hp: 14 }, mat: { dust: 5 }, gold: 2400, boss: true }
+})
+// Босс на 8 уровне героя (дальше растёт со скейлом bossStats). mech — особые механики (см. engine: monsterTurn/hit):
+//  charge {every, mult} — каждый every-й ход «зарядка» за ход до удара, удар ×mult; heal {every, pct} — самолечение;
+//  freezeImmune — иммунитет к заморозке; mirror {every, pct} — «зеркало» отражает долю урона героя на ход;
+//  armor {every, v} — барьер, поглощающий урон; enrage {below, mult} — ярость на малом здоровье; drain {pct} — кража жизни; rebirth {pct} — раз воскресает
+// loot — [[предмет, шанс, от, до]], gear — [[предмет, шанс]], gems — [от, до], title — выдаётся при первой победе
+export const BOSSES = {
+  troll: { n: 'Лесной тролль-вожак', e: '🧌', z: 'forest', hp: 430, atk: [13, 19], gold: [320, 480], xp: 330, d: 'Огромный тролль, ломающий деревья одним ударом.',
+    mech: [{ t: 'charge', every: 3, mult: 2 }, { t: 'heal', every: 4, pct: 5 }],
+    loot: [['hide', 1, 3, 5], ['fang', .8, 2, 4], ['ore', .7, 2, 4], ['wood', .8, 3, 6], ['crystal', .35, 1, 2]], gear: [['staff_fang', .35], ['robe_wolf', .35], ['ring_ore', .3], ['staff_ore', .25], ['robe_scale', .1]], gems: [1, 2] },
+  hydra: { n: 'Болотная гидра', e: '🐍', z: 'swamp', hp: 520, atk: [12, 18], gold: [380, 560], xp: 400, d: 'Отрубленные головы отрастают, а лёд на неё не действует.',
+    mech: [{ t: 'heal', every: 3, pct: 7 }, { t: 'freezeImmune' }],
+    loot: [['slime', 1, 3, 6], ['fire', .7, 2, 3], ['sun', .55, 1, 2], ['crystal', .45, 1, 2], ['scale', .2, 1, 1]], gear: [['amu_slime', .4], ['robe_bone', .3], ['amu_crystal', .3], ['amu_ember', .12]], gems: [1, 2], title: 'tb_hydra' },
+  lich: { n: 'Король-лич', e: '☠️', z: 'caves', hp: 560, atk: [14, 20], gold: [420, 620], xp: 450, d: 'Мёртвый маг в короне. Его зеркальный щит возвращает чужие заклинания.',
+    mech: [{ t: 'mirror', every: 4, pct: 40 }, { t: 'drain', pct: 30 }],
+    loot: [['bone', 1, 3, 6], ['ore', .7, 2, 4], ['crystal', .85, 2, 4], ['dust', .3, 1, 1], ['star', .3, 1, 2]], gear: [['staff_ore', .3], ['robe_bone', .3], ['amu_crystal', .35], ['staff_scale', .12], ['staff_lich', .1]], gems: [1, 3] },
+  colossus: { n: 'Хрустальный колосс', e: '💠', z: 'caves', hp: 640, atk: [14, 20], gold: [450, 650], xp: 480, d: 'Гора живого кристалла. Покрывается непробиваемой бронёй.',
+    mech: [{ t: 'armor', every: 4, v: 50 }, { t: 'charge', every: 4, mult: 2.2 }],
+    loot: [['ore', 1, 3, 6], ['crystal', 1, 2, 4], ['scale', .35, 1, 2], ['ember', .3, 1, 2]], gear: [['ring_ore', .35], ['amu_crystal', .35], ['robe_scale', .15], ['amu_colossus', .1]], gems: [1, 2] },
+  phoenix: { n: 'Феникс Ашгара', e: '🔥', z: 'volcano', hp: 580, atk: [15, 22], gold: [480, 700], xp: 520, d: 'Огненная птица. Восстаёт из пепла и впадает в ярость.',
+    mech: [{ t: 'rebirth', pct: 35 }, { t: 'enrage', below: 40, mult: 1.4 }, { t: 'freezeImmune' }],
+    loot: [['ember', 1, 3, 5], ['storm', .6, 2, 3], ['scale', .5, 1, 2], ['dust', .25, 1, 1]], gear: [['amu_ember', .3], ['ring_ember', .3], ['ring_scale', .25], ['staff_scale', .2], ['ring_phoenix', .1]], gems: [1, 3], title: 'tb_phoenix' },
+  dragon: { n: 'Древний дракон', e: '🐉', z: 'volcano', hp: 760, atk: [16, 24], gold: [560, 820], xp: 600, d: 'Дыхание дракона сжигает всё. Его чешуя не боится холода.',
+    mech: [{ t: 'charge', every: 3, mult: 2.2 }, { t: 'freezeImmune' }, { t: 'enrage', below: 30, mult: 1.3 }],
+    loot: [['scale', 1, 2, 4], ['ember', .8, 2, 4], ['dust', .5, 1, 2], ['crystal', .5, 1, 3]], gear: [['staff_scale', .3], ['robe_scale', .3], ['ring_scale', .3], ['robe_star', .1], ['robe_dragon', .1]], gems: [2, 3], title: 'tb_dragon' },
+  archon: { n: 'Архонт звёзд', e: '🌌', z: 'ruins', hp: 860, atk: [17, 25], gold: [680, 980], xp: 720, d: 'Страж звёздных руин: барьер, зеркало и ярость в одном.',
+    mech: [{ t: 'armor', every: 5, v: 60 }, { t: 'mirror', every: 5, pct: 35 }, { t: 'enrage', below: 25, mult: 1.35 }],
+    loot: [['dust', 1, 2, 4], ['star', .7, 2, 3], ['crystal', .8, 2, 4], ['scale', .5, 1, 2]], gear: [['staff_star', .15], ['robe_star', .15], ['amu_star', .15], ['ring_star', .15], ['amu_archon', .1]], gems: [2, 3], title: 'tb_archon' }
+}
+export const BOSS_IDS = Object.keys(BOSSES)
+export const bossOf = slot => BOSS_IDS[((slot % BOSS_IDS.length) + BOSS_IDS.length) % BOSS_IDS.length]
+// характеристики босса для героя уровня lvl: рост 11% здоровья и 8% урона за уровень выше 8-го (потолок — 40-й)
+export function bossStats(id, lvl) {
+  const b = BOSSES[id], k = Math.min(40, Math.max(BOSS_LVL, lvl)) - BOSS_LVL, hpK = 1 + 0.11 * k, atkK = 1 + 0.08 * k, rwK = 1 + 0.1 * k
+  return { id, n: b.n, e: b.e, boss: true, hp: Math.round(b.hp * hpK), atk: [Math.round(b.atk[0] * atkK), Math.round(b.atk[1] * atkK)], gold: b.gold.map(v => Math.round(v * rwK)), xp: Math.round(b.xp * rwK), loot: b.loot, gear: b.gear, gems: b.gems, title: b.title || '',
+    mech: b.mech.map(m => m.t === 'armor' ? { ...m, v: Math.round(m.v * hpK) } : m) }
+}
+// краткое описание механик для карточки босса
+export function mechText(m) {
+  return ({
+    charge: x => 'каждые ' + x.every + ' хода копит силу (предупреждение) и бьёт ×' + x.mult,
+    heal: x => 'лечится на ' + x.pct + '% здоровья каждые ' + x.every + ' хода',
+    freezeImmune: () => 'не боится заморозки',
+    mirror: x => 'раз в ' + x.every + ' хода зеркало отражает ' + x.pct + '% вашего урона',
+    armor: x => 'раз в ' + x.every + ' ходов барьер на ' + x.v + ' урона',
+    enrage: x => 'ярость (урон ×' + x.mult + ') при здоровье ниже ' + x.below + '%',
+    drain: x => 'крадёт ' + x.pct + '% нанесённого урона',
+    rebirth: x => 'один раз воскресает с ' + x.pct + '% здоровья'
+  })[m.t](m)
 }

@@ -6,9 +6,12 @@ import { ZONES, SPELLS, RECIPES, ITEMS } from '../data'
 import Avatar from '../components/Avatar.vue'
 import FightResult from '../components/FightResult.vue'
 import Arena from '../components/Arena.vue'
-// картинки монстров: src/assets/monsters/<id>.webp (если файла нет — показываем эмодзи на фоне зоны)
-const pics = import.meta.glob('../assets/monsters/*.{webp,png,jpg,jpeg}', { eager: true, query: '?url', import: 'default' })
-const pic = id => Object.entries(pics).find(([k]) => k.split('/').pop().split('.')[0] === id)?.[1]
+import BossCard from '../components/BossCard.vue'
+import { pic } from '../monpic'
+import { zoneInfo } from '../almanac'
+const openZ = ref(''), togZ = k => openZ.value = openZ.value === k ? '' : k
+const zinfo = Object.fromEntries(Object.keys(ZONES).map(k => [k, zoneInfo(k)]))
+const mpic = m => pic(m.boss ? 'boss-' + m.id : m.id)
 
 const g = useGame(), S = g.S
 const ui = g.fightUi
@@ -32,13 +35,14 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
   <Arena v-if="!f && mode === 'arena'" />
   <!-- Бой -->
   <template v-if="f">
-    <div class="arena" :class="['z-' + f.zone, { flash: ui.heroAnim.type === 'hurt' }]" :key="'a' + (ui.heroAnim.type === 'hurt' ? ui.heroAnim.n : 0)">
+    <div class="arena" :class="['z-' + f.zone, { bossfight: f.boss, flash: ui.heroAnim.type === 'hurt' }]" :key="'a' + (ui.heroAnim.type === 'hurt' ? ui.heroAnim.n : 0)">
       <div :key="ui.monAnim.n" class="monpic" :class="[ui.monAnim.type && 'a-' + ui.monAnim.type, { frozen: f.frozen > 0 }]">
-        <img v-if="pic(f.mon.id)" :src="pic(f.mon.id)" draggable="false">
+        <img v-if="mpic(f.mon)" :src="mpic(f.mon)" draggable="false">
         <div v-else class="big">{{ f.mon.e }}</div>
       </div>
       <div class="fxl"><span v-for="e in evs('mon')" :key="e.id" class="fnum" :class="[e.kind, 't-' + e.tone]" :style="{ left: e.x + '%' }">{{ e.kind === 'hit' ? '−' : '' }}{{ e.value }}</span></div>
-      <div class="mname"><b>{{ f.mon.n }}</b><div class="bar hp"><i :style="{ width: f.mon.cur / f.mon.hp * 100 + '%' }"></i></div><div class="mut">{{ f.mon.cur }}/{{ f.mon.hp }}<span v-if="f.frozen"> · <GI n="ui-frozen" :s="14" fb="❄️" /> заморожен</span></div></div>
+      <div v-if="f.mon.warn && !f.over" class="bwarn">{{ f.mon.warn }}</div>
+      <div class="mname"><b><template v-if="f.boss">👑 </template>{{ f.mon.n }}</b><div class="bar hp"><i :style="{ width: f.mon.cur / f.mon.hp * 100 + '%' }"></i></div><div class="mut">{{ f.mon.cur }}/{{ f.mon.hp }}<span v-if="f.frozen"> · <GI n="ui-frozen" :s="14" fb="❄️" /> заморожен</span><span v-if="f.mon.armor > 0"> · 🛡️ барьер {{ f.mon.armor }}</span><span v-if="f.mon.enr"> · 😡 ярость</span></div></div>
     </div>
     <div class="hero" :key="'h' + ui.heroAnim.n" :class="ui.heroAnim.type && 'h-' + ui.heroAnim.type">
       <Avatar self :size="44" />
@@ -68,13 +72,30 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
 
   <!-- Выбор зоны -->
   <template v-else-if="mode === 'hunt'">
+    <BossCard />
     <div class="card"><div class="mut">Охота стоит 8 энергии, добыча 6 (с шансом засады). Заклинания и щит работают только в бою. Здоровье и мана восстанавливаются со временем, быстрее — зельями.<span v-if="S.luck"><br>🍀 Удача: следующая победа даёт двойную добычу</span></div></div>
     <div v-for="(z, k) in ZONES" :key="k" class="card" :class="{ lock: S.lvl < z.lvl }" :data-hint="'zone:' + k">
-      <div class="row sp"><h3><GI :n="'zone-' + k" :s="34" :fb="z.e" /> {{ z.n }}</h3><span class="tag">{{ S.lvl < z.lvl ? '🔒 ' : '' }}ур. {{ z.lvl }}</span></div>
-      <div class="mut">Монстры: <span v-for="m in z.mons" :key="m.id" class="mchip"><img v-if="pic(m.id)" :src="pic(m.id)" class="mthumb"><template v-else>{{ m.e }}</template> {{ m.n }}</span><br>Ресурсы: <GI v-for="r in z.gather" :key="r[0]" :n="r[0]" :s="22" :fb="ITEMS[r[0]].e" /></div>
+      <div style="cursor:pointer" @click="togZ(k)">
+        <div class="row sp"><h3><GI :n="'zone-' + k" :s="34" :fb="z.e" /> {{ z.n }}</h3><span class="tag">{{ S.lvl < z.lvl ? '🔒 ' : '' }}ур. {{ z.lvl }} {{ openZ === k ? '▴' : '▾' }}</span></div>
+        <div class="mut">Монстры: <span v-for="m in z.mons" :key="m.id" class="mchip"><img v-if="pic(m.id)" :src="pic(m.id)" class="mthumb"><template v-else>{{ m.e }}</template> {{ m.n }}</span><br>Ресурсы: <GI v-for="r in z.gather" :key="r[0]" :n="r[0]" :s="22" :fb="ITEMS[r[0]].e" /></div>
+      </div>
+      <div v-if="openZ === k" class="rdet">
+        <div class="mut">{{ zinfo[k].d }}</div>
+        <div class="mut" style="margin-top:4px">Нужен уровень героя: <b>{{ z.lvl }}</b> · Охота <Icon name="energy" :size="14" /> 8, добыча <Icon name="energy" :size="14" /> 6 (20% засады)</div>
+        <div v-for="m in zinfo[k].mons" :key="m.id" class="zmon">
+          <div class="row"><div class="zthumb"><img v-if="pic(m.id)" :src="pic(m.id)" draggable="false"><span v-else>{{ m.e }}</span></div>
+            <div class="col"><b>{{ m.n }}</b><div class="mut">❤️ {{ m.hp }} · урон {{ m.atk }} · ★ {{ m.xp }} · 🪙 {{ m.gold }}</div></div></div>
+          <div class="ings">
+            <div v-for="x in m.loot" :key="x.id" class="ing"><GI :n="x.id" :s="44" :fb="x.e" /><b>{{ x.n }}</b><span class="dp">{{ x.pct }} · ×{{ x.range }}</span></div>
+            <div v-for="x in m.gear" :key="x.id" class="ing"><GI :n="'gear-' + x.id" :s="44" :fb="x.e" /><b :style="{ color: x.color }">{{ x.n }}</b><span class="dp">{{ x.pct }}</span></div>
+          </div>
+        </div>
+        <div class="mut"><b>Добыча</b> (1–2 ресурса за раз):</div>
+        <div class="ings"><div v-for="x in zinfo[k].gather" :key="x.id" class="ing"><GI :n="x.id" :s="44" :fb="x.e" /><b>{{ x.n }}</b><span class="dp">×{{ x.range }}</span></div></div>
+      </div>
       <div class="row" style="margin-top:8px">
-        <button class="btn col" :data-hint="'hunt:' + k" :disabled="S.lvl < z.lvl" @click="g.act('hunt', k)"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>
-        <button class="btn g col" :data-hint="'gather:' + k" :disabled="S.lvl < z.lvl" @click="g.act('gather', k)"><GI n="ui-gather" :s="20" fb="⛏️" /> Добыча</button>
+        <button class="btn col" :data-hint="'hunt:' + k" :disabled="S.lvl < z.lvl" @click.stop="g.act('hunt', k)"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>
+        <button class="btn g col" :data-hint="'gather:' + k" :disabled="S.lvl < z.lvl" @click.stop="g.act('gather', k)"><GI n="ui-gather" :s="20" fb="⛏️" /> Добыча</button>
       </div>
     </div>
   </template>
