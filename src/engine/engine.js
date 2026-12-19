@@ -2,6 +2,7 @@
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
 import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, LESSON_CD, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats } from '../data.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
+import { Q_DONE, dailyList, weeklyList, dailyReward, dailyBonus, weeklyReward, weeklyBonus, dayOfQ, weekOfQ } from '../quests.js'
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
 const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max
@@ -17,7 +18,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss()
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), q: defaultQuests(now)
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -38,6 +39,7 @@ export function migrate(raw, now = Date.now()) {
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 20); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss)
+  S.q = cleanQuests(raw && raw.q, S.stats, now)
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
   for (const id of Object.keys(S.biz)) {   // бизнес: уровень не выше BIZ_MAX, за лишние уровни возвращается половина затрат
     if (!has(BIZ, id) || !Number.isInteger(S.biz[id]) || S.biz[id] < 1) { delete S.biz[id]; continue }
@@ -917,6 +919,7 @@ export function act(S, W, name, args, ctx) {
     else {
       if (S.name) { regenAll(S, NOW); tickOrders(S, NOW, RNG) }
       A[name](S, W, ...args)
+      questSync(S, NOW)
       checkGuide(S)
       snapArena(S, W, ME)
     }
@@ -926,4 +929,57 @@ export function act(S, W, name, args, ctx) {
   const out = { ok: !OUT.failed, toasts: OUT.toasts, phases: OUT.phases.map(({ events, wait, state }) => ({ events, wait, ...(state ? { state } : {}) })), state: snap(S) }
   OUT = null
   return out
+}
+
+/* ---------- задания: ежедневные и еженедельные (данные — src/quests.js) ----------
+   S.q = { day, wk, last, dp, wp, dd, wd }: day/wk — текущие сутки и неделя (UTC), last — снимок S.stats на прошлую синхронизацию,
+   dp/wp — прогресс по видам счётчиков за сутки/неделю, dd/wd — id выполненных (награждённых) заданий.
+   Прогресс считается на сервере по приросту S.stats после каждого действия, поэтому повторное клиентское событие ничего не даёт. */
+const QSTATS = ['lessons', 'wins', 'crafted', 'orders', 'duels', 'bosses', 'harvested', 'planted']
+export const defaultQuests = now => ({ day: dayOfQ(now), wk: weekOfQ(now), last: {}, dp: {}, wp: {}, dd: [], wd: [] })
+function cleanQuests(q, stats, now) {
+  const r = defaultQuests(now); r.last = {}; for (const k of QSTATS) r.last[k] = Number.isFinite(stats[k]) ? stats[k] : 0
+  if (!q || typeof q !== 'object') return r   // сохранение до заданий: отсчёт с текущих счётчиков
+  for (const k of QSTATS) r.last[k] = 0
+  const cnt = o => { const x = {}; if (o && typeof o === 'object') for (const k of ['lesson', 'hunt', 'brew', 'order', 'duel', 'boss', 'harvest', 'plant']) if (Number.isInteger(o[k]) && o[k] > 0) x[k] = Math.min(o[k], 99999); return x }
+  const ids = (a, re) => [...new Set((Array.isArray(a) ? a : []).filter(i => typeof i === 'string' && re.test(i)))].slice(0, 5)
+  if (Number.isInteger(q.day)) r.day = q.day; if (Number.isInteger(q.wk)) r.wk = q.wk
+  r.dp = cnt(q.dp); r.wp = cnt(q.wp); r.dd = ids(q.dd, /^d_\w+$/); r.wd = ids(q.wd, /^w_\w+$/)
+  if (q.last && typeof q.last === 'object') for (const k of QSTATS) if (Number.isInteger(q.last[k]) && q.last[k] >= 0) r.last[k] = q.last[k]
+  return r
+}
+// сброс по смене суток/недели, учёт прироста счётчиков, автоматическая выдача наград
+function questSync(S, now) {
+  if (!S.name || !S.stats) return
+  const q = S.q = cleanQuests(S.q, S.stats, now), st = S.stats
+  const d = k => Math.max(0, (st[k] || 0) - (q.last[k] || 0))
+  const dD = d('duels'), dB = d('bosses'), inc = {
+    lesson: d('lessons'), brew: d('crafted') > 0 ? 1 : 0, order: d('orders'), duel: dD, boss: dB, harvest: d('harvested'), plant: d('planted'),
+    hunt: dD > 0 ? 0 : Math.max(0, d('wins') - dB)   // победа на арене тоже растит wins, но это не охота; босс — отдельный счётчик
+  }
+  for (const k of QSTATS) q.last[k] = st[k] || 0
+  const day = dayOfQ(now), wk = weekOfQ(now)
+  if (day > q.day) { q.day = day; q.dp = {}; q.dd = [] }
+  if (wk > q.wk) { q.wk = wk; q.wp = {}; q.wd = [] }
+  if (day < q.day) return   // часы ушли назад: не трогаем
+  for (const k of Object.keys(inc)) if (inc[k] > 0) { q.dp[k] = (q.dp[k] || 0) + inc[k]; q.wp[k] = (q.wp[k] || 0) + inc[k] }
+  questPay(S, q.dp, q.dd, dailyList(S.lvl), dailyReward, dailyBonus, 'Задание дня')
+  questPay(S, q.wp, q.wd, weeklyList(S.lvl), weeklyReward, weeklyBonus, 'Задание недели')
+}
+// награждает выполненные задания, пока не набралось Q_DONE; на третьем — бонус
+function questPay(S, prog, done, list, rw, bonus, label) {
+  for (const t of list) {
+    if (done.length >= Q_DONE) return
+    if (done.includes(t.id) || (prog[t.kind] || 0) < t.need) continue
+    done.push(t.id)
+    const L = S.lvl, r = rw(L); addGold(S, r.gold); gainXp(S, r.xp)
+    toast('🏅 ' + label + ': ' + t.t + ' (' + done.length + '/' + Q_DONE + ') +' + r.gold + ' 🪙, +' + r.xp + ' опыта')
+    if (done.length >= Q_DONE) {
+      const b = bonus(S.lvl); let s = ''
+      if (b.gold) { addGold(S, b.gold); s += ' +' + b.gold + ' 🪙' }
+      if (b.gems) { S.gems += b.gems; s += ' +' + b.gems + ' 💎' }
+      if (b.dust) { give(S, 'dust', b.dust); s += ' +' + b.dust + ' ✨' }
+      toast('🎁 Все ' + Q_DONE + ' задания выполнены!' + s)
+    }
+  }
 }

@@ -3,6 +3,7 @@ import { useGame } from '../store'
 import { SK, SPELLS, LESSONS, examChance } from '../data'
 import { dh } from '../utils'
 import Icon from '../components/Icon.vue'
+import Quests from '../components/Quests.vue'
 const ICO = { spell: 'book', potion: 'potions', herb: 'herb' }
 const g = useGame(), S = g.S
 const wait = (k, t) => Math.max(0, ((S.lcd && S.lcd[k + '_' + t]) || 0) - g.clock)
@@ -10,6 +11,7 @@ const chance = k => Math.round(examChance(S.sk[k].l) * 100)
 </script>
 <template>
   <Banner title="Академия магии" sub="Учись, расти, становись сильнее" icon="school" />
+  <Quests />
   <div v-for="(s, k) in SK" :key="k" class="card">
     <div class="row sp"><h3><Icon :name="ICO[k]" :size="26" /> {{ s.n }}</h3><span class="tag">ур. {{ S.sk[k].l }}</span></div>
     <div class="mut">{{ s.d }}</div>
