@@ -30,13 +30,14 @@ watch(() => f.value && f.value.log.length, () => nextTick(() => { if (logEl.valu
 const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
 </script>
 <template>
-  <Banner v-if="!f && mode === 'hunt'" title="Охота" sub="Монстры, добыча и опыт" icon="trophy" />
   <Soon v-if="!f" :keys="['arena', 'bosses']" />
   <div v-if="!f" class="tabs">
     <button :class="{ on: mode === 'hunt' }" @click="mode = 'hunt'"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>
     <button v-if="g.on('arena')" data-hint="arena" :class="{ on: mode === 'arena' }" @click="mode = 'arena'"><GI n="ui-arena" :s="20" fb="🏟️" /> Арена</button>
     <button :class="{ on: mode === 'dg' }" @click="mode = 'dg'">🕳️ Подземелья</button>
   </div>
+  <Banner v-if="!f && mode === 'hunt'" title="Охота" sub="Монстры, добыча и опыт" icon="trophy" />
+  <Banner v-if="!f && mode === 'dg'" title="Подземелья" sub="Забеги по этапам за сундук" icon="chest" />
   <Arena v-if="!f && mode === 'arena'" />
   <Dungeons v-if="!f && mode === 'dg'" />
   <!-- Бой -->
