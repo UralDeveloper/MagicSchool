@@ -50,7 +50,7 @@ onBeforeUnmount(() => g.flushWinter())
 </script>
 <template>
   <div class="wev">
-    <div class="wbanner"><GI n="winter-event-banner" :s="320" fb="❄️" /><button class="btn s g wback" @click="g.tab = 'school'">← Назад</button></div>
+    <div class="wbanner"><GI n="winter-event-banner" :s="320" fb="❄️" /><button class="btn s g wback" @click="g.tab = 'home'">← Назад</button></div>
     <div class="card wcur">
       <div class="row sp"><b>{{ WINTER.n }}</b></div>
       <div class="row sp" style="margin-top:6px">

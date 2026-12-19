@@ -18,7 +18,7 @@ export const useGame = defineStore('game', () => {
   const loading = ref(api.remote) // ждём первый ответ сервера
   const clock = ref(Date.now())   // «серверное» время для таймеров
   const toasts = ref([])
-  const tab = ref('school')
+  const tab = ref('home')
   const subs = reactive({})
   const modal = ref(null)
   const evBack = ref(false)       // бой начат из экрана события: после закрытия вернуться туда

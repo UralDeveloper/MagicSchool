@@ -23,9 +23,11 @@ import Biz from './views/Biz.vue'
 import Me from './views/Me.vue'
 import Clicker from './views/Clicker.vue'
 import Winter from './views/Winter.vue'
+import Home from './views/Home.vue'
+import Splash from './components/Splash.vue'
 
 const g = useGame()
-const NAV_ALL = [['school', 'school', 'Школа', School], ['hunt', 'trophy', 'Бои', Hunt], ['craft', 'craft', 'Ремесло', Craft], ['market', 'market', 'Рынок', Market], ['biz', 'business', 'Бизнес', Biz], ['clicker', 'crystal', 'Кристалл', Clicker], ['me', 'chest', 'Профиль', Me], ['event', 'gift', 'Событие', Winter]]
+const NAV_ALL = [['home', 'guild', 'Главная', Home], ['school', 'school', 'Школа', School], ['hunt', 'trophy', 'Бои', Hunt], ['craft', 'craft', 'Ремесло', Craft], ['market', 'market', 'Рынок', Market], ['biz', 'business', 'Бизнес', Biz], ['clicker', 'crystal', 'Кристалл', Clicker], ['me', 'chest', 'Профиль', Me], ['event', 'gift', 'Событие', Winter]]
 const NAV = computed(() => NAV_ALL.filter(n => n[0] !== 'event' && (n[0] !== 'clicker' || g.on('clicker'))))
 const cur = computed(() => (g.tab === 'event' && g.evOn ? NAV_ALL.find(n => n[0] === 'event') : null) || NAV.value.find(n => n[0] === g.tab) || NAV.value[0])
 const view = ref(null), top = ref(null)
@@ -67,6 +69,7 @@ watch(() => g.modal, m => { if (m) clearHint() })
 </script>
 
 <template>
+  <Splash />
   <div v-if="g.loading" class="loading">Загрузка…</div>
   <div v-else-if="g.banned" class="loading">{{ g.banned }}</div>
   <template v-else-if="g.ready">
