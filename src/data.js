@@ -116,6 +116,7 @@ export const RARITY = {
   legendary: { n: 'Легендарный', m: 2.1, c: '#ffb23a' }
 }
 export const GEAR_MAX_UP = 5, GEAR_BAG = 40, CAP = { dodge: 40, crit: 50 }
+export const LESSON_CD = { prac: 4 * 36e5, exam: 48 * 36e5 }   // перезарядка на каждый навык: практика раз в 4 часа, экзамен раз в 48 часов (провал тоже считается попыткой)
 export const EXAM_MAX = 0.9, ATTEST_GEMS = 2   // потолок шанса экзамена; алмазы — за первую аттестацию (экзамен на уровне навыка, кратном 5)
 export const DAY_LIM = { gemsToGold: 5, buyEnergy: 1 }   // суточные лимиты (UTC): алмазов в золото, покупок +50 энергии
 // lvl — мин. уровень героя, st — базовые статы (до множителя редкости), mat — материалы, gold — золото на крафт

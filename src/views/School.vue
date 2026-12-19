@@ -1,10 +1,12 @@
 <script setup>
 import { useGame } from '../store'
-import { SK, SPELLS, LESSONS } from '../data'
+import { SK, SPELLS, LESSONS, EXAM_MAX } from '../data'
+import { dh } from '../utils'
 import Icon from '../components/Icon.vue'
 const ICO = { spell: 'book', potion: 'potions', herb: 'herb' }
 const g = useGame(), S = g.S
-const chance = k => Math.round(Math.min(.95, .5 + S.sk[k].l * .05) * 100)
+const wait = (k, t) => Math.max(0, ((S.lcd && S.lcd[k + '_' + t]) || 0) - g.clock)
+const chance = k => Math.round(Math.min(EXAM_MAX, .5 + S.sk[k].l * .05) * 100)
 </script>
 <template>
   <Banner title="Академия магии" sub="Учись, расти, становись сильнее" icon="school" />
@@ -13,7 +15,7 @@ const chance = k => Math.round(Math.min(.95, .5 + S.sk[k].l * .05) * 100)
     <div class="mut">{{ s.d }}</div>
     <div style="margin:8px 0"><div class="bar"><i :style="{ width: S.sk[k].xp / (S.sk[k].l * 40) * 100 + '%' }"></i></div></div>
     <div class="row wrap" style="gap:6px">
-      <button v-for="(c, t) in LESSONS" :key="t" class="btn s g" @click="g.act('lesson', k, t)">{{ c[3] }}<br><span class="mut" style="font-size:11px"><Icon name="energy" :size="12" />{{ c[0] }}<template v-if="c[1]"> · <Icon name="pouch" :size="12" />{{ c[1] }}</template><template v-if="t === 'exam'"> · {{ chance(k) }}%</template></span></button>
+      <button v-for="(c, t) in LESSONS" :key="t" class="btn s g" :disabled="wait(k, t) > 0" @click="g.act('lesson', k, t)">{{ c[3] }}<br><template v-if="wait(k, t) > 0"><span class="mut" style="font-size:11px">через {{ dh(wait(k, t)) }}</span></template><template v-else><span class="mut" style="font-size:11px"><Icon name="energy" :size="12" />{{ c[0] }}<template v-if="c[1]"> · <Icon name="pouch" :size="12" />{{ c[1] }}</template><template v-if="t === 'exam'"> · {{ chance(k) }}%</template></span></template></button>
     </div>
   </div>
   <div class="card"><h3><Icon name="book" :size="24" /> Книга заклинаний</h3>

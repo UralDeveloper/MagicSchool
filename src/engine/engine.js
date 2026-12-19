@@ -1,6 +1,6 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
-import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, GEAR_BAG, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, BIZ_MAX, BIZ_HOURS, BIZ_UP, EXAM_MAX, ATTEST_GEMS, DAY_LIM, BAG_STEP, PLOT_MAX, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats } from '../data.js'
+import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, GEAR_BAG, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, LESSON_CD, BIZ_MAX, BIZ_HOURS, BIZ_UP, EXAM_MAX, ATTEST_GEMS, DAY_LIM, BAG_STEP, PLOT_MAX, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats } from '../data.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
@@ -15,7 +15,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   sk: { spell: { l: 1, xp: 0 }, potion: { l: 1, xp: 0 }, herb: { l: 1, xp: 0 } },
   inv: { moon: 2, dew: 2 }, plots: [null, null], queue: [], orders: [], biz: {}, bizAt: now,
   hp: 50, mp: 25, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
-  daily: '', streak: 0, dl: { d: 0, n: {} }, att: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
+  daily: '', streak: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
   arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
@@ -37,7 +37,7 @@ export function migrate(raw, now = Date.now()) {
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 20); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss)
-  S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att)
+  S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
   for (const id of Object.keys(S.biz)) {   // бизнес: уровень не выше BIZ_MAX, за лишние уровни возвращается половина затрат
     if (!has(BIZ, id) || !Number.isInteger(S.biz[id]) || S.biz[id] < 1) { delete S.biz[id]; continue }
     if (S.biz[id] > BIZ_MAX) { let back = 0; for (let k = BIZ_MAX; k < S.biz[id]; k++) back += BIZ[id].cost * Math.pow(1.6, k); S.gold += Math.round(back / 2); S.biz[id] = BIZ_MAX }
@@ -52,6 +52,7 @@ const cleanDl = d => {
   if (d.n && typeof d.n === 'object') for (const k of Object.keys(d.n)) if (/^\w{1,24}$/.test(k) && Number.isInteger(d.n[k]) && d.n[k] > 0) r.n[k] = Math.min(d.n[k], 9999)
   return r
 }
+const cleanLcd = (c, now) => { const r = {}; if (c && typeof c === 'object') for (const k of Object.keys(c)) if (/^(spell|potion|herb)_(prac|exam)$/.test(k) && Number.isFinite(c[k]) && c[k] > now) r[k] = Math.min(c[k], now + LESSON_CD.exam); return r }
 const cleanAtt = a => { const r = {}; if (a && typeof a === 'object') for (const k of Object.keys(a)) if (/^[a-z]{3,8}\d{1,3}$/.test(k) && a[k] === true) r[k] = true; return r }
 // суточные счётчики (UTC): сколько уже использовано сегодня по ключу
 const dayUse = (S, k) => { const d = Math.floor(NOW / 864e5); if (!S.dl || S.dl.d !== d) S.dl = { d, n: {} }; return S.dl.n[k] || 0 }
@@ -576,14 +577,16 @@ const A = {
   reset(S) { for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW)) },
   lesson(S, W, k, t) {
     if (!has(SK, k) || !has(LESSONS, t)) return err('Неверные данные')
-    const c = LESSONS[t], l = S.sk[k].l
+    const c = LESSONS[t], l = S.sk[k].l, ck = k + '_' + t
+    if (LESSON_CD[t] && (S.lcd[ck] || 0) > NOW) return err('Ещё нельзя: ' + (t === 'exam' ? 'экзамен' : 'практика') + ' будет доступна позже')
     if (S.gold < c[1]) return err('Не хватает золота')
     if (!spend(S, c[0])) return
     S.gold -= c[1]; S.stats.lessons++
+    if (LESSON_CD[t]) S.lcd[ck] = NOW + LESSON_CD[t]
     if (t === 'exam') {
       if (RNG() < Math.min(EXAM_MAX, 0.5 + l * 0.05)) {
-        gainSkill(S, k, c[2]); const ak = k + l
-        if (l % 5 === 0 && !S.att[ak]) { S.att[ak] = true; S.gems += ATTEST_GEMS; addGold(S, 50 * l); toast('🎓 Аттестация пройдена! +' + c[2] + ' опыта, +' + ATTEST_GEMS + ' 💎, +' + 50 * l + ' 🪙') }
+        gainSkill(S, k, c[2]); const al = Math.floor(l / 5) * 5, ak = k + al   // аттестация — за высшую кратную 5 отметку, которую навык уже прошёл
+        if (al >= 5 && !S.att[ak]) { S.att[ak] = true; S.gems += ATTEST_GEMS; addGold(S, 50 * al); toast('🎓 Аттестация пройдена! +' + c[2] + ' опыта, +' + ATTEST_GEMS + ' 💎, +' + 50 * al + ' 🪙') }
         else toast('🎓 Экзамен сдан! +' + c[2] + ' опыта')
       }
       else { gainSkill(S, k, 10); toast('Экзамен провален… +10 опыта') }
