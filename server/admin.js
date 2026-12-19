@@ -2,7 +2,7 @@
 // Без токена в окружении эндпойнты выключены. Правки игроков — только валидируемые операции.
 // Здесь же расписание релизов (features) и баны: сервер сам решает, что доступно, по своим часам.
 import crypto from 'node:crypto'
-import { ITEMS, EQUIP, BOSSES, BOSS_MS, bossSlot, bossOf, WINTER, winterPhase } from '../src/data.js'
+import { ITEMS, EQUIP, BOSSES, BOSS_MS, bossSlot, bossOf, WINTER, winterPhase, WZONE, WBOSS, WCLICK, WCOMBO, WUP, WSHOP, WSTORY, WDAILY, WWEEKLY, WACH, WMILES, WSKINS, COS_TITLES, mechText } from '../src/data.js'
 import { FEATURES } from '../src/features.js'
 import { applyTuning, checkChanges, cleanMap, buildCatalog, currentTuning, tuningVersion, paramInfo, pathOk, TuningError } from '../src/tuning.js'
 
@@ -81,6 +81,59 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
       def: { name: d.n, startAt: d.startAt, endAt: d.endAt, shopEndAt: d.shopEndAt, lvl: d.lvl, cap: { ...d.cap } },
       custom: { name: !!o.name, startAt: o.startAt != null, endAt: o.endAt != null, shopEndAt: o.shopEndAt != null, lvl: o.lvl != null, cap: Object.fromEntries(CAPS.map(k => [k, !!(o.cap && o.cap[k] != null)])) },
       preview: o.preview || [], stats: evStats(now) }
+  }
+
+  /* ---- описание события для просмотра в админке: данные из data.js с учётом текущих правок баланса (tuning) ---- */
+  const evDetail = id => {
+    const P = (path, v, o = {}) => { const ch = !!path && Object.prototype.hasOwnProperty.call(tun, path), pi = ch ? paramInfo(path) : null; return { v, path: path || '', changed: ch, def: ch && pi ? pi.def : undefined, ...o } }
+    const pct = x => Math.round(x * 1000) / 10
+    const iName = k => (ITEMS[k] && ITEMS[k].n) || k, iE = k => (ITEMS[k] && ITEMS[k].e) || '•'
+    const mt = m => { try { return mechText(m) } catch { return m.t } }
+    const lootRows = (base, list) => (list || []).map(([it, ch, a, b]) => ({ item: it, name: iName(it), e: iE(it), img: { kind: 'game', name: it }, chance: P(base + '.' + it + '.chance', pct(ch)), min: P(base + '.' + it + '.min', a), max: P(base + '.' + it + '.max', b) }))
+    const gearRows = (base, list) => (list || []).map(([g, ch]) => ({ item: g, name: EQUIP[g] ? EQUIP[g].n : g, e: EQUIP[g] ? EQUIP[g].e : '•', img: { kind: 'game', name: 'gear-' + g }, chance: P(base + '.' + g + '.chance', pct(ch)) }))
+    const titleName = t => (COS_TITLES[t] && COS_TITLES[t].n) || t
+    const reward = o => [o.sf && o.sf + ' ❄️', o.title && 'титул «' + titleName(o.title) + '»', o.frame && 'зимняя рамка', o.chest && 'сундук', o.skin && 'облик «' + ((WSKINS[o.skin] || {}).n || o.skin) + '»'].filter(Boolean).join(' + ')
+    // изображения события: где используется
+    const imgs = [], seen = new Set()
+    const addImg = (group, label, kind, name) => { const k = kind + '/' + name; if (seen.has(k)) return; seen.add(k); imgs.push({ group, label, kind, name }) }
+    addImg('Баннер и валюты', 'Баннер события', 'game', 'winter-event-banner'); addImg('Баннер и валюты', 'Снежинка (валюта)', 'game', 'ev-snowflake')
+    addImg('Кликер', 'Кристалл «Ледяное Сердце»', 'game', 'ev-crystal'); addImg('Кликер', 'Кристалл: клик', 'game', 'ev-crystal-hit')
+    addImg('Оформление', 'Зимняя рамка', 'game', 'ev-frame'); addImg('Оформление', 'Снежная сова', 'game', 'ev-owl')
+    for (const m of WZONE.mons) addImg('Монстры и босс', m.n, 'monsters', m.id)
+    addImg('Монстры и босс', WBOSS.n, 'monsters', 'boss-' + WBOSS.id)
+    for (const [k, o] of Object.entries(WSHOP)) if (o.gi) addImg('Предметы магазина', o.n, 'game', o.gi)
+    addImg('Предметы магазина', iName('relic'), 'game', 'relic')
+    for (const [k, o] of Object.entries(EQUIP)) if (o.ev) addImg('Снаряжение события', o.n, 'game', 'gear-' + k)
+    const mob = m => ({ id: m.id, n: m.n, e: m.e, img: { kind: 'monsters', name: m.id }, min: m.min,
+      hp: P('monsters.' + m.id + '.hp', m.hp), atk: [P('monsters.' + m.id + '.atk.0', m.atk[0]), P('monsters.' + m.id + '.atk.1', m.atk[1])], gold: [P('monsters.' + m.id + '.gold.0', m.gold[0]), P('monsters.' + m.id + '.gold.1', m.gold[1])],
+      xp: P('monsters.' + m.id + '.xp', m.xp), mech: m.mech.map(mt), loot: lootRows('monsters.' + m.id + '.loot', m.loot) })
+    const bp = 'bosses.' + WBOSS.id
+    const rules = [['Снежинок за монстра, от', P('winter.mob.0', WINTER.mob[0])], ['Снежинок за монстра, до', P('winter.mob.1', WINTER.mob[1])], ['Победа на арене, снежинок', P('winter.arenaWin', WINTER.arenaWin)],
+      ['Босс: первая победа дня', P('winter.bossFirst', WINTER.bossFirst)], ['Босс: повторная победа', P('winter.bossRepeat', WINTER.bossRepeat)], ['Энергия на бой', P('winter.huntEn', WINTER.huntEn)], ['Энергия на босса', P('winter.bossEn', WINTER.bossEn)],
+      ['Мин. уровень босса', P('', WINTER.bossLvl)], ['Шанс ледяного ветра, %', P('', pct(WINTER.wind))], ['Шанс праздничных огней, %', P('', pct(WINTER.lights))]].map(([n, v]) => ({ n, ...v }))
+    const click = [['Максимум энергии', P('winter.click.max', WCLICK.max)], ['Секунд на 1 энергию', P('winter.click.regen', WCLICK.regenMs / 1000)], ['Осколков за клик', P('winter.click.base', WCLICK.base)],
+      ['Шанс крита, %', P('winter.click.crit', pct(WCLICK.crit))], ['Множитель крита', P('winter.click.critX', WCLICK.critX)], ['Осколков за 1 снежинку', P('winter.click.rate', WCLICK.rate)],
+      ['Шаг крита за уровень, %', P('', pct(WCLICK.critStep))], ['Шаг энергии за уровень', P('', WCLICK.heartStep)], ['Окно серии, мс', P('', WCLICK.comboMs)], ['Макс. уровень улучшения', P('', WCLICK.maxLvl)], ['Предел «Тихого сияния», ч', P('', WCLICK.glowHours)]].map(([n, v]) => ({ n, ...v }))
+    const owned = new Map()
+    for (const a of WACH) if (a.title) owned.set(a.title, 'достижение «' + a.n + '»')
+    for (const m of WMILES) if (m.title) owned.set(m.title, 'контрольная награда за ' + m.at + ' осколков')
+    for (const [k, o] of Object.entries(WSHOP)) if (o.g && o.g.title) owned.set(o.g.title, 'магазин: ' + o.n)
+    return {
+      id, images: imgs,
+      quests: {
+        story: WSTORY.map(x => ({ id: x.id, n: x.n, t: x.t, k: x.k, need: x.need, reward: reward(x) })),
+        daily: { pool: WDAILY.map(x => ({ id: x.id, t: x.t, k: x.k, need: x.need })), perDay: 5, reward: P('winter.daily', WINTER.daily), rewardAll: P('winter.dailyAll', WINTER.dailyAll) },
+        weekly: WWEEKLY.map(x => ({ id: x.id, t: x.t, k: x.k, need: x.need, reward: reward(x) }))
+      },
+      shop: Object.entries(WSHOP).map(([k, o]) => ({ id: k, n: o.n, e: o.e, d: o.d || '', img: o.gi ? { kind: 'game', name: o.gi } : null, cost: P('winter.shop.' + k + '.cost', o.cost), max: P('winter.shop.' + k + '.max', o.max) })),
+      fights: { zone: { n: WZONE.n, e: WZONE.e, d: WZONE.d, lvl: P('winter.lvl', WINTER.lvl) }, rules, mobs: WZONE.mons.map(mob),
+        boss: { id: WBOSS.id, n: WBOSS.n, e: WBOSS.e, d: WBOSS.d, img: { kind: 'monsters', name: 'boss-' + WBOSS.id }, hp: P(bp + '.hp', WBOSS.hp), atk: [P(bp + '.atk.0', WBOSS.atk[0]), P(bp + '.atk.1', WBOSS.atk[1])], gold: [P(bp + '.gold.0', WBOSS.gold[0]), P(bp + '.gold.1', WBOSS.gold[1])],
+          gems: [P(bp + '.gems.0', WBOSS.gems[0]), P(bp + '.gems.1', WBOSS.gems[1])], xp: P(bp + '.xp', WBOSS.xp), def: WBOSS.def, iceRes: WBOSS.iceRes, mech: WBOSS.mech.map(mt), loot: lootRows(bp + '.loot', WBOSS.loot), gear: gearRows(bp + '.gear', WBOSS.gear) } },
+      clicker: { params: click, combo: WCOMBO.map(([to, m], i) => ({ n: (i ? WCOMBO[i - 1][0] + 1 : 1) + (to >= 1e9 ? '+' : '–' + to) + ' клик в серии', v: '×' + m })),
+        ups: Object.entries(WUP).map(([k, o]) => ({ id: k, n: o.n, e: o.e, d: o.d, hour: o.hour || null, cost: o.cost.map((c, i) => P('winter.up.' + k + '.cost.' + i, c)) })), miles: WMILES.map(m => ({ at: m.at, reward: reward(m) })),
+        skins: Object.entries(WSKINS).map(([k, o]) => ({ id: k, n: o.n })) },
+      ach: { list: WACH.map(a => ({ id: a.id, n: a.n, t: a.t, k: a.k, need: a.need, reward: reward(a) })), titles: Object.entries(COS_TITLES).filter(([k]) => k.startsWith('tw_')).map(([k, o]) => ({ id: k, n: o.n, from: owned.get(k) || '—' })) }
+    }
   }
 
   /* ---- настройки баланса (tuning): одна запись JSON {путь: значение}; применяются к данным игры сразу и при старте ---- */
@@ -200,6 +253,8 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
         return out(200, { ok: true })
       }
       if (rest === '/events' && req.method === 'GET') return out(200, { now, events: Object.keys(EVENTS).map(id => evView(id, now)), preview })
+      const ed = /^\/events\/([A-Za-z0-9_]+)$/.exec(rest)
+      if (ed && req.method === 'GET' && Object.prototype.hasOwnProperty.call(EVENTS, ed[1])) return out(200, { event: evView(ed[1], now), detail: evDetail(ed[1]) })
       const em = /^\/events\/(set|start|end|extend)$/.exec(rest)
       if (em && req.method === 'POST') {
         const id = String(b.id || ''); if (!Object.prototype.hasOwnProperty.call(EVENTS, id)) throw new Bad('Неизвестное событие')

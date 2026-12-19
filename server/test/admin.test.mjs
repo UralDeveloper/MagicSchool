@@ -126,6 +126,15 @@ try {
     const end0 = r.event.endAt; r = await adm('POST', '/events/extend', { id: e0.id, days: 2 }); ok(r.event.endAt === end0 + 2 * D && r.event.shopEndAt >= r.event.endAt, 'продлить на 2 дня')
     ok((await adm('POST', '/events/extend', { id: e0.id, days: 0 })).status === 400, 'продление: 0 дней отклонено')
     r = await adm('GET', '/events'); ok(r.events[0].stats.joined >= 1, 'счётчик участников')
+    // описание события для просмотра
+    r = await adm('GET', '/events/' + e0.id); const dd = r.detail
+    ok(r.event.id === e0.id && dd.images.length >= 15 && dd.images.every(i => i.kind && i.name && i.group) && dd.images.some(i => i.name === 'winter-event-banner') && dd.images.some(i => i.name === 'boss-winter_king'), 'описание: картинки события')
+    ok(dd.quests.story.length === 10 && dd.quests.weekly.length === 5 && dd.quests.daily.pool.length === 8 && dd.shop.length === 11 && dd.shop[0].cost.v === 900 && !dd.shop[0].cost.changed, 'описание: задания и магазин')
+    ok(dd.fights.mobs.length === 3 && dd.fights.boss.hp.v === 1150 && dd.fights.boss.loot.length === 4 && dd.clicker.ups.length === 4 && dd.ach.list.length === 12 && dd.ach.titles.length === 5, 'описание: бои, кликер, достижения и титулы')
+    await adm('POST', '/tuning/set', { path: 'winter.shop.w_frame.cost', value: 777 }); await adm('POST', '/tuning/set', { path: 'bosses.winter_king.hp', value: 1300 })
+    r = await adm('GET', '/events/' + e0.id); ok(r.detail.shop[0].cost.v === 777 && r.detail.shop[0].cost.changed && r.detail.shop[0].cost.def === 900 && r.detail.fights.boss.hp.v === 1300 && r.detail.fights.boss.hp.changed, 'описание: правки баланса подсвечены, дефолт виден')
+    await adm('POST', '/tuning/reset', { all: true })
+    ok((await adm('GET', '/events/nope')).status === 404, 'описание: неизвестное событие 404')
     r = await adm('GET', '/log'); ok(['event:set', 'event:start', 'event:end', 'event:extend'].every(k => r.log.some(x => x.action === k)), 'журнал: действия по событиям')
     ok((await adm('GET', '/events', null, 'wrong')).status === 403, 'события без токена закрыты')
     await adm('POST', '/events/set', { id: e0.id, startAt: null, endAt: null, shopEndAt: null })
