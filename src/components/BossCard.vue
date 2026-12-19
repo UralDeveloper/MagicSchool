@@ -28,7 +28,7 @@ const fmt = r => r[0] + '–' + r[1]
     <div class="row" style="cursor:pointer" @click="open = !open">
       <div class="bpic" :class="'z-' + b.z"><img v-if="pic('boss-' + id)" :src="pic('boss-' + id)" draggable="false"><span v-else>{{ b.e }}</span></div>
       <div class="col">
-        <div class="row sp"><b>👑 {{ b.n }}</b><span class="tag">{{ low ? '🔒 ' : '' }}босс</span></div>
+        <div class="row sp"><b><GI n="ui-boss" :s="20" fb="👑" /> {{ b.n }}</b><span class="tag">{{ low ? '🔒 ' : '' }}босс</span></div>
         <div class="mut">❤️ {{ st.hp }} · урон {{ st.atk[0] }}–{{ st.atk[1] }} · {{ b.mech.map(mechText)[0] }}</div>
         <div class="mut">⏳ исчезнет через {{ dh(left) }} · дальше: {{ nextB.e }} {{ nextB.n }}</div>
       </div>
