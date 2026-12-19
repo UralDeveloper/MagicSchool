@@ -60,7 +60,7 @@ ok(Q.weeklyList(6).some(q => q.kind === 'duel') && !Q.weeklyList(6).some(q => q.
 /* миграция */
 { const old = mk({ lvl: 3 }); old.stats.lessons = 40; const raw = JSON.parse(JSON.stringify(old)); delete raw.q
   const S = E.migrate(raw, T0); ok(S.q && S.q.last.lessons === 40 && !Object.keys(S.q.dp).length, 'старое сохранение: отсчёт с текущих счётчиков, без задним числом')
-  const g = S.gold; run(S, 'ackNews', ['x']); ok(S.gold === g, 'после миграции награды не выдаются')
+  run(S, 'ackNews', ['x']); const g = S.gold; run(S, 'ackNews', ['x']); ok(S.gold === g && !S.q.dd.length, 'после миграции награды за задания не выдаются (достижения за старые счётчики — разово)')
   const M = E.migrate(JSON.parse(JSON.stringify(S)), T0); ok(JSON.stringify(M.q) === JSON.stringify(S.q), 'миграция повторно безопасна')
   const bad = E.migrate({ ...JSON.parse(JSON.stringify(S)), q: { day: 'x', wk: null, dp: { lesson: -5, hack: 9, brew: 1e12 }, wp: [], dd: ['d_a', 'd_a', 5, '<b>', 'd_b', 'd_c', 'd_d', 'd_e', 'd_f', 'd_g'], wd: 'oops', last: { lessons: -1, wins: 'a' } } }, T0)
   ok(bad.q.day === Q.dayOfQ(T0) && bad.q.dp.lesson === undefined && bad.q.dp.hack === undefined && bad.q.dp.brew === 99999, 'мусорные счётчики вычищены')

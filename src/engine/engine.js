@@ -1,6 +1,7 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
 import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, LESSON_CD, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats } from '../data.js'
+import { ACH, achRank, achGold, achGems, besList, BES_GOLD } from '../achievements.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 import { Q_DONE, dailyList, weeklyList, dailyReward, dailyBonus, weeklyReward, weeklyBonus, dayOfQ, weekOfQ } from '../quests.js'
 
@@ -18,7 +19,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), q: defaultQuests(now)
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), q: defaultQuests(now), ach: {}, bes: {}
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -37,8 +38,8 @@ export function migrate(raw, now = Date.now()) {
   S.equip = cleanEquip(S.equip); S.gear = (Array.isArray(S.gear) ? S.gear : []).map(cleanInst).filter(Boolean)
   if (!(raw && raw.equip)) for (const u of UNLOCKS) if (u.id.startsWith('gear:') && unlocked(S, u)) S.guide.seen[u.id] = true   // старичкам не показываем уже доступное снаряжение
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
-  S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 20); if (!S.titles.includes(S.ttl)) S.ttl = ''
-  S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss)
+  S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 200); if (!S.titles.includes(S.ttl)) S.ttl = ''
+  S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); cleanAch(S)
   S.q = cleanQuests(raw && raw.q, S.stats, now)
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
   for (const id of Object.keys(S.biz)) {   // бизнес: уровень не выше BIZ_MAX, за лишние уровни возвращается половина затрат
@@ -337,7 +338,7 @@ function winFight(S, f) {
     if (m.title && has(COS_TITLES, m.title) && !S.titles.includes(m.title)) { S.titles.push(m.title); loot.title = m.title; got.push('титул «' + COS_TITLES[m.title].n + '»') }
     if (S.boss) S.boss.res = 'win'
   }
-  S.luck = false; addGold(S, g); gainXp(S, m.xp); S.stats.wins++
+  S.luck = false; addGold(S, g); gainXp(S, m.xp); S.stats.wins++; { const bk = m.boss ? 'boss_' + m.id : m.id; S.bes[bk] = (S.bes[bk] || 0) + 1 }
   f.over = 'win'; f.loot = loot; f.reward = '+' + g + ' 🪙, +' + m.xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
 }
 function loseFight(S, f) {
@@ -574,10 +575,10 @@ const A = {
     if (S.name) return err('Герой уже создан')
     if (!has(FAC, fac) || typeof name !== 'string') return err('Неверные данные')
     const n = name.replace(/[\u0000-\u001f<>&"]/g, '').trim().slice(0, 16) || 'Волшебник'
-    Object.assign(S, newState(n, fac, NOW)); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
+    Object.assign(S, newState(n, fac, NOW), { ach: S.ach || {}, bes: S.bes || {} }); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
   },
   ackNews(S, W, id) { if (typeof id !== 'string') return err('Неверные данные'); S.guide.news = S.guide.news.filter(x => x !== id) },
-  reset(S) { for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW)) },
+  reset(S) { const { ach, bes } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW), { ach, bes }) },
   lesson(S, W, k, t) {
     if (!has(SK, k) || !has(LESSONS, t)) return err('Неверные данные')
     const c = LESSONS[t], l = S.sk[k].l, ck = k + '_' + t
@@ -920,7 +921,7 @@ export function act(S, W, name, args, ctx) {
       if (S.name) { regenAll(S, NOW); tickOrders(S, NOW, RNG) }
       A[name](S, W, ...args)
       questSync(S, NOW)
-      checkGuide(S)
+      checkGuide(S); checkAch(S)
       snapArena(S, W, ME)
     }
   } catch (e) { OUT.failed = true; OUT.toasts.push('Ошибка действия'); console.error('act', name, e) }
@@ -982,4 +983,38 @@ function questPay(S, prog, done, list, rw, bonus, label) {
       toast('🎁 Все ' + Q_DONE + ' задания выполнены!' + s)
     }
   }
+}
+
+/* ---------- достижения и бестиарий ---------- */
+// S.ach: { категория: ранг 0..5, b_<монстр>: 1 (награда за 25 побед) | 2 (титул за 50) }; S.bes: { монстр: побед }. Не сбрасываются при новом герое.
+function cleanAch(S) {
+  const a = {}, bes = {}, keys = new Set(besList().map(m => m.key))
+  if (S.ach && typeof S.ach === 'object') for (const k of Object.keys(S.ach)) {
+    const v = S.ach[k]
+    if (ACH.some(x => x.id === k)) { if (Number.isInteger(v) && v > 0) a[k] = Math.min(5, v) }
+    else if (k.startsWith('b_') && keys.has(k.slice(2)) && (v === 1 || v === 2)) a[k] = v
+  }
+  if (S.bes && typeof S.bes === 'object') for (const k of Object.keys(S.bes)) if (keys.has(k) && Number.isInteger(S.bes[k]) && S.bes[k] > 0) bes[k] = Math.min(S.bes[k], 1e6)
+  S.ach = a; S.bes = bes
+}
+function addTitle(S, id) { if (has(COS_TITLES, id) && !S.titles.includes(id)) S.titles.push(id) }
+// выдача ещё не полученных рангов; каждый ранг один раз, у старых игроков — при первом пересчёте (сводным тостом)
+function checkAch(S) {
+  if (!S.name || !S.ach) return
+  const msgs = []
+  for (const a of ACH) {
+    const r = achRank(S, a), had = S.ach[a.id] || 0
+    for (let k = had + 1; k <= r; k++) {
+      S.ach[a.id] = k; S.gold += achGold(k); const gm = achGems(k); if (gm) S.gems += gm
+      if (k === 5) addTitle(S, 'ta_' + a.id)
+      msgs.push(a.e + ' ' + a.n + ', ранг ' + k + ': +' + achGold(k) + ' 🪙' + (gm ? ' +' + gm + ' 💎' : '') + (k === 5 ? ', титул «' + a.t + '»' : ''))
+    }
+  }
+  for (const m of besList()) {
+    const n = S.bes[m.key] || 0, key = 'b_' + m.key
+    if (n >= 25 && !S.ach[key]) { S.ach[key] = 1; S.gold += BES_GOLD; msgs.push(m.e + ' Бестиарий «' + m.n + '»: +' + BES_GOLD + ' 🪙') }
+    if (n >= 50 && S.ach[key] < 2) { S.ach[key] = 2; addTitle(S, 'tm_' + m.key); msgs.push(m.e + ' Бестиарий «' + m.n + '»: титул «' + COS_TITLES['tm_' + m.key].n + '»') }
+  }
+  if (msgs.length > 3) toast('🏅 Получено достижений: ' + msgs.length + ', награды начислены')
+  else for (const t of msgs) toast('🏅 ' + t)
 }
