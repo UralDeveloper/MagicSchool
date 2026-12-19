@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useGame } from '../store'
 import { ITEMS, RECIPES } from '../data'
-import { LAST_CHANGE } from '../changelog.js'
+import { LAST_CHANGE, VERSION } from '../changelog.js'
 const newCl = computed(() => Number(localStorage.getItem('ms_cl_seen') || 0) < LAST_CHANGE)
 import { fmt } from '../utils'
 import Avatar from '../components/Avatar.vue'
@@ -24,7 +24,7 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
   </div>
   <HeroGear v-if="sub === 'hero'" />
   <template v-else>
-  <div class="card row sp"><div><h3><Icon name="scroll" :size="24" /> Обновления <i v-if="newCl" class="gdot" style="position:static;display:inline-block;margin-left:4px"></i></h3><div class="mut">Что нового вышло в игре</div></div><button class="btn y" @click="g.modal = { type: 'changelog' }">Открыть</button></div>
+  <div class="card row sp"><div><h3><Icon name="scroll" :size="24" /> Обновления <i v-if="newCl" class="gdot" style="position:static;display:inline-block;margin-left:4px"></i></h3><div class="mut">Версия {{ VERSION }} · что нового вышло</div></div><button class="btn y" @click="g.modal = { type: 'changelog' }">Открыть</button></div>
   <div class="card row sp"><div><h3><Icon name="book" :size="24" /> Альманах</h3><div class="mut">Где добыть травы, материалы, зелья и снаряжение</div></div><button class="btn y" @click="g.modal = { type: 'almanac' }">Открыть</button></div>
   <div class="card row sp"><div><h3><Icon name="gift" :size="24" /> Ежедневный бонус</h3><div class="mut">Серия: {{ S.streak }} дн.</div></div><button class="btn y" :disabled="done" @click="g.act('daily')">{{ done ? 'Получено' : 'Забрать' }}</button></div>
   <div class="card row sp"><div><h3><Icon name="energy" :size="24" /> Энергия</h3><div class="mut">+50 энергии за 3 <Icon name="diamond" :size="14" /></div></div><button class="btn g" @click="g.act('buyEnergy')">Купить</button></div>
