@@ -6,6 +6,7 @@ import { uid, rnd } from './utils'
 import { hap, tgUser } from './tg'
 import api from './api'
 import { FEATURES, featureOn } from './features'
+import { applyTuning } from './tuning'
 import { STEPS, NEWS, UNLOCK_BY_ID } from './guide'
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -27,7 +28,10 @@ export const useGame = defineStore('game', () => {
   const on = k => featureOn(features.value, k)
   const soon = k => (!on(k) && features.value && features.value[k + '_at']) || 0   // дата анонса (мс) или 0
   const announced = computed(() => Object.keys(FEATURES).filter(k => soon(k)).map(k => ({ key: k, name: FEATURES[k], at: soon(k) })))
-  const setFeatures = r => { if (r && r.features) features.value = r.features }
+  // настройки баланса от сервера: применяем только при смене версии (нет поля — данные как в коде)
+  let tuneV = null
+  const setTuning = r => { const t = r && r.tuning; if (t && typeof t === 'object' && t.v !== tuneV) { applyTuning(t.set || {}); tuneV = t.v } }
+  const setFeatures = r => { if (r && r.features) features.value = r.features; setTuning(r) }
   const steps = computed(() => STEPS.filter(s => !s.feature || on(s.feature)))
   const news = computed(() => S.guide.news.filter(id => { const f = (NEWS[id] || UNLOCK_BY_ID[id] || {}).feature; return !f || on(f) }))
   const banned = ref('')
@@ -180,7 +184,7 @@ export const useGame = defineStore('game', () => {
   }
   async function init() {
     if (api.remote) {
-      try { const r = await api.state(); skew = r.now - Date.now(); apply(r.state); lots.value = r.lots; setFeatures(r); r.toasts.forEach(toast) }
+      try { const r = await api.state(); setTuning(r); skew = r.now - Date.now(); apply(r.state); lots.value = r.lots; setFeatures(r); r.toasts.forEach(toast) }
       catch (e) { if (e.status === 403) banned.value = e.message || 'Доступ закрыт'; else toast(e.status === 401 ? 'Не удалось войти — откройте игру из бота' : 'Сервер недоступен') }
       loading.value = false
       setInterval(poll, 4000)

@@ -4,6 +4,7 @@
 import crypto from 'node:crypto'
 import { ITEMS, EQUIP, BOSSES, BOSS_MS, bossSlot, bossOf } from '../src/data.js'
 import { FEATURES } from '../src/features.js'
+import { applyTuning, checkChanges, cleanMap, buildCatalog, currentTuning, tuningVersion, paramInfo, pathOk, TuningError } from '../src/tuning.js'
 
 const ADMIN_TOKEN = process.env.MAGIC_ADMIN_TOKEN || ''
 
@@ -12,6 +13,7 @@ export function createAdmin({ db, E, getPlayer, persist, touch, getW, cache, sta
 CREATE TABLE IF NOT EXISTS config(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS bans(tg_id INTEGER PRIMARY KEY, reason TEXT, ts INTEGER, by TEXT);
 CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, actor TEXT, action TEXT, target TEXT, detail TEXT);`)
+  db.exec('CREATE TABLE IF NOT EXISTS tuning(id INTEGER PRIMARY KEY CHECK(id=1), v TEXT)')
   const cfgGet = db.prepare('SELECT v FROM config WHERE k=?'), cfgSet = db.prepare('INSERT INTO config(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v')
   const readCfg = (k, def) => { try { const r = cfgGet.get(k); return r ? JSON.parse(r.v) : def } catch { return def } }
 
@@ -40,6 +42,12 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
     return out
   }
 
+  /* ---- настройки баланса (tuning): одна запись JSON {путь: значение}; применяются к данным игры сразу и при старте ---- */
+  let tun = {}, tunPack = { v: '', set: {} }
+  const tunSet = map => { tun = applyTuning(map); tunPack = { v: tuningVersion(tun), set: { ...tun } } }
+  try { const r = db.prepare('SELECT v FROM tuning WHERE id=1').get(); tunSet(cleanMap(r ? JSON.parse(r.v) : {})) } catch (e) { console.error('tuning', e.message) }
+  const tunSave = () => db.prepare('INSERT INTO tuning(id,v) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET v=excluded.v').run(JSON.stringify(tun))
+
   /* ---- журнал ---- */
   const logIns = db.prepare('INSERT INTO admin_log(ts,actor,action,target,detail) VALUES(?,?,?,?,?)')
   const log = (actor, action, target, detail) => logIns.run(Date.now(), String(actor || 'admin').slice(0, 40), action, target == null ? '' : String(target), detail ? JSON.stringify(detail).slice(0, 500) : '')
@@ -55,6 +63,7 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
   class Bad extends Error {}
   const int = (v, min, max, name) => { if (!Number.isInteger(v) || v < min || v > max) throw new Bad('Неверное значение: ' + name); return v }
   const text = (s, max) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, max)
+  const gift = (S, b, what) => { if (b.mail) { S.inbox.push('🎁 Вам выдано: ' + what + (b.note ? '. ' + text(b.note, 100) : '')); if (S.inbox.length > 20) S.inbox.shift() } }
   const OPS = {
     setGold: (S, b) => { S.gold = int(b.value, 0, 1e12, 'золото') },
     setGems: (S, b) => { S.gems = int(b.value, 0, 1e9, 'алмазы') },
@@ -62,11 +71,14 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
     giveItem: (S, b) => {
       if (typeof b.id !== 'string' || !Object.prototype.hasOwnProperty.call(ITEMS, b.id)) throw new Bad('Нет такого предмета')
       const n = int(b.qty ?? 1, 1, 9999, 'количество'); S.inv[b.id] = (S.inv[b.id] || 0) + n
+      gift(S, b, ITEMS[b.id].e + ' ' + ITEMS[b.id].n + ' ×' + n)
     },
     giveGear: (S, b) => {
       if (typeof b.id !== 'string' || !Object.prototype.hasOwnProperty.call(EQUIP, b.id)) throw new Bad('Нет такого снаряжения')
-      if (S.gear.length >= E.gearCap(S)) throw new Bad('Сумка снаряжения полна')
-      S.gear.push({ id: b.id, up: 0 })
+      const n = int(b.qty ?? 1, 1, 50, 'количество')
+      if (S.gear.length + n > E.gearCap(S)) throw new Bad('Сумка снаряжения полна')
+      for (let i = 0; i < n; i++) S.gear.push({ id: b.id, up: 0 })
+      gift(S, b, EQUIP[b.id].e + ' ' + EQUIP[b.id].n + (n > 1 ? ' ×' + n : ''))
     },
     resetHero: S => { for (const k of Object.keys(S)) delete S[k]; Object.assign(S, E.newState('', 'fire', Date.now())) }
   }
@@ -111,7 +123,7 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
           if (!Object.prototype.hasOwnProperty.call(OPS, b.op)) throw new Bad('Неизвестная операция')
           const S = getPlayer(id); if (!S.name && b.op !== 'resetHero') throw new Bad('У игрока нет героя')
           OPS[b.op](S, b); touch(id); persist(id)
-          log(actor, 'edit:' + b.op, id, { value: b.value, id: b.id, qty: b.qty })
+          log(actor, 'edit:' + b.op, id, { value: b.value, id: b.id, qty: b.qty, mail: b.mail ? 1 : undefined })
           return out(200, { ok: true, info: row(id) })
         }
         if (act === 'ban') { const reason = text(b.reason, 120); bans.set(id, reason); db.prepare('INSERT INTO bans(tg_id,reason,ts,by) VALUES(?,?,?,?) ON CONFLICT(tg_id) DO UPDATE SET reason=excluded.reason, ts=excluded.ts, by=excluded.by').run(id, reason, now, actor); log(actor, 'ban', id, { reason }); return out(200, { ok: true }) }
@@ -150,12 +162,36 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
         const lim = Math.min(200, +sp.get('limit') || 50)
         return out(200, { log: db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?').all(lim) })
       }
-      if (rest === '/catalog' && req.method === 'GET') return out(200, { items: Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, v.n])), gear: Object.fromEntries(Object.entries(EQUIP).map(([k, v]) => [k, v.n])) })
+      if (rest === '/names' && req.method === 'GET') return out(200, { items: Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, v.n])), gear: Object.fromEntries(Object.entries(EQUIP).map(([k, v]) => [k, v.n])) })
+      if (rest === '/catalog' && req.method === 'GET') {
+        const cat = sp.get('cat') || undefined
+        if (cat && !['items', 'monsters', 'equip', 'bosses', 'spells', 'shops'].includes(cat)) throw new Bad('Неизвестный раздел')
+        return out(200, buildCatalog(tun, cat))
+      }
+      if (rest === '/tuning' && req.method === 'GET') return out(200, { v: tunPack.v, set: tun, count: Object.keys(tun).length, params: Object.keys(tun).map(k => ({ ...paramInfo(k), cur: tun[k] })) })
+      if (rest === '/tuning/set' && req.method === 'POST') {
+        const changes = Array.isArray(b.changes) ? b.changes : [{ path: b.path, value: b.value }]
+        const next = checkChanges(tun, changes), old = tun
+        tunSet(next); tunSave()
+        for (const c of changes) { const was = Object.prototype.hasOwnProperty.call(old, c.path) ? old[c.path] : paramInfo(c.path).def; log(actor, 'tuning:set', c.path, { was, now: c.value, label: paramInfo(c.path).label }) }
+        return out(200, { ok: true, v: tunPack.v, count: Object.keys(tun).length })
+      }
+      if (rest === '/tuning/reset' && req.method === 'POST') {
+        if (b.all === true) {
+          const n = Object.keys(tun).length; tunSet({}); tunSave(); log(actor, 'tuning:reset', 'all', { count: n })
+        } else {
+          const paths = Array.isArray(b.paths) ? b.paths : [b.path]
+          if (!paths.length || paths.length > 200 || !paths.every(pathOk)) throw new Bad('Неизвестный параметр')
+          const next = { ...tun }; for (const p of paths) { if (Object.prototype.hasOwnProperty.call(next, p)) { log(actor, 'tuning:reset', p, { was: next[p], now: paramInfo(p).def }); delete next[p] } }
+          tunSet(next); tunSave()
+        }
+        return out(200, { ok: true, v: tunPack.v, count: Object.keys(tun).length })
+      }
       return out(404, { error: 'not found' })
     } catch (e) {
-      if (e instanceof Bad) return out(400, { error: e.message })
+      if (e instanceof Bad || e instanceof TuningError) return out(400, { error: e.message })
       console.error('admin', e); return out(500, { error: 'server' })
     }
   }
-  return { handle, avail, featuresFor, banMessage, enabled: !!ADMIN_TOKEN }
+  return { handle, avail, featuresFor, banMessage, tuningPack: () => tunPack, enabled: !!ADMIN_TOKEN }
 }

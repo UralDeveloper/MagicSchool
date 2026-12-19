@@ -78,7 +78,7 @@ const send = (res, code, obj, origin) => {
 }
 const body = req => new Promise((ok, no) => { let s = ''; req.on('data', c => { s += c; if (s.length > 1e5) { req.destroy(); no(new Error('big')) } }); req.on('end', () => ok(s)); req.on('error', no) })
 const lastAct = new Map()
-const packState = (S, me) => ({ state: S, lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me) })
+const packState = (S, me) => ({ state: S, lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tuning: admin.tuningPack() })
 
 http.createServer(async (req, res) => {
   const origin = ORIGINS.includes(req.headers.origin) ? req.headers.origin : ORIGINS[0]
@@ -113,7 +113,7 @@ http.createServer(async (req, res) => {
       const inbox = S.name ? E.takeInbox(S) : []
       const r = E.act(S, W, String(b.name), b.args || [], ctxFor(me))
       persist(me)
-      return send(res, 200, { ...r, toasts: [...inbox, ...r.toasts], lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me) }, origin)
+      return send(res, 200, { ...r, toasts: [...inbox, ...r.toasts], lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tv: admin.tuningPack().v }, origin)
     }
     if (path === '/api/top') {
       const top = q.top.all().map(({ tg_id, ...r }) => ({ ...r, me: tg_id === me }))

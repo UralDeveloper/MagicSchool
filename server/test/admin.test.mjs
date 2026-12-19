@@ -47,7 +47,7 @@ try {
   ok((await adm('POST', '/player/' + a + '/edit', { op: 'hack', value: 1 })).status === 400, 'неизвестная операция отклонена')
   ok((await adm('POST', '/player/' + a + '/edit', { op: 'giveItem', id: 'moon', qty: 5 })).ok, 'giveItem')
   r = await game(a, 'GET', '/api/state'); ok(r.state.inv.moon >= 7, 'предмет выдан')
-  const gid = Object.keys((await adm('GET', '/catalog')).gear)[0]
+  const gid = Object.keys((await adm('GET', '/names')).gear)[0]
   ok((await adm('POST', '/player/' + a + '/edit', { op: 'giveGear', id: gid })).ok, 'giveGear')
   r = await game(a, 'GET', '/api/state'); ok(r.state.gear.some(g => g.id === gid), 'снаряжение выдано')
   // рассылка
