@@ -165,7 +165,7 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
       if (rest === '/names' && req.method === 'GET') return out(200, { items: Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, v.n])), gear: Object.fromEntries(Object.entries(EQUIP).map(([k, v]) => [k, v.n])) })
       if (rest === '/catalog' && req.method === 'GET') {
         const cat = sp.get('cat') || undefined
-        if (cat && !['items', 'monsters', 'equip', 'bosses', 'spells', 'shops'].includes(cat)) throw new Bad('Неизвестный раздел')
+        if (cat && !['items', 'monsters', 'equip', 'bosses', 'spells', 'shops', 'school'].includes(cat)) throw new Bad('Неизвестный раздел')
         return out(200, buildCatalog(tun, cat))
       }
       if (rest === '/tuning' && req.method === 'GET') return out(200, { v: tunPack.v, set: tun, count: Object.keys(tun).length, params: Object.keys(tun).map(k => ({ ...paramInfo(k), cur: tun[k] })) })

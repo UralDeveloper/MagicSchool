@@ -32,7 +32,7 @@ const DAY = 864e5
   run(S, 'lesson', ['spell', 'exam'], T0 + 48 * 36e5, () => 0); ok(S.gems === g0 + 2 && S.att.spell5 === true, 'аттестация на 5 уровне: +2 алмаза')
   S.sk.spell.l = 5; S.energy = 100; S.et = T0 + 96 * 36e5; const g = S.gems
   run(S, 'lesson', ['spell', 'exam'], T0 + 96 * 36e5, () => 0); ok(S.gems === g, 'повторная аттестация алмаз не даёт')
-  ok(Math.min(D.EXAM_MAX, 0.5 + 0.05 * 20) === 0.9, 'шанс экзамена не выше 90%') }
+  ok(Math.min(D.SCHOOL.examMax, 0.5 + 0.05 * 20) === 0.9, 'шанс экзамена не выше 90%') }
 
 /* бизнес: доход в час, накопление до 8 часов, уровень не выше 10 */
 { const S = mk({ gold: 1e9, lvl: 10, energy: 100 })

@@ -2,7 +2,8 @@
 // Правки задаются путями вида 'monsters.wolf.hp' и применяются мутацией объектов data.js; значения по умолчанию снимаются один раз
 // при первом обращении (до любых правок), поэтому параметр или всё можно сбросить. Шансы в API/настройках — в процентах (0–100),
 // в коде данных остаются долями (0.7). Пустые настройки = баланс идентичен коду.
-import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS } from './data.js'
+import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM } from './data.js'
+import { STEPS } from './guide.js'
 
 export class TuningError extends Error {}
 
@@ -17,7 +18,7 @@ function build() {
   const reg = new Map(), ents = []
   const field = (path, obj, key, label, t, min, max, extra = {}) => {
     if (obj[key] === undefined || typeof obj[key] !== 'number') return null
-    const raw = obj[key], def = t === 'pct' ? r2(raw * 100) : raw
+    const raw = obj[key], mul = extra.mul || 1, def = t === 'pct' ? r2(raw * 100) : mul !== 1 ? r2(raw / mul) : raw
     const f = { path, obj, key, raw, def, label, t, min, max, ...extra }
     reg.set(path, f); return f
   }
@@ -97,7 +98,77 @@ function build() {
     const p = 'arenashop.' + id
     ent(id, 'shop', 'shops', (RECIPES[o.item] || MATS[o.item] || { n: o.item }).n + ' ×' + o.qty, (RECIPES[o.item] || MATS[o.item] || {}).e || '🎟️', 'Магазин арены', [field(p + '.tok', o, 'tok', 'Цена, жетоны', 'int', 0, 1e6), field(p + '.qty', o, 'qty', 'Количество', 'int', 1, 999)])
   }
+  schoolEntities(field, pair, ent)
   REG = reg; ENT = ents
+}
+
+/* ---- раздел «Школа»: занятия, навыки, прогрессия героя, регенерация, факультеты, бонусы и награды (cat 'school') ---- */
+function schoolEntities(field, pair, ent) {
+  const C = 'school', Sc = SCHOOL, pre = 'school.'
+  const f = (path, obj, key, label, t, min, max, g, extra) => field(pre + path, obj, key, label, t, min, max, { g, ...extra })
+  /* занятия: таблица тип × (энергия, золото, опыт, перезарядка) */
+  for (const [t, c] of Object.entries(LESSONS)) {
+    const p = 'lesson.' + t
+    ent(t, 'lesson', C, c[3], t === 'lec' ? '📖' : t === 'prac' ? '✍️' : '🎓', 'Занятия', [
+      f(p + '.en', c, 0, 'Энергия', 'int', 0, 1000, 'Цена'), f(p + '.gold', c, 1, 'Золото', 'int', 0, 1e7, 'Цена'), f(p + '.xp', c, 2, 'Опыт навыка', 'int', 0, 1e5, 'Награда'),
+      LESSON_CD[t] !== undefined ? f(p + '.cd', LESSON_CD, t, 'Перезарядка, ч (на каждый навык)', 'num', 0, 720, 'Перезарядка', { mul: 36e5 }) : null], { order: 1 })
+  }
+  ent('exam_rules', 'rules', C, 'Правила экзамена и аттестации', '📝', 'Занятия', [
+    f('exam.base', Sc, 'examBase', 'Шанс экзамена: базовый, %', 'pct', 0, 100, 'Шанс экзамена'), f('exam.per', Sc, 'examPer', 'Шанс экзамена: + за уровень навыка, %', 'pct', 0, 100, 'Шанс экзамена'),
+    f('exam.max', Sc, 'examMax', 'Шанс экзамена: потолок, %', 'pct', 0, 100, 'Шанс экзамена'), f('exam.fail', Sc, 'examFail', 'Опыт навыка при провале', 'int', 0, 1e5, 'Шанс экзамена'),
+    f('att.step', Sc, 'attStep', 'Аттестация: каждый N-й уровень навыка', 'int', 1, 100, 'Аттестация'), f('att.gems', Sc, 'attGems', 'Аттестация: алмазы', 'int', 0, 1000, 'Аттестация'),
+    f('att.gold', Sc, 'attGold', 'Аттестация: золото за уровень отметки', 'int', 0, 1e5, 'Аттестация')], { order: 2, desc: 'Шанс экзамена = min(потолок, базовый + уровень навыка × за уровень). Аттестация выдаётся один раз за отметку при удачном экзамене.' })
+  /* навыки */
+  for (const [k, o] of Object.entries(SK)) ent(k, 'skill', C, o.n, o.e, 'Навыки', [f('skill.' + k + '.need', o, 'need', 'Опыта до след. уровня = уровень навыка × это число', 'int', 1, 1e5, 'Рост')], { desc: o.d, order: 1 })
+  ent('skill_actions', 'rules', C, 'Опыт навыков за действия', '⚡', 'Навыки', [
+    f('act.cast', Sc, 'xpCast', 'Заклинание в бою: опыт', 'int', 0, 1e4, 'Заклинания'), f('act.gather', Sc, 'xpGather', 'Добыча в зоне: опыт травничества', 'int', 0, 1e4, 'Травничество'),
+    f('act.harvest', Sc, 'xpHarvest', 'Сбор урожая: опыт, база', 'int', 0, 1e4, 'Травничество'), f('act.harvestLvl', Sc, 'xpHarvestLvl', 'Сбор урожая: + за уровень травы', 'int', 0, 1e4, 'Травничество'),
+    f('act.brew', Sc, 'xpBrew', 'Варка (забрать зелье/свиток): опыт, база', 'int', 0, 1e4, 'Варка'), f('act.brewLvl', Sc, 'xpBrewLvl', 'Варка: + за уровень рецепта', 'int', 0, 1e4, 'Варка')], { order: 2 })
+  /* прогрессия героя */
+  ent('hero', 'rules', C, 'Уровень героя', '⭐', 'Прогрессия', [
+    f('hero.xpBase', Sc, 'xpBase', 'Опыт до уровня: база', 'int', 0, 1e6, 'Опыт до следующего уровня = база + уровень × за уровень'), f('hero.xpPer', Sc, 'xpPer', 'Опыт до уровня: за уровень', 'int', 1, 1e6, 'Опыт до следующего уровня = база + уровень × за уровень'),
+    f('hero.lvlGems', Sc, 'lvlGems', 'Алмазы за уровень', 'int', 0, 1000, 'Награда за уровень'), f('hero.lvlEnergy', Sc, 'lvlEnergy', 'Энергия за уровень', 'int', 0, 1e4, 'Награда за уровень'),
+    f('hero.lvlHeal', Sc, 'lvlHeal', 'Здоровье и мана за уровень, % от максимума', 'pct', 0, 100, 'Награда за уровень'), f('hero.lvlFull', Sc, 'lvlFull', 'Полное восстановление на каждом N-м уровне', 'int', 1, 100, 'Награда за уровень'),
+    f('hero.titleStep', Sc, 'titleStep', 'Новый титул каждые N уровней', 'int', 1, 100, 'Титулы')], { order: 1 })
+  ent('maxima', 'rules', C, 'Максимумы по уровню', '📊', 'Прогрессия', [
+    f('max.enBase', Sc, 'enBase', 'Энергия: на 1 уровне', 'int', 1, 1e5, 'Энергия'), f('max.enPer', Sc, 'enPer', 'Энергия: за уровень героя', 'int', 0, 1e4, 'Энергия'),
+    f('max.hpBase', Sc, 'hpBase', 'Здоровье: на 1 уровне', 'int', 1, 1e6, 'Здоровье'), f('max.hpPer', Sc, 'hpPer', 'Здоровье: за уровень героя', 'int', 0, 1e5, 'Здоровье'),
+    f('max.mpBase', Sc, 'mpBase', 'Мана: база', 'int', 0, 1e6, 'Мана'), f('max.mpPer', Sc, 'mpPer', 'Мана: за уровень заклинаний', 'int', 0, 1e5, 'Мана')], { order: 2 })
+  ent('start', 'rules', C, 'Новый герой', '🧙', 'Прогрессия', [
+    f('start.gold', Sc, 'startGold', 'Золото', 'int', 0, 1e8, 'Стартовые значения'), f('start.gems', Sc, 'startGems', 'Алмазы', 'int', 0, 1e5, 'Стартовые значения'), f('start.energy', Sc, 'startEnergy', 'Энергия', 'int', 0, 1e5, 'Стартовые значения'),
+    f('start.hp', Sc, 'startHp', 'Здоровье', 'int', 1, 1e6, 'Стартовые значения'), f('start.mp', Sc, 'startMp', 'Мана', 'int', 0, 1e6, 'Стартовые значения'), f('start.plots', Sc, 'startPlots', 'Грядок', 'int', 1, 10, 'Стартовые значения'),
+    f('start.moon', Sc, 'startMoon', 'Лунный цветок, шт.', 'int', 0, 999, 'Стартовые значения'), f('start.dew', Sc, 'startDew', 'Роса, шт.', 'int', 0, 999, 'Стартовые значения')], { order: 3, desc: 'Применяется к героям, созданным после правки. Здоровье и мана ограничиваются максимумом.' })
+  const bag = f('lim.bag', Sc, 'bag', 'Сумка снаряжения: слотов', 'int', 1, 500, 'Склад и грядки'), step = f('lim.bagStep', Sc, 'bagStep', 'Расширение сумки за алмазы: слотов за покупку', 'int', 1, 100, 'Склад и грядки')
+  const pg = f('lim.plotsGold', Sc, 'plotsGold', 'Грядок: максимум за золото', 'int', 1, 20, 'Склад и грядки'), pm = f('lim.plotsMax', Sc, 'plotsMax', 'Грядок: максимум всего (с алмазами)', 'int', 1, 20, 'Склад и грядки')
+  pair(pg, pm)
+  ent('limits', 'rules', C, 'Сумка и грядки', '🎒', 'Прогрессия', [bag, step, pg, pm], { order: 4 })
+  /* регенерация */
+  ent('regen', 'rules', C, 'Восстановление', '⏳', 'Регенерация', [
+    f('regen.en', REGEN, 'en', 'Энергия: секунд на 1 единицу', 'num', 1, 3600, 'Интервал', { mul: 1000 }), f('regen.hp', REGEN, 'hp', 'Здоровье: секунд на 1 единицу', 'num', 0.1, 3600, 'Интервал', { mul: 1000 }),
+    f('regen.mp', REGEN, 'mp', 'Мана: секунд на 1 единицу', 'num', 0.1, 3600, 'Интервал', { mul: 1000 })], { desc: 'Воздух ускоряет восстановление энергии (см. «Факультеты»).' })
+  /* факультеты */
+  const fp = (id, key, label, max) => f('fac.' + id + '.' + key, FAC[id], key, label, 'pct', 0, max, 'Бонус')
+  ent('fire', 'faculty', C, FAC.fire.n, FAC.fire.e, 'Факультеты', [fp('fire', 'xp', 'Прирост опыта заклинаний, %', 500)])
+  ent('water', 'faculty', C, FAC.water.n, FAC.water.e, 'Факультеты', [fp('water', 'xp', 'Прирост опыта зельеварения, %', 500)])
+  ent('earth', 'faculty', C, FAC.earth.n, FAC.earth.e, 'Факультеты', [fp('earth', 'grow', 'Трава растёт быстрее на, %', 90), fp('earth', 'herbXp', 'Прирост опыта травничества за сбор, %', 500)])
+  ent('air', 'faculty', C, FAC.air.n, FAC.air.e, 'Факультеты', [fp('air', 'regen', 'Энергия восстанавливается быстрее на, %', 90)])
+  /* бонусы и награды */
+  ent('daily', 'rules', C, 'Ежедневный бонус', '🎁', 'Бонусы и награды', [
+    f('daily.gold', Sc, 'dailyGold', 'Золото: база', 'int', 0, 1e7, 'Награда'), f('daily.streak', Sc, 'dailyStreak', 'Золото: + за каждый день серии', 'int', 0, 1e6, 'Награда'), f('daily.gems', Sc, 'dailyGems', 'Алмазы', 'int', 0, 1000, 'Награда')], { order: 1, desc: 'Энергия восстанавливается полностью.' })
+  ent('gemtrade', 'rules', C, 'Энергия и обмен алмазов', '💎', 'Бонусы и награды', [
+    f('energy.gems', Sc, 'energyGems', 'Энергия за алмазы: цена, 💎', 'int', 0, 1000, 'Покупка энергии'), f('energy.amt', Sc, 'energyAmt', 'Энергия за алмазы: сколько даёт', 'int', 0, 1e5, 'Покупка энергии'),
+    f('energy.day', DAY_LIM, 'buyEnergy', 'Энергия за алмазы: покупок в сутки', 'int', 0, 100, 'Покупка энергии'),
+    f('gem.rate', Sc, 'gemRate', 'Курс: золота за 1 алмаз', 'int', 0, 1e6, 'Обмен алмазов'), f('gem.day', DAY_LIM, 'gemsToGold', 'Обмен: алмазов в сутки', 'int', 0, 1000, 'Обмен алмазов')], { order: 2 })
+  const eMin = f('ord.expMin', Sc, 'ordExpMin', 'Срок заказа: от, минут', 'int', 1, 10000, 'Срок'), eMax = f('ord.expMax', Sc, 'ordExpMax', 'Срок заказа: до, минут', 'int', 1, 10000, 'Срок'); pair(eMin, eMax)
+  ent('orders', 'rules', C, 'Заказы NPC', '📜', 'Бонусы и награды', [
+    f('ord.count', Sc, 'ordCount', 'Заказов одновременно', 'int', 1, 20, 'Количество'), f('ord.qty', Sc, 'ordQtyMax', 'Предметов в заказе: максимум (от 1)', 'int', 1, 50, 'Количество'),
+    f('ord.lvl', Sc, 'ordLvlAhead', 'Рецепты выше навыка на N уровней', 'int', 0, 50, 'Количество'),
+    f('ord.payMin', Sc, 'ordPayMin', 'Цена: минимум, × рыночной стоимости', 'num', 0, 100, 'Награда'), f('ord.paySpread', Sc, 'ordPaySpread', 'Цена: случайная добавка до, ×', 'num', 0, 100, 'Награда'),
+    f('ord.xpBase', Sc, 'ordXpBase', 'Опыт героя: база', 'int', 0, 1e5, 'Награда'), f('ord.xpQty', Sc, 'ordXpQty', 'Опыт героя: за предмет', 'int', 0, 1e5, 'Награда'), f('ord.rep', Sc, 'ordRep', 'Репутация за заказ', 'int', 0, 100, 'Награда'),
+    eMin, eMax, f('ord.reroll', Sc, 'rerollGems', 'Смена заказов: цена, 💎', 'int', 0, 1000, 'Смена')], { order: 3 })
+  for (const st of STEPS) { st.reward ||= {}; for (const k of ['gold', 'gems']) if (st.reward[k] === undefined) st.reward[k] = 0 }
+  for (const st of STEPS) ent(st.id, 'step', C, st.title, '📖', 'Бонусы и награды', [
+    f('guide.' + st.id + '.gold', st.reward, 'gold', 'Золото', 'int', 0, 1e7, 'Награда'), f('guide.' + st.id + '.gems', st.reward, 'gems', 'Алмазы', 'int', 0, 1000, 'Награда')], { order: 4, desc: st.text })
 }
 const reg = () => { if (!REG) build(); return REG }
 
@@ -140,7 +211,7 @@ export function cleanMap(m) {
 export function applyTuning(map) {
   const R = reg(), m = cleanMap(map)
   for (const [k, v] of [...applied]) if (!(k in m)) { const e = R.get(k); e.obj[e.key] = e.raw; applied.delete(k) }
-  for (const [k, v] of Object.entries(m)) { const e = R.get(k); e.obj[e.key] = e.t === 'pct' ? v / 100 : v; applied.set(k, v) }
+  for (const [k, v] of Object.entries(m)) { const e = R.get(k); e.obj[e.key] = e.t === 'pct' ? v / 100 : e.mul ? Math.round(v * e.mul) : v; applied.set(k, v) }
   return currentTuning()
 }
 export const resetTuning = () => applyTuning({})
@@ -159,7 +230,7 @@ export function buildCatalog(map = currentTuning(), cat) {
   const F = e => e && fv(e, map), D = list => list.map(d => ({ item: d.item, chance: F(d.chance), min: F(d.min), max: F(d.max) }))
   const entities = ENT.filter(x => !cat || x.cat === cat).map(x => {
     const o = { id: x.id, kind: x.kind, cat: x.cat, name: x.name, e: x.e, group: x.group, fields: x.fields.map(F) }
-    for (const k of ['sub', 'zone', 'desc', 'title', 'rarity', 'rarityName', 'slot', 'origin']) if (x[k] !== undefined) o[k] = x[k]
+    for (const k of ['sub', 'zone', 'desc', 'title', 'rarity', 'rarityName', 'slot', 'origin', 'order']) if (x[k] !== undefined) o[k] = x[k]
     if (x.drops) o.drops = D(x.drops).map(d => ({ ...d, ...nameOf(d.item) }))
     if (x.gearDrops) o.gearDrops = x.gearDrops.map(d => ({ item: d.item, chance: F(d.chance), ...nameOf(d.item) }))
     if (x.gather) o.gather = D(x.gather).map(d => ({ ...d, ...nameOf(d.item) }))

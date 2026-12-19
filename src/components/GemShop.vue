@@ -1,12 +1,12 @@
 <script setup>
 import { computed } from 'vue'
 import { useGame } from '../store'
-import { GEM_SHOP, GEM_SWAP, COS_TITLES, DAY_LIM, gemRate, gemCost } from '../data'
+import { GEM_SHOP, GEM_SWAP, COS_TITLES, DAY_LIM, SCHOOL, gemRate, gemCost } from '../data'
 import { gearCap, dayLeft } from '../engine/engine'
 const g = useGame(), S = g.S
 const rate = computed(() => gemRate())
 const swapLeft = computed(() => dayLeft(S, 'gemsToGold', DAY_LIM.gemsToGold, Date.now()))
-const list = Object.entries(GEM_SHOP).map(([id, o]) => ({ id, ...o }))
+const list = Object.entries(GEM_SHOP).map(([id, o]) => ({ id, ...o, get d() { return GEM_SHOP[id].d } }))
 const bought = id => (S.gb && S.gb[id]) || 0
 const left = o => o.max ? o.max - bought(o.id) : null
 const cost = o => gemCost(o, bought(o.id))
@@ -16,7 +16,7 @@ const lock = o => {
   if (o.day && dayLeft(S, o.id, o.day, Date.now()) < 1) return 'Завтра'
   if (o.g.energy && S.energy >= g.maxEn) return 'Полная'
   if (o.g.luck && S.luck) return 'Действует'
-  if (o.g.plot && S.plots.length >= 10) return 'Максимум'
+  if (o.g.plot && S.plots.length >= SCHOOL.plotsMax) return 'Максимум'
   return ''
 }
 const titles = computed(() => (S.titles || []).map(id => ({ id, n: COS_TITLES[id].n })))

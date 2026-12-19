@@ -6,7 +6,7 @@ import { CATS, entries, sources } from '../almanac.js'
 // клик по ингредиенту: переходим к ближайшему доступному месту, где его добыть (как из Альманаха)
 const fetchIng = id => { const e = CATS.flatMap(c => entries(c[0])).find(x => x.id === id && (x.cat === 'herb' || x.cat === 'mat')); if (!e) return; const rows = sources(g, e).filter(r => r.t), r = rows.find(r => !r.lock) || rows[0]; if (r) g.goTo(r.t) }
 import { useGame } from '../store'
-import { HERBS, RECIPES, ITEMS, SK, EQUIP, SLOTS, STAT, RARITY, gearStats } from '../data'
+import { HERBS, RECIPES, ITEMS, SK, EQUIP, SLOTS, STAT, RARITY, gearStats, SCHOOL } from '../data'
 import { tm } from '../utils'
 const g = useGame(), S = g.S
 const cap = computed(() => gearCap(g.S))
@@ -44,7 +44,7 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
         </template>
       </div>
     </div>
-    <button v-if="S.plots.length < 8" class="btn g" style="width:100%;margin-top:10px" @click="g.act('buyPlot')"><Icon name="add" :size="16" /> Грядка — {{ plotCost.toLocaleString('ru') }} <Icon name="pouch" :size="14" /></button>
+    <button v-if="S.plots.length < SCHOOL.plotsGold" class="btn g" style="width:100%;margin-top:10px" @click="g.act('buyPlot')"><Icon name="add" :size="16" /> Грядка — {{ plotCost.toLocaleString('ru') }} <Icon name="pouch" :size="14" /></button>
     <div class="mut" style="margin-top:8px">Новые травы открываются с ростом навыка «Травничество»</div>
   </template>
 
@@ -93,7 +93,7 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
   </template>
 
   <template v-else>
-    <div class="row sp" style="margin-bottom:8px"><span class="mut">Выполнено: {{ S.stats.orders }} · Репутация <Icon name="gold-star" :size="14" />{{ S.rep }}</span><button class="btn s g" @click="g.act('reroll')"><Icon name="refresh" :size="14" /> 1<Icon name="diamond" :size="14" /></button></div>
+    <div class="row sp" style="margin-bottom:8px"><span class="mut">Выполнено: {{ S.stats.orders }} · Репутация <Icon name="gold-star" :size="14" />{{ S.rep }}</span><button class="btn s g" @click="g.act('reroll')"><Icon name="refresh" :size="14" /> {{ SCHOOL.rerollGems }}<Icon name="diamond" :size="14" /></button></div>
     <div v-for="(o, i) in S.orders" :key="o.who + o.exp" class="card"><div class="row">
       <GI :n="o.id" :s="44" :fb="ITEMS[o.id].e" />
       <div class="col"><b>{{ ITEMS[o.id].n }} ×{{ o.qty }}</b>

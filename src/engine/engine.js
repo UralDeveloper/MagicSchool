@@ -1,6 +1,6 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
-import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, GEAR_BAG, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, LESSON_CD, BIZ_MAX, BIZ_HOURS, BIZ_UP, EXAM_MAX, ATTEST_GEMS, DAY_LIM, BAG_STEP, PLOT_MAX, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats } from '../data.js'
+import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, LESSON_CD, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats } from '../data.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
@@ -10,11 +10,12 @@ const rnd = (a, b) => a + Math.floor(RNG() * (b - a + 1))
 const uid = () => NOW.toString(36) + Math.floor(RNG() * 1e9).toString(36)
 
 /* ---------- состояние игрока ---------- */
+const startInv = () => { const o = {}; if (SCHOOL.startMoon > 0) o.moon = SCHOOL.startMoon; if (SCHOOL.startDew > 0) o.dew = SCHOOL.startDew; return o }
 export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
-  v: 2, name, fac, lvl: 1, xp: 0, gold: 120, gems: 20, energy: 60, et: now, rep: 0,
+  v: 2, name, fac, lvl: 1, xp: 0, gold: SCHOOL.startGold, gems: SCHOOL.startGems, energy: SCHOOL.startEnergy, et: now, rep: 0,
   sk: { spell: { l: 1, xp: 0 }, potion: { l: 1, xp: 0 }, herb: { l: 1, xp: 0 } },
-  inv: { moon: 2, dew: 2 }, plots: [null, null], queue: [], orders: [], biz: {}, bizAt: now,
-  hp: 50, mp: 25, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
+  inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
+  hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
   arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss()
 })
@@ -64,7 +65,7 @@ function cleanBoss(b) {
   if (!b || typeof b !== 'object') return defaultBoss()
   return { slot: Number.isInteger(b.slot) ? b.slot : -1, done: b.done === true, id: has(BOSSES, b.id) ? b.id : '', res: ['win', 'lose', 'flee'].includes(b.res) ? b.res : '' }
 }
-export const gearCap = S => GEAR_BAG + BAG_STEP * ((S.gb && S.gb.g_bag) || 0)
+export const gearCap = S => SCHOOL.bag + SCHOOL.bagStep * ((S.gb && S.gb.g_bag) || 0)
 function cleanCounts(o, cat) {
   const r = {}; if (o && typeof o === 'object') for (const k of Object.keys(o)) if (has(cat, k) && Number.isInteger(o[k]) && o[k] > 0) r[k] = Math.min(o[k], 999)
   return r
@@ -98,11 +99,11 @@ export function gearTotals(S) {
   return t
 }
 export const defCut = S => { const d = gearTotals(S).def; return d / (d + 60) }   // доля поглощаемого урона
-export const maxEn = S => 100 + (S.lvl - 1) * 5
-export const maxHp = S => 50 + (S.lvl - 1) * 10 + gearTotals(S).hp
-export const maxMp = S => 20 + S.sk.spell.l * 5 + gearTotals(S).mp
-export const regenMs = S => REGEN * (S.fac === 'air' ? 0.75 : 1)
-export const title = S => has(COS_TITLES, S.ttl) && (S.titles || []).includes(S.ttl) ? COS_TITLES[S.ttl].n : TITLES[Math.min(TITLES.length - 1, Math.floor((S.lvl - 1) / 3))]
+export const maxEn = S => SCHOOL.enBase + (S.lvl - 1) * SCHOOL.enPer
+export const maxHp = S => SCHOOL.hpBase + (S.lvl - 1) * SCHOOL.hpPer + gearTotals(S).hp
+export const maxMp = S => SCHOOL.mpBase + S.sk.spell.l * SCHOOL.mpPer + gearTotals(S).mp
+export const regenMs = S => REGEN.en * (S.fac === 'air' ? 1 - FAC.air.regen : 1)
+export const title = S => has(COS_TITLES, S.ttl) && (S.titles || []).includes(S.ttl) ? COS_TITLES[S.ttl].n : TITLES[Math.min(TITLES.length - 1, Math.floor((S.lvl - 1) / SCHOOL.titleStep))]
 const have = (S, id) => S.inv[id] || 0
 const give = (S, id, n) => { S.inv[id] = have(S, id) + n }
 const take = (S, id, n) => { S.inv[id] = have(S, id) - n; if (S.inv[id] <= 0) delete S.inv[id] }
@@ -117,8 +118,8 @@ function regen1(S, cur, max, key, ms, now) {
 export function regenAll(S, now) {
   S.hp = Math.min(S.hp, maxHp(S)); S.mp = Math.min(S.mp, maxMp(S))
   regen1(S, 'energy', maxEn(S), 'et', regenMs(S), now)
-  regen1(S, 'hp', maxHp(S), 'ht', 8000, now)
-  regen1(S, 'mp', maxMp(S), 'mt', 5000, now)
+  regen1(S, 'hp', maxHp(S), 'ht', REGEN.hp, now)
+  regen1(S, 'mp', maxMp(S), 'mt', REGEN.mp, now)
   arenaTick(S, now)
   clickerTick(S, now)
 }
@@ -147,17 +148,17 @@ function useMp(S, n) { if (S.mp >= maxMp(S)) S.mt = NOW; S.mp -= n }
 function addEnergy(S, n) { S.energy = Math.min(maxEn(S), S.energy + n) }
 function gainXp(S, n) {
   S.xp += n
-  while (S.xp >= S.lvl * 100) { S.xp -= S.lvl * 100; S.lvl++; S.gems += 2
+  while (S.xp >= xpNeed(S.lvl)) { S.xp -= xpNeed(S.lvl); S.lvl++; S.gems += SCHOOL.lvlGems
     // полное восстановление — на каждом 5-м уровне, иначе +25 энергии и +25% HP/MP (в бою здоровье и мана не восстанавливаются)
-    const full = S.lvl % 5 === 0, live = S.fight && !S.fight.over
-    S.energy = full ? Math.max(S.energy, maxEn(S)) : Math.min(maxEn(S), S.energy + 25)
-    if (!live) { S.hp = full ? maxHp(S) : Math.min(maxHp(S), S.hp + Math.round(maxHp(S) * 0.25)); S.mp = full ? maxMp(S) : Math.min(maxMp(S), S.mp + Math.round(maxMp(S) * 0.25)) }
-    toast('🎉 Уровень ' + S.lvl + '! +2 💎' + (full ? ', полное восстановление' : '')) }
+    const full = S.lvl % SCHOOL.lvlFull === 0, live = S.fight && !S.fight.over
+    S.energy = full ? Math.max(S.energy, maxEn(S)) : Math.min(maxEn(S), S.energy + SCHOOL.lvlEnergy)
+    if (!live) { S.hp = full ? maxHp(S) : Math.min(maxHp(S), S.hp + Math.round(maxHp(S) * SCHOOL.lvlHeal)); S.mp = full ? maxMp(S) : Math.min(maxMp(S), S.mp + Math.round(maxMp(S) * SCHOOL.lvlHeal)) }
+    toast('🎉 Уровень ' + S.lvl + '! +' + SCHOOL.lvlGems + ' 💎' + (full ? ', полное восстановление' : '')) }
 }
 function gainSkill(S, k, n) {
-  const bonus = (k === 'spell' && S.fac === 'fire') || (k === 'potion' && S.fac === 'water') ? 1.1 : 1
+  const bonus = k === 'spell' && S.fac === 'fire' ? 1 + FAC.fire.xp : k === 'potion' && S.fac === 'water' ? 1 + FAC.water.xp : 1
   n = Math.round(n * bonus); const s = S.sk[k]; s.xp += n
-  while (s.xp >= s.l * 40) { s.xp -= s.l * 40; s.l++; toast(SK[k].e + ' ' + SK[k].n + ' — уровень ' + s.l + '!') }
+  while (s.xp >= s.l * SK[k].need) { s.xp -= s.l * SK[k].need; s.l++; toast(SK[k].e + ' ' + SK[k].n + ' — уровень ' + s.l + '!') }
   gainXp(S, n)
 }
 
@@ -170,14 +171,14 @@ export function price(id, t) {
 
 /* ---------- заказы ---------- */
 function genOrder(S) {
-  const ids = Object.keys(RECIPES).filter(k => RECIPES[k].lvl <= S.sk[RECIPES[k].skill].l + 1)
-  const id = ids[rnd(0, ids.length - 1)], qty = rnd(1, 3)
-  return { id, qty, who: NPC[rnd(0, NPC.length - 1)], pay: Math.round(ITEMS[id].base * qty * (1.3 + RNG() * 0.4)), exp: NOW + rnd(4, 10) * 60000 }
+  const ids = Object.keys(RECIPES).filter(k => RECIPES[k].lvl <= S.sk[RECIPES[k].skill].l + SCHOOL.ordLvlAhead)
+  const id = ids[rnd(0, ids.length - 1)], qty = rnd(1, SCHOOL.ordQtyMax)
+  return { id, qty, who: NPC[rnd(0, NPC.length - 1)], pay: Math.round(ITEMS[id].base * qty * (SCHOOL.ordPayMin + RNG() * SCHOOL.ordPaySpread)), exp: NOW + rnd(SCHOOL.ordExpMin, SCHOOL.ordExpMax) * 60000 }
 }
 export function tickOrders(S, now, rng = Math.random) {
   NOW = now; RNG = rng
   S.orders = S.orders.filter(o => o.exp > now)
-  while (S.orders.length < 4) S.orders.push(genOrder(S))
+  while (S.orders.length < SCHOOL.ordCount) S.orders.push(genOrder(S))
 }
 
 /* ---------- бизнес ---------- */
@@ -365,8 +366,8 @@ function autoFight(S, f) {
       for (const k of Object.keys(f.cd)) if (--f.cd[k] <= 0) delete f.cd[k]
       const sh = sp.find(x => x.kind === 'shield'), st = sp.find(x => x.kind === 'evade'), mh = maxHp(S)
       let act = false
-      if (sh && f.shield <= 0 && sc < 2 && S.mp >= sh.mp + (round === 1 ? 0 : minCost) && (round === 1 || S.hp < mh * 0.6)) { sc++; useMp(S, sh.mp); f.shield += Math.round(sh.v + sh.per * lv); S.stats.casts++; gainSkill(S, 'spell', 3); f.log.push('🛡️ Щит: ' + f.shield); act = true }
-      else if (st && f.evade <= 0 && S.mp >= st.mp && S.hp < mh * 0.5) { useMp(S, st.mp); f.evade += st.v; S.stats.casts++; gainSkill(S, 'spell', 3); f.log.push('🌀 Вы ускользаете от ударов'); act = true }
+      if (sh && f.shield <= 0 && sc < 2 && S.mp >= sh.mp + (round === 1 ? 0 : minCost) && (round === 1 || S.hp < mh * 0.6)) { sc++; useMp(S, sh.mp); f.shield += Math.round(sh.v + sh.per * lv); S.stats.casts++; gainSkill(S, 'spell', SCHOOL.xpCast); f.log.push('🛡️ Щит: ' + f.shield); act = true }
+      else if (st && f.evade <= 0 && S.mp >= st.mp && S.hp < mh * 0.5) { useMp(S, st.mp); f.evade += st.v; S.stats.casts++; gainSkill(S, 'spell', SCHOOL.xpCast); f.log.push('🌀 Вы ускользаете от ударов'); act = true }
       if (!act) {
         let best = null, bs = -1
         for (const x of sp) if (x.kind === 'dmg' && S.mp >= x.mp && !(f.cd[x.id] > 0)) { const c = x.v + x.per * lv + (x.freeze && f.frozen <= 0 && !thaw ? 10 : 0); if (c > bs) { bs = c; best = x } }
@@ -374,7 +375,7 @@ function autoFight(S, f) {
           useMp(S, best.mp); if (best.cd) f.cd[best.id] = best.cd + 1
           heroHit(S, f, Math.round(best.v + best.per * lv), best.e + ' ' + best.n, best.id)
           if (best.freeze && f.mon.cur > 0 && f.frozen <= 0 && !thaw) freezeMon(f, best.freeze)
-          S.stats.casts++; gainSkill(S, 'spell', 3)
+          S.stats.casts++; gainSkill(S, 'spell', SCHOOL.xpCast)
         } else heroHit(S, f, rnd(3, 5) + S.lvl, 'Вы бьёте посохом', 'phys')
       }
       if (f.mon.cur > 0) { thaw = f.frozen > 0 ? 1 : 0; monsterTurn(S, f) }
@@ -547,7 +548,7 @@ function checkGuide(S) {
 // награды магазинов (алмазы и кликер): проверка и выдача
 function grantCheck(S, g) {
   if (g.gear && S.gear.length >= gearCap(S)) return 'Сумка снаряжения полна'
-  if (g.plot && S.plots.length >= PLOT_MAX) return 'Достигнут максимум грядок'
+  if (g.plot && S.plots.length >= SCHOOL.plotsMax) return 'Достигнут максимум грядок'
   if (g.title && S.titles.includes(g.title)) return 'Титул уже есть'
   if (g.luck && S.luck) return 'Удача уже действует'
   if (g.energy && S.energy >= maxEn(S)) return 'Энергия уже полная'
@@ -584,12 +585,12 @@ const A = {
     S.gold -= c[1]; S.stats.lessons++
     if (LESSON_CD[t]) S.lcd[ck] = NOW + LESSON_CD[t]
     if (t === 'exam') {
-      if (RNG() < Math.min(EXAM_MAX, 0.5 + l * 0.05)) {
-        gainSkill(S, k, c[2]); const al = Math.floor(l / 5) * 5, ak = k + al   // аттестация — за высшую кратную 5 отметку, которую навык уже прошёл
-        if (al >= 5 && !S.att[ak]) { S.att[ak] = true; S.gems += ATTEST_GEMS; addGold(S, 50 * al); toast('🎓 Аттестация пройдена! +' + c[2] + ' опыта, +' + ATTEST_GEMS + ' 💎, +' + 50 * al + ' 🪙') }
+      if (RNG() < examChance(l)) {
+        gainSkill(S, k, c[2]); const al = Math.floor(l / SCHOOL.attStep) * SCHOOL.attStep, ak = k + al   // аттестация — за высшую кратную 5 отметку, которую навык уже прошёл
+        if (al >= SCHOOL.attStep && !S.att[ak]) { S.att[ak] = true; S.gems += SCHOOL.attGems; addGold(S, SCHOOL.attGold * al); toast('🎓 Аттестация пройдена! +' + c[2] + ' опыта, +' + SCHOOL.attGems + ' 💎, +' + SCHOOL.attGold * al + ' 🪙') }
         else toast('🎓 Экзамен сдан! +' + c[2] + ' опыта')
       }
-      else { gainSkill(S, k, 10); toast('Экзамен провален… +10 опыта') }
+      else { gainSkill(S, k, SCHOOL.examFail); toast('Экзамен провален… +' + SCHOOL.examFail + ' опыта') }
     } else { gainSkill(S, k, c[2]); toast('+' + c[2] + ' опыта') }
   },
   plant(S, W, i, h) {
@@ -597,17 +598,17 @@ const A = {
     const H = HERBS[h]; if (H.lvl > S.sk.herb.l) return err('Нужен уровень травничества ' + H.lvl)
     if (S.gold < H.seed) return err('Не хватает золота')
     if (!spend(S, 2)) return; S.gold -= H.seed
-    const t = H.grow * 1000 * Math.pow(0.97, S.sk.herb.l) * (S.fac === 'earth' ? 0.9 : 1)
+    const t = H.grow * 1000 * Math.pow(0.97, S.sk.herb.l) * (S.fac === 'earth' ? 1 - FAC.earth.grow : 1)
     S.plots[i] = { h, ready: NOW + t, t }; S.stats.planted++
   },
   harvest(S, W, i) {
     if (!int(i, 0, S.plots.length - 1)) return err('Неверные данные')
     const p = S.plots[i]; if (!p || p.ready > NOW) return err('Ещё не созрело')
     const n = rnd(2, 3) + Math.floor(S.sk.herb.l / 4); give(S, p.h, n); S.plots[i] = null; S.stats.harvested++
-    gainSkill(S, 'herb', Math.round((6 + HERBS[p.h].lvl * 3) * (S.fac === 'earth' ? 1.1 : 1))); toast(HERBS[p.h].e + ' +' + n)
+    gainSkill(S, 'herb', Math.round((SCHOOL.xpHarvest + HERBS[p.h].lvl * SCHOOL.xpHarvestLvl) * (S.fac === 'earth' ? 1 + FAC.earth.herbXp : 1))); toast(HERBS[p.h].e + ' +' + n)
   },
   buyPlot(S) {
-    if (S.plots.length >= 8) return err('Достигнут максимум грядок')
+    if (S.plots.length >= SCHOOL.plotsGold) return err('Достигнут максимум грядок')
     const c = 100 * Math.pow(2.5, S.plots.length - 2)
     if (S.gold < c) return err('Не хватает золота'); S.gold -= c; S.plots.push(null)
   },
@@ -633,15 +634,15 @@ const A = {
     const q = S.queue[i]; if (q.ready > NOW) return err('Ещё варится')
     const r = RECIPES[q.r], bonus = RNG() < 0.1 + S.sk[r.skill].l * 0.01 ? 2 : 1
     give(S, q.r, bonus); S.queue.splice(i, 1); S.stats.crafted += bonus
-    gainSkill(S, r.skill, 10 + r.lvl * 5); toast(r.e + ' ' + r.n + (bonus > 1 ? ' ×2 (удача!)' : ''))
+    gainSkill(S, r.skill, SCHOOL.xpBrew + r.lvl * SCHOOL.xpBrewLvl); toast(r.e + ' ' + r.n + (bonus > 1 ? ' ×2 (удача!)' : ''))
   },
   deliver(S, W, i) {
     if (!int(i, 0, S.orders.length - 1)) return err('Неверные данные')
     const o = S.orders[i]; if (have(S, o.id) < o.qty) return err('Не хватает предметов')
-    take(S, o.id, o.qty); addGold(S, o.pay); S.rep++; S.stats.orders++; S.orders.splice(i, 1)
-    gainXp(S, 8 + o.qty * 3); toast('✅ Заказ выполнен: +' + o.pay + ' 🪙')
+    take(S, o.id, o.qty); addGold(S, o.pay); S.rep += SCHOOL.ordRep; S.stats.orders++; S.orders.splice(i, 1)
+    gainXp(S, SCHOOL.ordXpBase + o.qty * SCHOOL.ordXpQty); toast('✅ Заказ выполнен: +' + o.pay + ' 🪙')
   },
-  reroll(S) { if (S.gems < 1) return err('Не хватает 💎'); S.gems--; S.orders = [] },
+  reroll(S) { if (S.gems < SCHOOL.rerollGems) return err('Не хватает 💎'); S.gems -= SCHOOL.rerollGems; S.orders = [] },
   sell(S, W, id, all) {
     if (!has(ITEMS, id) || !have(S, id)) return err('Нет предмета')
     const n = all ? have(S, id) : 1, g = price(id, NOW) * n; take(S, id, n); addGold(S, g); S.stats.sold += n; toast('+' + g + ' 🪙')
@@ -683,7 +684,7 @@ const A = {
     if (r < 0.2) { toast('⚠️ Засада!'); return startFight(S, z, true) }
     if (r < 0.75) {
       const got = []; Z.gather.slice().sort(() => RNG() - .5).slice(0, rnd(1, 2)).forEach(([id, a, b]) => { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n) })
-      gainSkill(S, 'herb', 4); toast('⛏️ Добыто: ' + got.join(' '))
+      gainSkill(S, 'herb', SCHOOL.xpGather); toast('⛏️ Добыто: ' + got.join(' '))
     } else { const g = rnd(5, 15) * Z.lvl; addGold(S, g); toast('Нашли немного золота: +' + g + ' 🪙') }
   },
   // быстрая охота: автобой; можно запускать и из итогового окна прошлого боя (оно закрывается)
@@ -716,7 +717,7 @@ const A = {
       if (sp.kind === 'dmg') { heroHit(S, f, Math.round(sp.v + sp.per * lv), sp.e + ' ' + sp.n, sp.id); if (sp.freeze) freezeMon(f, sp.freeze) }
       else if (sp.kind === 'shield') { const v = Math.round(sp.v + sp.per * lv); f.shield += v; f.log.push('🛡️ Щит: ' + f.shield); fx('buff', 'hero', '🛡️ +' + v) }
       else if (sp.kind === 'evade') { f.evade += sp.v; f.log.push('🌀 Вы ускользаете от ударов'); fx('buff', 'hero', '💨 Уклон') }
-      gainSkill(S, 'spell', 3); S.stats.casts++; return true
+      gainSkill(S, 'spell', SCHOOL.xpCast); S.stats.casts++; return true
     })
   },
   item(S, W, id) {
@@ -761,8 +762,8 @@ const A = {
   daily(S) {
     const d = new Date(NOW).toDateString(); if (S.daily === d) return err('Уже получено сегодня')
     S.streak = S.daily === new Date(NOW - 864e5).toDateString() ? S.streak + 1 : 1; S.daily = d
-    const g = 50 + S.streak * 10; addGold(S, g); S.gems += 3; S.energy = maxEn(S)
-    toast('🎁 +' + g + ' 🪙, +3 💎, энергия полная')
+    const g = SCHOOL.dailyGold + S.streak * SCHOOL.dailyStreak; addGold(S, g); S.gems += SCHOOL.dailyGems; S.energy = maxEn(S)
+    toast('🎁 +' + g + ' 🪙, +' + SCHOOL.dailyGems + ' 💎, энергия полная')
   },
   craftGear(S, W, id) {
     if (!has(EQUIP, id)) return err('Неверные данные')
@@ -899,9 +900,9 @@ const A = {
     grant(S, o.g); toast(o.e + ' ' + o.n)
   },
   buyEnergy(S) {
-    if (S.gems < 3) return err('Не хватает 💎')
+    if (S.gems < SCHOOL.energyGems) return err('Не хватает 💎')
     if (dayLeft(S, 'buyEnergy', DAY_LIM.buyEnergy) < 1) return err('Лимит на сегодня исчерпан')
-    dayAdd(S, 'buyEnergy', 1); S.gems -= 3; addEnergy(S, 50)
+    dayAdd(S, 'buyEnergy', 1); S.gems -= SCHOOL.energyGems; addEnergy(S, SCHOOL.energyAmt)
   }
 }
 

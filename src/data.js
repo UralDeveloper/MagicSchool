@@ -1,13 +1,15 @@
+// Факультеты: числа (доли) настраиваются в админке; описание d строится из них
+const pc = v => Math.round(v * 100)
 export const FAC = {
-  fire: { n: 'Огонь', e: '🔥', d: '+10% опыта заклинаний' },
-  water: { n: 'Вода', e: '💧', d: '+10% опыта зельеварения' },
-  earth: { n: 'Земля', e: '🌱', d: 'травы растут на 10% быстрее' },
-  air: { n: 'Воздух', e: '🌪️', d: 'энергия восстанавливается на 25% быстрее' }
+  fire: { n: 'Огонь', e: '🔥', xp: 0.1, get d() { return '+' + pc(this.xp) + '% опыта заклинаний' } },
+  water: { n: 'Вода', e: '💧', xp: 0.1, get d() { return '+' + pc(this.xp) + '% опыта зельеварения' } },
+  earth: { n: 'Земля', e: '🌱', grow: 0.1, herbXp: 0.1, get d() { return 'травы растут на ' + pc(this.grow) + '% быстрее' } },
+  air: { n: 'Воздух', e: '🌪️', regen: 0.25, get d() { return 'энергия восстанавливается на ' + pc(this.regen) + '% быстрее' } }
 }
 export const SK = {
-  spell: { n: 'Заклинания', e: '✨', d: 'Боевая и бытовая магия' },
-  potion: { n: 'Зельеварение', e: '🧪', d: 'Варка и алхимия' },
-  herb: { n: 'Травничество', e: '🌿', d: 'Сад и сбор трав' }
+  spell: { n: 'Заклинания', e: '✨', d: 'Боевая и бытовая магия', need: 40 },
+  potion: { n: 'Зельеварение', e: '🧪', d: 'Варка и алхимия', need: 40 },
+  herb: { n: 'Травничество', e: '🌿', d: 'Сад и сбор трав', need: 40 }
 }
 export const HERBS = {
   moon: { n: 'Лунный лист', e: '🌿', base: 12, grow: 20, seed: 5, lvl: 1 },
@@ -90,8 +92,25 @@ export const BIZ = {
 export const BIZ_MAX = 10, BIZ_HOURS = 8, BIZ_UP = 1.25
 export const TITLES = ['Новичок', 'Ученик', 'Адепт', 'Маг', 'Чародей', 'Магистр', 'Архимаг']
 export const NPC = ['Орин', 'Мирабель', 'Торвальд', 'Лиса', 'Гвидо', 'Эльвира', 'Бруно', 'Селена']
-export const REGEN = 20000
-export const LESSONS = { lec: [5, 0, 8, 'Лекция'], prac: [15, 10, 25, 'Практика'], exam: [25, 30, 50, 'Экзамен'] }
+export const REGEN = { en: 20000, hp: 8000, mp: 5000 }   // мс на 1 единицу: энергия, здоровье, мана
+export const LESSONS = { lec: [5, 0, 8, 'Лекция'], prac: [15, 10, 25, 'Практика'], exam: [25, 30, 50, 'Экзамен'] }   // [энергия, золото, опыт навыка, название]
+// Числа школы и прогрессии героя (настраиваются в админке, раздел «Школа»; по умолчанию = прежнее поведение)
+export const SCHOOL = {
+  examBase: 0.5, examPer: 0.05, examMax: 0.9, examFail: 10,   // шанс экзамена = min(examMax, examBase + уровень навыка * examPer); опыт при провале
+  attStep: 5, attGems: 2, attGold: 50,                       // аттестация: каждый attStep-й уровень навыка, алмазы и золото (× уровень отметки)
+  xpBase: 0, xpPer: 100,                                     // опыт до следующего уровня героя = xpBase + уровень * xpPer
+  lvlGems: 2, lvlEnergy: 25, lvlHeal: 0.25, lvlFull: 5,      // за уровень: алмазы, энергия, доля здоровья и маны; полное восстановление на каждом N-м уровне
+  enBase: 100, enPer: 5, hpBase: 50, hpPer: 10, mpBase: 20, mpPer: 5,   // максимум энергии/здоровья по уровню героя, маны — по уровню заклинаний
+  startGold: 120, startGems: 20, startEnergy: 60, startHp: 50, startMp: 25, startPlots: 2, startMoon: 2, startDew: 2,
+  bag: 40, bagStep: 5, plotsGold: 8, plotsMax: 10,           // сумка снаряжения, шаг расширения, грядки (за золото / всего)
+  titleStep: 3,                                              // титул меняется каждые titleStep уровней
+  dailyGold: 50, dailyStreak: 10, dailyGems: 3,              // ежедневный бонус: золото = dailyGold + серия * dailyStreak
+  energyGems: 3, energyAmt: 50, gemRate: 100, rerollGems: 1, // покупка энергии, курс алмаза, смена заказов
+  ordCount: 4, ordQtyMax: 3, ordPayMin: 1.3, ordPaySpread: 0.4, ordExpMin: 4, ordExpMax: 10, ordLvlAhead: 1, ordXpBase: 8, ordXpQty: 3, ordRep: 1,   // заказы NPC
+  xpCast: 3, xpGather: 4, xpHarvest: 6, xpHarvestLvl: 3, xpBrew: 10, xpBrewLvl: 5   // опыт навыков за действия
+}
+export const xpNeed = lvl => SCHOOL.xpBase + lvl * SCHOOL.xpPer
+export const examChance = l => Math.min(SCHOOL.examMax, SCHOOL.examBase + l * SCHOOL.examPer)
 
 /* ---------- снаряжение ---------- */
 export const SLOTS = {
@@ -115,9 +134,8 @@ export const RARITY = {
   epic: { n: 'Эпический', m: 1.6, c: '#b46bff' },
   legendary: { n: 'Легендарный', m: 2.1, c: '#ffb23a' }
 }
-export const GEAR_MAX_UP = 5, GEAR_BAG = 40, CAP = { dodge: 40, crit: 50 }
+export const GEAR_MAX_UP = 5, CAP = { dodge: 40, crit: 50 }
 export const LESSON_CD = { prac: 4 * 36e5, exam: 48 * 36e5 }   // перезарядка на каждый навык: практика раз в 4 часа, экзамен раз в 48 часов (провал тоже считается попыткой)
-export const EXAM_MAX = 0.9, ATTEST_GEMS = 2   // потолок шанса экзамена; алмазы — за первую аттестацию (экзамен на уровне навыка, кратном 5)
 export const DAY_LIM = { gemsToGold: 5, buyEnergy: 1 }   // суточные лимиты (UTC): алмазов в золото, покупок +50 энергии
 // lvl — мин. уровень героя, st — базовые статы (до множителя редкости), mat — материалы, gold — золото на крафт
 export const EQUIP = {
@@ -197,9 +215,7 @@ export const ARENA_SHOP = {
 
 /* ---------- магазин алмазов, обмен, кликер ---------- */
 export const GEM_SWAP = [1, 5, 10, 50]
-export const gemRate = () => 100   // золота за 1 алмаз (фиксированный курс)
-export const BAG_STEP = 5
-export const PLOT_MAX = 10
+export const gemRate = () => SCHOOL.gemRate   // золота за 1 алмаз (фиксированный курс)
 // косметика: титулы (S.titles — купленные, S.ttl — надетый)
 export const COS_TITLES = {
   t_moon: { n: 'Лунный странник' },
@@ -222,7 +238,7 @@ export const GEM_SHOP = {
   g_matB: { n: 'Пачка руды и костей', e: '⛏️', d: 'Руда ×5, кость ×3', cost: 5, max: 0, g: { items: { ore: 5, bone: 3 } } },
   g_matC: { n: 'Драконий набор', e: '🐲', d: 'Чешуя ×2, уголь ×2', cost: 11, max: 0, g: { items: { scale: 2, ember: 2 } } },
   g_matD: { n: 'Звёздный набор', e: '✨', d: 'Звёздная пыль ×2, кристалл ×2', cost: 13, max: 0, g: { items: { dust: 2, crystal: 2 } } },
-  g_bag: { n: 'Расширение сумки', e: '🎒', d: '+' + BAG_STEP + ' слотов снаряжения', cost: [8, 12, 16, 20], max: 4, g: { bag: 1 } },
+  g_bag: { n: 'Расширение сумки', e: '🎒', get d() { return '+' + SCHOOL.bagStep + ' слотов снаряжения' }, cost: [8, 12, 16, 20], max: 4, g: { bag: 1 } },
   g_plot: { n: 'Дополнительная грядка', e: '🌱', d: 'Ещё одна грядка в саду', cost: [15, 25], max: 2, g: { plot: 1 } },
   g_title1: { n: 'Титул «Лунный странник»', e: '🌙', d: 'Косметика: новый титул', cost: 10, max: 1, g: { title: 't_moon' } },
   g_title2: { n: 'Титул «Звёздный магнат»', e: '🌟', d: 'Косметика: новый титул', cost: 25, max: 1, g: { title: 't_star' } }
