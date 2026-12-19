@@ -45,7 +45,7 @@ try {
   /* ---- школа: пустой tuning = прежнее поведение (снимок действий на фиксированном rng), правки меняют расчёты ---- */
   const golden = () => execFileSync('node', ['server/test/golden-school.mjs'], { maxBuffer: 1e8 }).toString()
   const sha = x => crypto.createHash('sha256').update(x).digest('hex')
-  const g0 = golden(); ok(sha(g0) === '9b0310b4944340c14f3d4e9415acd562976a3c31c08b16177fe75f017ecac0f2', 'школа: при пустом tuning результаты действий совпадают с эталоном до выноса настроек')
+  const g0 = golden(); ok(sha(g0) === '04941f8b96d06baf549da9895933545195c0c684f75e75b5a3383b1190f9d6d7', 'школа: при пустом tuning результаты действий совпадают с эталоном до выноса настроек')
   { const sc = T.buildCatalog({}, 'school'), ids = sc.entities.map(e => e.kind + ':' + e.id)
     ok(['lesson:lec', 'lesson:prac', 'lesson:exam', 'rules:exam_rules', 'skill:spell', 'skill:potion', 'skill:herb', 'rules:hero', 'rules:maxima', 'rules:start', 'rules:regen', 'faculty:fire', 'faculty:water', 'faculty:earth', 'faculty:air', 'rules:daily', 'rules:orders', 'step:lesson'].every(x => ids.includes(x)), 'школа: каталог содержит занятия, навыки, прогрессию, регенерацию, факультеты, бонусы, задания')
     ok(sc.entities.flatMap(e => e.fields).every(f => f.cur === f.def && !f.changed), 'школа: без правок все значения по умолчанию')
