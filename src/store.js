@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, ref, computed } from 'vue'
-import { FAC, ZONES, SPELLS, CLICKER, clickPower } from './data'
+import { FAC, ZONES, SPELLS, CLICKER, clickPower, WCLICK, winterPhase, winterCombo } from './data'
 import * as E from './engine/engine'
 import { uid, rnd } from './utils'
 import { hap, tgUser } from './tg'
@@ -21,6 +21,7 @@ export const useGame = defineStore('game', () => {
   const tab = ref('school')
   const subs = reactive({})
   const modal = ref(null)
+  const evBack = ref(false)       // бой начат из экрана события: после закрытия вернуться туда
   const hint = ref(null)          // подсветка на экране: {tab, subs, sel, fb, text, until}
   const ready = computed(() => !!S.name)
   /* ---- функции по расписанию релизов (сервер присылает features; нет поля — всё включено) ---- */
@@ -107,6 +108,38 @@ export const useGame = defineStore('game', () => {
     saveLocal()
   }
 
+  /* ---- кликер события: тот же принцип, пачки действием winterClick; серия и крит считает сервер, здесь — приблизительный показ ---- */
+  const wk = reactive({ pend: 0, sent: 0, cb: 0, t: 0 })
+  const evs = () => (S.ev && typeof S.ev === 'object') ? S.ev : { e: 0, fs: 0, up: {}, sf: 0 }
+  const wkEnergy = computed(() => Math.max(0, evs().e - wk.pend - wk.sent))
+  const wkShards = computed(() => (evs().fs || 0) + Math.round((wk.pend + wk.sent) * E.winterPower(S)))
+  const evOn = computed(() => on('winter') && ['active', 'shop'].includes(winterPhase(clock.value)))
+  let wkTimer = 0, wkLast = 0, wkTap = 0
+  function wkSchedule(ms) { if (wkTimer) return; wkTimer = setTimeout(() => { wkTimer = 0; flushWinter() }, ms) }
+  // тап по кристаллу события: возвращает { v, cb, mult } для всплывашки (0 — нет энергии или слишком часто)
+  function tapWinter() {
+    const t = Date.now()
+    if (t - wkTap < 80 || wkEnergy.value < 1) return null
+    wk.cb = t - wk.t > WCLICK.comboMs ? 1 : wk.cb + 1; wk.t = t; wkTap = t
+    const mult = winterCombo(wk.cb); wk.pend++; wkSchedule(Math.max(0, 600 - (t - wkLast)))
+    return { v: Math.max(1, Math.round(E.winterPower(S) * mult)), cb: wk.cb, mult }
+  }
+  async function flushWinter() {
+    clearTimeout(wkTimer); wkTimer = 0
+    if (!wk.pend) return
+    if (acting) { wkSchedule(150); return }
+    acting = true; const n = wk.pend; wk.pend = 0; wk.sent = n; wkLast = Date.now()
+    let res = null
+    try {
+      if (api.remote) {
+        try { res = await api.act('winterClick', [n]); skew = res.now - Date.now(); lots.value = res.lots; setFeatures(res) }
+        catch (e) { toast(e.status === 429 ? 'Слишком быстро' : 'Нет связи с сервером'); const r = await api.state().catch(() => null); if (r) { skew = r.now - Date.now(); apply(r.state); setFeatures(r) } }
+      } else res = E.act(S, W, 'winterClick', [n], localCtx())
+      if (res) { res.toasts.forEach(toast); apply(res.state) }
+    } finally { wk.sent = 0; acting = false }
+    saveLocal()
+  }
+
   /* ---- переход с подсветкой (Альманах и т.п.): t = {tab, subs?, sel, fb?, text} ---- */
   function goTo(t) {
     tab.value = t.tab
@@ -140,6 +173,8 @@ export const useGame = defineStore('game', () => {
   /* ---- действия ---- */
   async function act(name, ...args) {
     if (ck.pend && name !== 'click') await flushClicks()
+    if (wk.pend && name !== 'winterClick') await flushWinter()
+    const evBackNow = ['winterHunt', 'winterBoss'].includes(name)
     if (acting || fightUi.busy) return
     acting = true; fightUi.busy = true
     try {
@@ -157,7 +192,8 @@ export const useGame = defineStore('game', () => {
         hap(name === 'create' || name === 'daily' ? 'heavy' : 'light')
         if (name === 'addLot') { modal.value = null; tab.value = 'market'; subs.market = 'auc' }
         if (name === 'reset') { tab.value = 'school'; api.remote || localStorage.removeItem('magicschool_save_v2') }
-        if (name === 'closeFight') resetFx()
+        if (name === 'closeFight') { resetFx(); if (evBack.value) { evBack.value = false; tab.value = 'event' } }
+        if (evBackNow) { evBack.value = true; tab.value = 'hunt' }
       }
       saveLocal()
     } finally { acting = false; fightUi.busy = false }
@@ -196,5 +232,5 @@ export const useGame = defineStore('game', () => {
     document.addEventListener('visibilitychange', () => { if (document.hidden) flushClicks(); else { tick(); poll() } })
   }
 
-  return { S, features, on, soon, announced, steps, news, banned, ck, ckPower, ckEnergy, ckShards, tap, flushClicks, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, hint, goTo, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
+  return { S, features, on, soon, announced, steps, news, banned, ck, ckPower, wk, wkEnergy, wkShards, evOn, tapWinter, flushWinter, ckEnergy, ckShards, tap, flushClicks, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, hint, goTo, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
 })

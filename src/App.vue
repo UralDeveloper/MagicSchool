@@ -22,11 +22,12 @@ import Market from './views/Market.vue'
 import Biz from './views/Biz.vue'
 import Me from './views/Me.vue'
 import Clicker from './views/Clicker.vue'
+import Winter from './views/Winter.vue'
 
 const g = useGame()
-const NAV_ALL = [['school', 'school', 'Школа', School], ['hunt', 'trophy', 'Бои', Hunt], ['craft', 'craft', 'Ремесло', Craft], ['market', 'market', 'Рынок', Market], ['biz', 'business', 'Бизнес', Biz], ['clicker', 'crystal', 'Кристалл', Clicker], ['me', 'chest', 'Профиль', Me]]
-const NAV = computed(() => NAV_ALL.filter(n => n[0] !== 'clicker' || g.on('clicker')))
-const cur = computed(() => NAV.value.find(n => n[0] === g.tab) || NAV.value[0])
+const NAV_ALL = [['school', 'school', 'Школа', School], ['hunt', 'trophy', 'Бои', Hunt], ['craft', 'craft', 'Ремесло', Craft], ['market', 'market', 'Рынок', Market], ['biz', 'business', 'Бизнес', Biz], ['clicker', 'crystal', 'Кристалл', Clicker], ['me', 'chest', 'Профиль', Me], ['event', 'gift', 'Событие', Winter]]
+const NAV = computed(() => NAV_ALL.filter(n => n[0] !== 'event' && (n[0] !== 'clicker' || g.on('clicker'))))
+const cur = computed(() => (g.tab === 'event' && g.evOn ? NAV_ALL.find(n => n[0] === 'event') : null) || NAV.value.find(n => n[0] === g.tab) || NAV.value[0])
 const view = ref(null), top = ref(null)
 const hint = computed(() => { if (!g.on('guide')) return null; const s = g.steps.find(x => !g.S.guide.done[x.id]); return s && s.tab })
 onMounted(() => g.init())

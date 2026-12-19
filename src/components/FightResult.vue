@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useGame } from '../store'
-import { ITEMS, EQUIP, ZONES, COS_TITLES } from '../data'
+import { ITEMS, EQUIP, ZONES, COS_TITLES, WZONE } from '../data'
 import Icon from './Icon.vue'
 import Rich from './Rich.vue'
 const g = useGame()
@@ -11,7 +11,7 @@ const L = computed(() => f.value && f.value.loot || null)
 const items = computed(() => Object.entries(L.value && L.value.items || {}))
 const gear = computed(() => (L.value && L.value.gear || []).filter(x => EQUIP[x.id]))
 const head = computed(() => ({ win: ['Победа!', 'trophy'], lose: ['Поражение', null], flee: ['Бегство', null] })[f.value.over] || ['Бой окончен', null])
-const zone = computed(() => f.value && ZONES[f.value.zone])
+const zone = computed(() => f.value && (f.value.zone === 'winter' ? WZONE : ZONES[f.value.zone]))
 const ttl = computed(() => L.value && L.value.title && COS_TITLES[L.value.title] ? COS_TITLES[L.value.title].n : '')
 const close = () => g.act('closeFight')
 const again = () => g.act('continueHunt', f.value.zone)
@@ -22,9 +22,10 @@ const quick = () => g.act('quickHunt', f.value.zone)
     <div class="mut">{{ f.boss ? '👑 Босс' : f.dg ? '🕳️ Подземелье, этап ' + (f.dg.stage + 1) + '/' + f.dg.total : zone ? zone.n : 'Бой' }} · {{ f.mon.n }}</div>
     <h3 style="margin:6px 0 10px">{{ f.over === 'win' ? '🏆' : f.over === 'lose' ? '💀' : '🏃' }} {{ head[0] }}</h3>
     <template v-if="L">
-      <div v-if="L.gold || L.xp || L.gems || items.length || gear.length" class="loot">
+      <div v-if="L.gold || L.xp || L.gems || L.sf || L.capped || items.length || gear.length" class="loot">
         <div v-if="L.gold" class="li"><Icon name="pouch" :size="40" /><b>+{{ L.gold }}</b><span class="mut">золото</span></div>
         <div v-if="L.xp" class="li"><span style="font-size:34px;line-height:40px;color:#f5c542">★</span><b>+{{ L.xp }}</b><span class="mut">опыт</span></div>
+        <div v-if="L.sf || L.capped" class="li"><GI n="ev-snowflake" :s="40" fb="❄️" /><b>+{{ L.sf || 0 }}</b><span class="mut">{{ L.capped ? 'снежинки (дневной лимит)' : 'снежинки' }}</span></div>
         <div v-if="L.gems" class="li"><Icon name="diamond" :size="40" /><b>+{{ L.gems }}</b><span class="mut">алмазы</span></div>
         <div v-if="ttl" class="li"><span style="font-size:34px;line-height:40px">🏷️</span><b>{{ ttl }}</b><span class="mut">новый титул</span></div>
         <div v-for="[id, n] in items" :key="id" class="li"><GI :n="id" :s="40" :fb="ITEMS[id] ? ITEMS[id].e : '📦'" /><b>×{{ n }}</b><span class="mut">{{ ITEMS[id] ? ITEMS[id].n : id }}</span></div>

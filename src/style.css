@@ -244,3 +244,8 @@ body::before{content:'';position:fixed;top:0;bottom:0;left:50%;width:var(--w);tr
 @keyframes pulseW{50%{box-shadow:0 0 12px #ff7a3a}}
 .clist{margin:6px 0 0;padding-left:18px}.clist li{margin-bottom:3px}
 .soon{text-align:center;color:var(--ac2);font-size:14px;border-style:dashed}
+
+.arena.z-winter{background:linear-gradient(#27456b,#0c1626)}
+.wev-banner{display:block;width:100%;padding:0;border:0;background:none;margin:0 0 12px;border-radius:12px;overflow:hidden;position:relative;cursor:pointer;box-shadow:0 0 14px #7fdcff66}.wev-banner img{width:100%;height:auto;display:block}.wev-banner .wev-cap{position:absolute;left:0;right:0;bottom:0;padding:18px 10px 8px;background:linear-gradient(#0000,#06101dd9);color:#e8f6ff;font-weight:700;font-size:14px;text-align:left}.wev-banner .wev-cap small{display:block;font-weight:400;color:#bcd9ee;font-size:12px}
+.av-frame{position:absolute;inset:-12%;width:124%;height:124%;pointer-events:none;max-width:none}.av-crown{position:absolute;top:-34%;left:50%;transform:translateX(-50%);font-size:.55em;filter:drop-shadow(0 0 4px #7fdcff);pointer-events:none;line-height:1}
+.owl-card{display:flex;align-items:center;gap:10px}

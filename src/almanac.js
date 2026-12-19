@@ -1,5 +1,5 @@
 // Альманах: справочник «где взять». Всё строится из данных игры (data.js), ничего не дублируем вручную.
-import { HERBS, MATS, RECIPES, EQUIP, ZONES, GEAR_DROPS, ARENA_SHOP, ARENA, SLOTS, RARITY, GEM_SHOP, CLICKER_SHOP, ITEMS, BOSSES, BOSS_LVL, BOSS_IDS } from './data.js'
+import { WZONE, WBOSS, WINTER, WSHOP, HERBS, MATS, RECIPES, EQUIP, ZONES, GEAR_DROPS, ARENA_SHOP, ARENA, SLOTS, RARITY, GEM_SHOP, CLICKER_SHOP, ITEMS, BOSSES, BOSS_LVL, BOSS_IDS } from './data.js'
 
 export const CATS = [['herb', 'Травы', 'herb'], ['mat', 'Материалы', 'inventory'], ['brew', 'Зелья и свитки', 'potions'], ['gear', 'Снаряжение', 'smithing']]
 
@@ -73,6 +73,17 @@ function gearDropRows(S, id) {
   }
   return rows
 }
+// зимнее событие: монстры двора, Король Вечной Зимы и магазин события (вкладка «Событие» открывается с главного экрана)
+const winterT = (subs, sel, text) => ({ tab: 'event', subs: { event: subs }, sel, text })
+function winterRows(S, id) {
+  const rows = [], lock = lvlLock(S, WINTER.lvl), parts = []
+  for (const m of WZONE.mons) { const l = lootList(m.loot.filter(x => x[0] === id))[0]; if (l) parts.push(m.n + ' ' + l.pct) }
+  if (parts.length) rows.push({ ic: 'ui-attack', fb: '❄️', text: 'Событие, Заснеженный двор: ' + parts.join(', '), lock, t: winterT('fight', 'winter-zone', 'охота во дворе события') })
+  const b = lootList(WBOSS.loot.filter(x => x[0] === id))[0], bg = gearList(WBOSS.gear).find(x => x.id === id)
+  if (b || bg) rows.push({ ic: 'ui-boss', fb: '👑', text: 'Событие, Король Вечной Зимы: ' + (b ? b.pct : bg.pct), lock: lvlLock(S, WINTER.bossLvl), t: winterT('fight', 'winter-boss', 'босс события') })
+  for (const [k, o] of Object.entries(WSHOP)) if (o.g && o.g.items && o.g.items[id]) rows.push({ ic: 'ev-snowflake', fb: '❄️', text: 'Магазин события: ×' + o.g.items[id] + ' за ' + o.cost + ' снежинок', lock, t: winterT('shop', 'wshop:' + k, 'купить в магазине события') })
+  return rows
+}
 const arenaShopT = (sel, text) => ({ tab: 'hunt', subs: { hunt: 'arena', arena: 'shop' }, sel, fb: 'arena', text })
 function arenaItemRows(S, id) {
   return Object.entries(ARENA_SHOP).filter(([, o]) => o.item === id).map(([k, o]) => ({ ic: 'ui-token', fb: '🪙', text: 'Магазин арены: ×' + o.qty + ' за ' + o.tok + ' жетонов', lock: lvlLock(S, ARENA.lvl), t: arenaShopT('arenashop:' + k, 'купить в магазине арены «' + (HERBS[id] || MATS[id] || RECIPES[id]).n + '»') }))
@@ -90,18 +101,19 @@ export function sources(g, e) {
     rows.push({ ic: 'market', fb: '🛒', text: 'Покупается на рынке (~' + Math.round(g.price(id) * 1.35) + ' зол.)', lock: null, t: { tab: 'market', subs: { market: 'shop' }, sel: 'buyherb:' + id, text: 'купить «' + h.n + '»' } })
     rows.push(auction(h.n))
   } else if (e.cat === 'mat') {
-    rows.push(...dropRows(S, id), ...gatherRows(S, id), ...bossRows(S, id), ...arenaItemRows(S, id), ...gemRows(id), ...clickerRows(id), auction(MATS[id].n))
+    rows.push(...dropRows(S, id), ...gatherRows(S, id), ...bossRows(S, id), ...winterRows(S, id), ...arenaItemRows(S, id), ...gemRows(id), ...clickerRows(id), auction(MATS[id].n))
   } else if (e.cat === 'brew') {
     const r = RECIPES[id]
     rows.push({ ic: r.skill === 'spell' ? 'book' : 'potions', fb: '🧪', text: 'Создаётся в Ремесле → Лаборатория (' + (r.skill === 'spell' ? 'заклинания' : 'зельеварение') + ' ' + r.lvl + ')', lock: S.sk[r.skill].l >= r.lvl ? null : 'откроется при навыке ' + r.lvl, t: { tab: 'craft', subs: { craft: 'lab' }, sel: 'recipe:' + id, text: 'создать «' + r.n + '»' } })
     rows.push(...arenaItemRows(S, id), ...gemRows(id), ...clickerRows(id), auction(r.n))
   } else {
     const it = EQUIP[id]
-    if (it.boss) rows.push({ ic: 'ui-boss', fb: '👹', text: 'Эксклюзив: падает только с босса', lock: lvlLock(S, BOSS_LVL), t: { tab: 'hunt', subs: { hunt: 'hunt' }, sel: 'boss', text: 'босс в списке вкладки «Охота»' } })
+    if (it.ev) rows.push(...winterRows(S, id))
+    else if (it.boss) rows.push({ ic: 'ui-boss', fb: '👹', text: 'Эксклюзив: падает только с босса', lock: lvlLock(S, BOSS_LVL), t: { tab: 'hunt', subs: { hunt: 'hunt' }, sel: 'boss', text: 'босс в списке вкладки «Охота»' } })
     else if (it.clicker) rows.push({ ic: 'crystal', fb: '🔮', text: 'Магазин кликера «Кристалл»: ' + Object.values(CLICKER_SHOP).find(o => o.g.gear === id).sh + ' осколков (в наборе недели не каждую неделю)', lock: null, t: { tab: 'clicker', sel: 'crystal', text: 'тапайте и смотрите магазин недели' } })
     else if (it.arena) rows.push({ ic: 'ui-token', fb: '🪙', text: 'Магазин арены: ' + it.tok + ' жетонов', lock: lvlLock(S, ARENA.lvl), t: arenaShopT('arenashop:' + id, 'купить «' + it.n + '»') })
     else rows.push({ ic: 'smithing', fb: '🔨', text: 'Создаётся в Ремесле → Снаряжение (ур. ' + it.lvl + ', ' + it.gold + ' зол.)', lock: lvlLock(S, it.lvl), t: { tab: 'craft', subs: { craft: 'gear' }, sel: 'craftgear:' + id, text: 'создать «' + it.n + '»' } })
-    rows.push(...gearDropRows(S, id), ...bossRows(S, id, true))
+    if (!it.ev) rows.push(...gearDropRows(S, id), ...bossRows(S, id, true))
   }
   return rows
 }

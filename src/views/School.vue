@@ -14,6 +14,7 @@ const chance = k => Math.round(examChance(S.sk[k].l) * 100)
 </script>
 <template>
   <Banner title="Академия магии" sub="Учись, расти, становись сильнее" icon="school" />
+  <button v-if="g.evOn" class="wev-banner winter-event-banner" data-hint="winter-event" @click="g.tab = 'event'"><GI n="winter-event-banner" :s="320" fb="❄️" /><span class="wev-cap">❄️ Праздник Лунариса<small>Событие: Король Вечной Зимы, кликер, награды и магазин</small></span></button>
   <Quests />
   <div v-for="(s, k) in SK" :key="k" class="card">
     <div class="row sp"><h3><Icon :name="ICO[k]" :size="26" /> {{ s.n }}</h3><span class="tag">ур. {{ S.sk[k].l }}</span></div>

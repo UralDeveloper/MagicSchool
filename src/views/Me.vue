@@ -23,6 +23,7 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
   </div>
   <div class="mut" style="margin:-4px 4px 10px">{{ g.FAC[S.fac].d }}</div>
   <Soon />
+  <div v-if="S.ev && S.ev.own && S.ev.own.owl" class="card owl-card"><GI n="ev-owl" :s="54" fb="🦉" /><div><h3>Снежная сова</h3><div class="mut">Фамильяр Праздника Лунариса сопровождает вас</div></div></div>
   <div v-if="g.on('gear')" class="tabs">
     <button v-for="n in [['prof', 'Профиль', 'chest'], ['hero', 'Герой', 'jewelry']]" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><Icon :name="n[2]" :size="22" /> {{ n[1] }}</button>
   </div>
