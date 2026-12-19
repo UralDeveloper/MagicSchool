@@ -69,11 +69,11 @@ const DAY = 864e5
   const F = mk({ lvl: 4, xp: 0, energy: 10, hp: 10, mp: 5 }); F.xp = 400; E.act(F, { lots: [] }, 'lesson', ['spell', 'lec'], { now: T0, rng: () => 0.5, me: 1, players: () => null, touch() {}, mail() {} })
   ok(F.lvl === 5 && F.energy === E.maxEn(F) && F.hp === E.maxHp(F) && F.mp === E.maxMp(F), 'уровень 5: полное восстановление') }
 
-/* профиль: ник раз в сутки, звание только из полученных */
-{ const S = mk({}); run(S, 'editProfile', ['  Мерлин<b> ']); ok(S.name === 'Мерлинb', 'ник очищается от опасных символов')
-  run(S, 'editProfile', ['Артур'], T0 + 36e5); ok(S.name === 'Мерлинb', 'повторная смена раньше суток отклонена')
-  run(S, 'editProfile', ['Артур'], T0 + DAY + 1); ok(S.name === 'Артур', 'через сутки ник меняется')
-  run(S, 'editProfile', ['A'], T0 + 3 * DAY); run(S, 'editProfile', [123], T0 + 3 * DAY); run(S, 'editProfile', ['Артур'], T0 + 3 * DAY); ok(S.name === 'Артур', 'короткий, нечисловой и тот же ник отклонены')
+/* профиль: первая смена ника бесплатна, дальше 30 алмазов; звание только из полученных */
+{ const S = mk({ gems: 40 }); run(S, 'editProfile', ['  Мерлин<b> ']); ok(S.name === 'Мерлинb' && S.gems === 40, 'первая смена бесплатна, опасные символы вырезаны')
+  run(S, 'editProfile', ['Артур']); ok(S.name === 'Артур' && S.gems === 10, 'вторая смена стоит 30 алмазов')
+  run(S, 'editProfile', ['Ланселот']); ok(S.name === 'Артур' && S.gems === 10, 'без алмазов смена отклонена')
+  S.gems = 100; run(S, 'editProfile', ['A']); run(S, 'editProfile', [123]); run(S, 'editProfile', ['Артур']); ok(S.name === 'Артур' && S.gems === 100, 'короткий, нечисловой и тот же ник отклонены без списания')
   run(S, 'setTitle', ['t_star']); ok(S.ttl === '', 'чужое звание надеть нельзя'); S.titles.push('t_star'); run(S, 'setTitle', ['t_star']); ok(S.ttl === 't_star', 'полученное звание надевается'); run(S, 'setTitle', ['']); ok(S.ttl === '', 'можно вернуть звание по уровню') }
 
 /* вредные входные данные */

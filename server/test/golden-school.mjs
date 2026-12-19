@@ -10,7 +10,7 @@ for (const fac of ['fire', 'water', 'earth', 'air']) {
   seed = 777
   const S = E.newState('Тест', fac, T0); let t = T0
   E.act(S, W, 'create', ['Тест', fac], ctx(t)); const rec = (tag, r) => out.push({ fac, tag, r })
-  rec('new', JSON.stringify(S, (k, v) => (k === 'q' && v && v.dp) || (k === 'dg' && v && 'run' in v) || k === 'tal' || k === 'tf' || k === 'nameAt' ? undefined : v))
+  rec('new', JSON.stringify(S, (k, v) => (k === 'q' && v && v.dp) || (k === 'dg' && v && 'run' in v) || k === 'tal' || k === 'tf' || k === 'nameN' ? undefined : v))
   S.gold = 1e6; S.gems = 100
   for (let i = 0; i < 160; i++) {
     t += 5 * 36e5 + 1000 * (i % 7)
