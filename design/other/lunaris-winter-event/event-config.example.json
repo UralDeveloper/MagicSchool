@@ -1,0 +1,39 @@
+{
+  "id": "winter_festival_2026",
+  "title": "Праздник Лунариса: Корона Вечной Зимы",
+  "startAt": "2026-12-20T00:00:00Z",
+  "endAt": "2027-01-10T23:59:59Z",
+  "shopEndAt": "2027-01-17T23:59:59Z",
+  "minHeroLevel": 3,
+  "currencies": {
+    "main": "snowflakes",
+    "secondary": "frost_shards"
+  },
+  "dailyCaps": {
+    "battleSnowflakes": 120,
+    "clickerSnowflakes": 50,
+    "arenaSnowflakes": 25
+  },
+  "clicker": {
+    "energyMax": 120,
+    "energyRegenSeconds": 300,
+    "baseReward": 3,
+    "baseCritChance": 0.05,
+    "critMultiplier": 3,
+    "comboWindowSeconds": 2,
+    "exchangeRate": {
+      "frostShards": 20,
+      "snowflakes": 1
+    }
+  },
+  "boss": {
+    "id": "winter_king",
+    "name": "Король Вечной Зимы",
+    "firstKillSnowflakes": 60,
+    "repeatKillSnowflakes": 20,
+    "baseHp": 4200,
+    "baseDamage": 180,
+    "baseDefense": 90,
+    "iceResistance": 0.35
+  }
+}
