@@ -1,20 +1,22 @@
 <script setup>
+import { gearCap } from '../engine/engine'
 import { computed, ref } from 'vue'
 import { fmt } from '../utils'
 import { CATS, entries, sources } from '../almanac.js'
 // клик по ингредиенту: переходим к ближайшему доступному месту, где его добыть (как из Альманаха)
 const fetchIng = id => { const e = CATS.flatMap(c => entries(c[0])).find(x => x.id === id && (x.cat === 'herb' || x.cat === 'mat')); if (!e) return; const rows = sources(g, e).filter(r => r.t), r = rows.find(r => !r.lock) || rows[0]; if (r) g.goTo(r.t) }
 import { useGame } from '../store'
-import { HERBS, RECIPES, ITEMS, SK, EQUIP, SLOTS, STAT, RARITY, GEAR_BAG, gearStats } from '../data'
+import { HERBS, RECIPES, ITEMS, SK, EQUIP, SLOTS, STAT, RARITY, gearStats } from '../data'
 import { tm } from '../utils'
 const g = useGame(), S = g.S
+const cap = computed(() => gearCap(g.S))
 const openR = ref(''), tog = k => openR.value = openR.value === k ? '' : k
 const sub = computed({ get: () => g.subs.craft || 'garden', set: v => g.subs.craft = v })
 const slots = computed(() => 1 + Math.floor(S.sk.potion.l / 3))
 const plotCost = computed(() => Math.floor(100 * Math.pow(2.5, S.plots.length - 2)))
-const canGear = it => S.lvl >= it.lvl && S.gold >= it.gold && S.gear.length < GEAR_BAG && Object.entries(it.mat).every(([i, n]) => g.have(i) >= n)
+const canGear = it => S.lvl >= it.lvl && S.gold >= it.gold && S.gear.length < cap.value && Object.entries(it.mat).every(([i, n]) => g.have(i) >= n)
 const gline = it => Object.entries(gearStats({ id: it.id, up: 0 })).map(([k, v]) => STAT[k].e + '+' + v + STAT[k].s).join(' ')
-const gearList = Object.entries(EQUIP).filter(([, it]) => !it.arena).map(([id, it]) => ({ id, ...it })).sort((a, b) => a.lvl - b.lvl)
+const gearList = Object.entries(EQUIP).filter(([, it]) => !it.arena && !it.clicker).map(([id, it]) => ({ id, ...it })).sort((a, b) => a.lvl - b.lvl)
 const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]) => g.have(i) >= n)
 </script>
 <template>
@@ -72,7 +74,7 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
   </template>
 
   <template v-else-if="sub === 'gear'">
-    <div class="mut" style="margin-bottom:8px">Создаётся мгновенно из материалов с охоты. Надевать и улучшать — в «Профиль → Герой». В сумке {{ S.gear.length }}/{{ GEAR_BAG }}.</div>
+    <div class="mut" style="margin-bottom:8px">Создаётся мгновенно из материалов с охоты. Надевать и улучшать — в «Профиль → Герой». В сумке {{ S.gear.length }}/{{ cap }}.</div>
     <div v-for="it in gearList" :key="it.id" class="card" :class="{ lock: S.lvl < it.lvl }" :data-hint="'craftgear:' + it.id">
       <div class="row" style="cursor:pointer" @click="tog('g' + it.id)"><GI :n="'gear-' + it.id" :s="44" :fb="it.e" />
         <div class="col"><b :style="{ color: RARITY[it.rarity].c }">{{ it.n }}</b> <span class="tag">{{ SLOTS[it.slot].n }} · ур. {{ it.lvl }}</span>

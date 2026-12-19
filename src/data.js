@@ -189,3 +189,81 @@ export const ARENA_SHOP = {
   a_meteor: { item: 's_meteor', qty: 1, tok: 40 },
   a_dust: { item: 'dust', qty: 2, tok: 35 }
 }
+
+/* ---------- магазин алмазов, обмен, кликер ---------- */
+export const GEM_SWAP = [1, 5, 10, 50]
+export const gemRate = lvl => 60 + 15 * lvl   // золота за 1 алмаз
+export const BAG_STEP = 5
+export const PLOT_MAX = 10
+// косметика: титулы (S.titles — купленные, S.ttl — надетый)
+export const COS_TITLES = {
+  t_moon: { n: 'Лунный странник' },
+  t_keeper: { n: 'Хранитель кристалла' },
+  t_star: { n: 'Звёздный магнат' },
+  t_shard: { n: 'Собиратель осколков' },
+  t_prism: { n: 'Повелитель граней' }
+}
+// Общий вид награды (grant): items {id:n}, gems, luck, energy (полное восстановление), tk (билеты арены), gear (id), title (id), bag, plot
+// Каталог за алмазы: cost — число или массив цен по номеру покупки; max — сколько раз можно купить (0 = без ограничения)
+export const GEM_SHOP = {
+  g_energy: { n: 'Полная энергия', e: '⚡', d: 'Энергия до максимума', cost: 5, max: 0, g: { energy: 1 } },
+  g_luck: { n: 'Удача', e: '🍀', d: 'Двойная добыча со следующей победы', cost: 4, max: 0, g: { luck: 1 } },
+  g_heal: { n: 'Набор лечения', e: '🧪', d: 'Зелье лечения ×5', cost: 4, max: 0, g: { items: { heal: 5 } } },
+  g_mana: { n: 'Набор маны', e: '💙', d: 'Зелье маны ×5', cost: 6, max: 0, g: { items: { mana: 5 } } },
+  g_hpbig: { n: 'Большие зелья', e: '💖', d: 'Большое лечение ×3', cost: 7, max: 0, g: { items: { hp_big: 3 } } },
+  g_scroll: { n: 'Свитки огня', e: '📜', d: 'Свиток Огненного шара ×2', cost: 9, max: 0, g: { items: { s_fireball: 2 } } },
+  g_invis: { n: 'Невидимость', e: '👻', d: 'Зелье невидимости ×2', cost: 14, max: 0, g: { items: { invis: 2 } } },
+  g_matA: { n: 'Пачка дерева и шкур', e: '🪵', d: 'Древесина ×10, шкура ×6', cost: 3, max: 0, g: { items: { wood: 10, hide: 6 } } },
+  g_matB: { n: 'Пачка руды и костей', e: '⛏️', d: 'Руда ×5, кость ×3', cost: 5, max: 0, g: { items: { ore: 5, bone: 3 } } },
+  g_matC: { n: 'Драконий набор', e: '🐲', d: 'Чешуя ×2, уголь ×2', cost: 11, max: 0, g: { items: { scale: 2, ember: 2 } } },
+  g_matD: { n: 'Звёздный набор', e: '✨', d: 'Звёздная пыль ×2, кристалл ×2', cost: 13, max: 0, g: { items: { dust: 2, crystal: 2 } } },
+  g_bag: { n: 'Расширение сумки', e: '🎒', d: '+' + BAG_STEP + ' слотов снаряжения', cost: [8, 12, 16, 20], max: 4, g: { bag: 1 } },
+  g_plot: { n: 'Дополнительная грядка', e: '🌱', d: 'Ещё одна грядка в саду', cost: [15, 25], max: 2, g: { plot: 1 } },
+  g_title1: { n: 'Титул «Лунный странник»', e: '🌙', d: 'Косметика: новый титул', cost: 10, max: 1, g: { title: 't_moon' } },
+  g_title2: { n: 'Титул «Звёздный магнат»', e: '🌟', d: 'Косметика: новый титул', cost: 25, max: 1, g: { title: 't_star' } }
+}
+export const gemCost = (o, n) => Array.isArray(o.cost) ? o.cost[Math.min(n, o.cost.length - 1)] : o.cost
+
+// Кликер «Кристалл Луны»: осколки, энергия кликера, недельная ротация магазина
+export const CLICKER = { max: 100, ms: 144000, perSec: 12, slack: 5, setMin: 4, setMax: 6 }
+export const WEEK = 7 * 864e5
+export const weekOf = t => Math.floor((t - 4 * 864e5) / WEEK)       // неделя с понедельника 00:00 UTC
+export const weekEnd = w => (w + 1) * WEEK + 4 * 864e5
+export const clickPower = lvl => 1 + Math.floor(lvl / 5)
+// кликерное снаряжение (clicker:true): не крафтится, нет в других магазинах; цена — осколки (sh)
+Object.assign(EQUIP, {
+  ck_staff: { slot: 'weapon', n: 'Посох лунной грани', e: '🔱', rarity: 'epic', lvl: 6, st: { sp: 11, mp: 8 }, mat: { crystal: 2 }, gold: 500, clicker: true },
+  ck_staff2: { slot: 'weapon', n: 'Жезл призмы', e: '🔷', rarity: 'epic', lvl: 10, st: { sp: 13, crit: 4 }, mat: { dust: 2 }, gold: 900, clicker: true },
+  ck_robe: { slot: 'robe', n: 'Мантия осколков', e: '🥼', rarity: 'epic', lvl: 6, st: { hp: 24, def: 6, dodge: 2 }, mat: { crystal: 2 }, gold: 500, clicker: true },
+  ck_amu: { slot: 'amulet', n: 'Сердце кристалла', e: '💎', rarity: 'rare', lvl: 4, st: { sp: 6, mp: 14, hp: 10 }, mat: { crystal: 2 }, gold: 300, clicker: true },
+  ck_ring: { slot: 'ring', n: 'Кольцо отражений', e: '🪞', rarity: 'epic', lvl: 7, st: { crit: 3, dodge: 2, sp: 4 }, mat: { crystal: 3 }, gold: 600, clicker: true }
+})
+// g — награда (как в GEM_SHOP.g), sh — цена в осколках, max — лимит на игрока в неделю
+export const CLICKER_SHOP = {
+  c_staff: { n: 'Посох лунной грани', e: '🔱', sh: 3400, max: 1, g: { gear: 'ck_staff' }, gi: 'gear-ck_staff' },
+  c_staff2: { n: 'Жезл призмы', e: '🔷', sh: 4100, max: 1, g: { gear: 'ck_staff2' }, gi: 'gear-ck_staff2' },
+  c_robe: { n: 'Мантия осколков', e: '🥼', sh: 3400, max: 1, g: { gear: 'ck_robe' }, gi: 'gear-ck_robe' },
+  c_amu: { n: 'Сердце кристалла', e: '💎', sh: 2200, max: 1, g: { gear: 'ck_amu' }, gi: 'gear-ck_amu' },
+  c_ring: { n: 'Кольцо отражений', e: '🪞', sh: 3050, max: 1, g: { gear: 'ck_ring' }, gi: 'gear-ck_ring' },
+  c_hp: { n: 'Большое лечение ×5', e: '💖', sh: 600, max: 3, g: { items: { hp_big: 5 } } },
+  c_mp: { n: 'Большая мана ×5', e: '🔷', sh: 750, max: 3, g: { items: { mp_big: 5 } } },
+  c_invis: { n: 'Невидимость ×2', e: '👻', sh: 1300, max: 2, g: { items: { invis: 2 } } },
+  c_meteor: { n: 'Свиток Метеора ×2', e: '☄️', sh: 1550, max: 2, g: { items: { s_meteor: 2 } } },
+  c_dust: { n: 'Звёздная пыль ×3', e: '✨', sh: 1300, max: 2, g: { items: { dust: 3 } } },
+  c_scale: { n: 'Драконья чешуя ×3', e: '🐲', sh: 1100, max: 2, g: { items: { scale: 3 } } },
+  c_gem3: { n: 'Алмазы ×3', e: '💎', sh: 1550, max: 2, g: { gems: 3 } },
+  c_gem8: { n: 'Алмазы ×8', e: '💎', sh: 3800, max: 1, g: { gems: 8 } },
+  c_luck: { n: 'Удача', e: '🍀', sh: 600, max: 3, g: { luck: 1 } },
+  c_tk: { n: 'Билеты арены ×3', e: '🎟️', sh: 750, max: 3, g: { tk: 3 } },
+  c_title1: { n: 'Титул «Собиратель осколков»', e: '🔮', sh: 1700, max: 1, g: { title: 't_shard' } },
+  c_title2: { n: 'Титул «Повелитель граней»', e: '👑', sh: 3000, max: 1, g: { title: 't_prism' } }
+}
+// ротация: детерминированный набор недели (одинаков у всех), всегда есть хотя бы одно снаряжение
+function seeded(seed) { let a = (seed * 2654435761 + 1013904223) >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+export function clickerSet(week) {
+  const r = seeded(week), ids = Object.keys(CLICKER_SHOP), pick = a => a.splice(Math.floor(r() * a.length), 1)[0]
+  const gear = ids.filter(k => CLICKER_SHOP[k].g.gear), rest = ids.filter(k => !CLICKER_SHOP[k].g.gear)
+  const n = CLICKER.setMin + Math.floor(r() * (CLICKER.setMax - CLICKER.setMin + 1)), out = [pick(gear)]
+  const pool = [...gear, ...rest]; while (out.length < n) { const k = pick(pool); if (!out.includes(k)) out.push(k) }
+  return out
+}

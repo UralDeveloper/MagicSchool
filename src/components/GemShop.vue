@@ -1,0 +1,47 @@
+<script setup>
+import { computed } from 'vue'
+import { useGame } from '../store'
+import { GEM_SHOP, GEM_SWAP, COS_TITLES, gemRate, gemCost } from '../data'
+import { gearCap } from '../engine/engine'
+const g = useGame(), S = g.S
+const rate = computed(() => gemRate(S.lvl))
+const list = Object.entries(GEM_SHOP).map(([id, o]) => ({ id, ...o }))
+const bought = id => (S.gb && S.gb[id]) || 0
+const left = o => o.max ? o.max - bought(o.id) : null
+const cost = o => gemCost(o, bought(o.id))
+// почему нельзя купить прямо сейчас (подсказка на кнопке)
+const lock = o => {
+  if (o.max && bought(o.id) >= o.max) return 'Куплено'
+  if (o.g.energy && S.energy >= g.maxEn) return 'Полная'
+  if (o.g.luck && S.luck) return 'Действует'
+  if (o.g.plot && S.plots.length >= 10) return 'Максимум'
+  return ''
+}
+const titles = computed(() => (S.titles || []).map(id => ({ id, n: COS_TITLES[id].n })))
+</script>
+<template>
+  <div class="card"><div class="row sp"><h3><Icon name="diamond" :size="24" /> Обмен алмазов</h3><span class="cur"><Icon name="diamond" :size="18" />{{ S.gems }}</span></div>
+    <div class="mut">Курс: 1 <Icon name="diamond" :size="14" /> = {{ rate }} <Icon name="pouch" :size="14" /> (60 + 15 × уровень {{ S.lvl }}). Обмен в одну сторону.</div>
+    <div class="swap">
+      <button v-for="n in GEM_SWAP" :key="n" class="btn g" :disabled="S.gems < n" @click="g.act('gemsToGold', n)"><span>{{ n }} <Icon name="diamond" :size="14" /></span><small>+{{ (n * rate).toLocaleString('ru') }} <Icon name="pouch" :size="13" /></small></button>
+    </div>
+  </div>
+  <div class="card"><h3><Icon name="gift" :size="24" /> Магазин алмазов</h3>
+    <div class="mut">Алмазы редкие: их дают уровни, экзамены, задания и ежедневный бонус.</div>
+    <div v-for="o in list" :key="o.id" class="item" :data-hint="'gem:' + o.id">
+      <GI :n="'gem-' + o.id" :s="38" :fb="o.e" />
+      <div class="col">{{ o.n }}<div class="mut">{{ o.d }}<span v-if="left(o) !== null"> · осталось {{ left(o) }}/{{ o.max }}</span></div></div>
+      <button class="btn s y" :disabled="!!lock(o) || S.gems < cost(o)" @click="g.act('buyGem', o.id)"><template v-if="lock(o)">{{ lock(o) }}</template><template v-else>{{ cost(o) }} <Icon name="diamond" :size="14" /></template></button>
+    </div>
+    <div class="mut" style="margin-top:6px">Сумка снаряжения: {{ S.gear.length }}/{{ gearCap(S) }}. Грядок: {{ S.plots.length }}.</div>
+  </div>
+  <div v-if="titles.length" class="card"><h3>Мои титулы</h3>
+    <div class="item"><div class="col">Обычный титул (по уровню)</div><button class="btn s g" :disabled="!S.ttl" @click="g.act('setTitle', '')">{{ S.ttl ? 'Надеть' : 'Надет' }}</button></div>
+    <div v-for="t in titles" :key="t.id" class="item"><div class="col">{{ t.n }}</div><button class="btn s g" :disabled="S.ttl === t.id" @click="g.act('setTitle', t.id)">{{ S.ttl === t.id ? 'Надет' : 'Надеть' }}</button></div>
+  </div>
+</template>
+<style>
+.swap{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.swap .btn{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px}
+.swap .btn small{font-size:11px;color:var(--ac2)}
+</style>

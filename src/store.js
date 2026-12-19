@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, ref, computed } from 'vue'
-import { FAC, ZONES, SPELLS } from './data'
+import { FAC, ZONES, SPELLS, CLICKER, clickPower } from './data'
 import * as E from './engine/engine'
 import { uid, rnd } from './utils'
 import { hap, tgUser } from './tg'
@@ -62,6 +62,36 @@ export const useGame = defineStore('game', () => {
   }
   const resetFx = () => { fightUi.events = []; fightUi.monAnim.type = ''; fightUi.heroAnim.type = '' }
 
+  /* ---- кликер: тапы копятся и уходят пачкой раз в ~600 мс; на экране оптимистичные значения ---- */
+  const ck = reactive({ pend: 0, sent: 0 })
+  const cl = () => (S.clicker && typeof S.clicker === 'object') ? S.clicker : { e: CLICKER.max, et: 0, shards: 0, week: 0, bought: {}, lc: 0 }
+  const ckPower = computed(() => clickPower(S.lvl))
+  const ckEnergy = computed(() => Math.max(0, cl().e - ck.pend - ck.sent))
+  const ckShards = computed(() => (cl().shards || 0) + (ck.pend + ck.sent) * ckPower.value)
+  let ckTimer = 0, ckLast = 0, ckTap = 0
+  function ckSchedule(ms) { if (ckTimer) return; ckTimer = setTimeout(() => { ckTimer = 0; flushClicks() }, ms) }
+  // один тап: возвращает начисление (0 — нет энергии или слишком часто)
+  function tap() {
+    const t = Date.now()
+    if (t - ckTap < 80 || ckEnergy.value < 1) return 0
+    ckTap = t; ck.pend++; ckSchedule(Math.max(0, 600 - (t - ckLast))); return ckPower.value
+  }
+  async function flushClicks() {
+    clearTimeout(ckTimer); ckTimer = 0
+    if (!ck.pend) return
+    if (acting) { ckSchedule(150); return }
+    acting = true; const n = ck.pend; ck.pend = 0; ck.sent = n; ckLast = Date.now()
+    let res = null
+    try {
+      if (api.remote) {
+        try { res = await api.act('click', [n]); skew = res.now - Date.now(); lots.value = res.lots }
+        catch (e) { toast(e.status === 429 ? 'Слишком быстро' : 'Нет связи с сервером'); const r = await api.state().catch(() => null); if (r) { skew = r.now - Date.now(); apply(r.state) } }
+      } else res = E.act(S, W, 'click', [n], localCtx())
+      if (res) { res.toasts.forEach(toast); apply(res.state) }
+    } finally { ck.sent = 0; acting = false }
+    saveLocal()
+  }
+
   /* ---- переход с подсветкой (Альманах и т.п.): t = {tab, subs?, sel, fb?, text} ---- */
   function goTo(t) {
     tab.value = t.tab
@@ -94,6 +124,7 @@ export const useGame = defineStore('game', () => {
 
   /* ---- действия ---- */
   async function act(name, ...args) {
+    if (ck.pend && name !== 'click') await flushClicks()
     if (acting || fightUi.busy) return
     acting = true; fightUi.busy = true
     try {
@@ -147,8 +178,8 @@ export const useGame = defineStore('game', () => {
       if (d && d.S && d.S.name) { apply(E.migrate(d.S)); if (d.W) W = d.W; tickLocal() } else { W = { lots: [] }; E.worldTick(W, localCtx()); lots.value = E.viewLots(W, LOCAL) }
     }
     setInterval(tick, 1000)
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); poll() } })
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flushClicks(); else { tick(); poll() } })
   }
 
-  return { S, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, hint, goTo, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
+  return { S, ck, ckPower, ckEnergy, ckShards, tap, flushClicks, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, hint, goTo, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
 })

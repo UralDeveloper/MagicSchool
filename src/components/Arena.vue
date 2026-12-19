@@ -1,4 +1,5 @@
 <script setup>
+import { gearCap } from '../engine/engine'
 import Rich from './Rich.vue'
 // портреты соперников: src/assets/arena/arena-bot-<n>.webp (боты) и arena-<факультет>.webp (игроки); нет файла — эмодзи
 const pics = import.meta.glob('../assets/arena/*.{webp,png,jpg,jpeg}', { eager: true, query: '?url', import: 'default' })
@@ -7,12 +8,13 @@ const apic = id => Object.entries(pics).find(([k]) => k.split('/').pop().split('
 import { computed, ref, watch, nextTick, onMounted } from 'vue'
 import { useGame } from '../store'
 import api from '../api'
-import { FAC, RECIPES, ITEMS, EQUIP, SLOTS, STAT, RARITY, ARENA, LEAGUES, ARENA_SHOP, GEAR_BAG, leagueIdx, gearStats } from '../data'
+import { FAC, RECIPES, ITEMS, EQUIP, SLOTS, STAT, RARITY, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, gearStats } from '../data'
 import { duelCups, duelRewards } from '../engine/engine'
 import { tm, fmt } from '../utils'
 import Avatar from './Avatar.vue'
 
 const g = useGame(), S = g.S, ui = g.fightUi, d = g.duel
+const cap = computed(() => gearCap(g.S))
 const R = computed(() => S.arena || null)                 // старый сервер без арены: просто ничего не показываем
 const sub = computed({ get: () => g.subs.arena || 'duel', set: v => g.subs.arena = v })
 const open = computed(() => S.lvl >= ARENA.lvl)
@@ -131,12 +133,12 @@ const ago = t => { const m = Math.max(0, Math.round((g.clock - t) / 60000)); ret
 
     <!-- Магазин -->
     <template v-else-if="sub === 'shop'">
-      <div class="card"><div class="mut">Жетоны арены: <b>{{ fmt(tokens) }}</b>. Снаряжение арены нельзя создать в мастерской, только купить здесь. Сумка: {{ S.gear.length }}/{{ GEAR_BAG }}.</div></div>
+      <div class="card"><div class="mut">Жетоны арены: <b>{{ fmt(tokens) }}</b>. Снаряжение арены нельзя создать в мастерской, только купить здесь. Сумка: {{ S.gear.length }}/{{ cap }}.</div></div>
       <div v-for="it in gearShop" :key="it.id" class="card" :data-hint="'arenashop:' + it.id" :style="{ borderColor: RARITY[it.rarity].c }">
         <div class="row"><GI :n="'gear-' + it.id" :s="48" :fb="it.e" />
           <div class="col"><b :style="{ color: RARITY[it.rarity].c }">{{ it.n }}</b>
             <div class="mut">{{ RARITY[it.rarity].n }} · {{ SLOTS[it.slot].n }} · ур. {{ it.lvl }}</div><div>{{ gline(it) }}</div></div>
-          <button class="btn s" :disabled="tokens < it.tok || S.gear.length >= GEAR_BAG" @click="g.act('arenaBuy', it.id)">{{ it.tok }} <GI n="ui-token" :s="14" fb="🪙" /></button>
+          <button class="btn s" :disabled="tokens < it.tok || S.gear.length >= cap" @click="g.act('arenaBuy', it.id)">{{ it.tok }} <GI n="ui-token" :s="14" fb="🪙" /></button>
         </div>
       </div>
       <div class="card"><h3>Расходники и редкости</h3>

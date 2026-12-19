@@ -1,8 +1,10 @@
 <script setup>
+import { gearCap } from '../engine/engine'
 import { computed } from 'vue'
 import { useGame } from '../store'
-import { SLOTS, STAT, RARITY, EQUIP, GEAR_MAX_UP, GEAR_BAG, ITEMS, gearStats, upCost, gearValue } from '../data'
+import { SLOTS, STAT, RARITY, EQUIP, GEAR_MAX_UP, ITEMS, gearStats, upCost, gearValue } from '../data'
 const g = useGame(), S = g.S
+const cap = computed(() => gearCap(g.S))
 const T = computed(() => g.gearTotals)
 const line = inst => Object.entries(gearStats(inst)).map(([k, v]) => STAT[k].e + '+' + v + STAT[k].s).join(' ')
 const col = inst => RARITY[EQUIP[inst.id].rarity].c
@@ -51,7 +53,7 @@ const sell = i => { g.act('sellGear', i); sel.value = null }
     </div>
     <div v-if="!cur.eq && lock(cur.inst)" class="mut" style="margin-top:4px">Нужен уровень героя {{ EQUIP[cur.inst.id].lvl }}</div>
   </div>
-  <div class="card"><h3>Сумка ({{ S.gear.length }}/{{ GEAR_BAG }})</h3>
+  <div class="card"><h3>Сумка ({{ S.gear.length }}/{{ cap }})</h3>
     <div v-for="(it, i) in S.gear" :key="i" class="item" :class="{ lock: lock(it) }" @click="sel = 'b:' + i">
       <GI :n="'gear-' + it.id" :s="34" :fb="EQUIP[it.id].e" />
       <div class="col"><span :style="{ color: col(it) }">{{ title(it) }}</span><div class="gst">{{ line(it) }}</div></div>

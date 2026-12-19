@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useGame } from '../store'
 import { HERBS, ITEMS } from '../data'
 import { tm } from '../utils'
+import GemShop from '../components/GemShop.vue'
 const g = useGame(), S = g.S
 const sub = computed({ get: () => g.subs.market || 'shop', set: v => g.subs.market = v })
 const mine = computed(() => g.lots.filter(l => l.mine))
@@ -11,9 +12,10 @@ const first = computed(() => Object.keys(S.inv)[0])
 </script>
 <template>
   <Banner title="Торговля" sub="Рынок и аукцион" icon="market" />
-  <div class="tabs"><button :class="{ on: sub === 'shop' }" @click="sub = 'shop'"><Icon name="market" :size="22" /> Рынок</button><button :class="{ on: sub === 'auc' }" @click="sub = 'auc'"><Icon name="diamond" :size="22" /> Аукцион</button></div>
+  <div class="tabs"><button :class="{ on: sub === 'shop' }" @click="sub = 'shop'"><Icon name="market" :size="22" /> Рынок</button><button :class="{ on: sub === 'auc' }" @click="sub = 'auc'"><GI n="ui-auction" :s="22" fb="🔨" /> Аукцион</button><button :class="{ on: sub === 'gems' }" @click="sub = 'gems'"><Icon name="diamond" :size="22" /> Алмазы</button></div>
+  <GemShop v-if="sub === 'gems'" />
 
-  <template v-if="sub === 'shop'">
+  <template v-else-if="sub === 'shop'">
     <div class="card"><h3>Продать</h3>
       <div v-for="(n, id) in S.inv" :key="id" class="item">
         <GI :n="id" :s="34" :fb="ITEMS[id].e" />

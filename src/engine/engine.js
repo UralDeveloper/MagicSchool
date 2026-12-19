@@ -1,6 +1,6 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
-import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, GEAR_BAG, CAP, gearStats, upCost, gearValue } from '../data.js'
+import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, GEAR_BAG, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, BAG_STEP, PLOT_MAX, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet } from '../data.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
@@ -15,8 +15,8 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   sk: { spell: { l: 1, xp: 0 }, potion: { l: 1, xp: 0 }, herb: { l: 1, xp: 0 } },
   inv: { moon: 2, dew: 2 }, plots: [null, null], queue: [], orders: [], biz: {}, bizAt: now,
   hp: 50, mp: 25, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
-  daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0 },
-  arena: defaultArena(now), arenaTokens: 0
+  daily: '', streak: 0, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0 },
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now)
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -32,13 +32,37 @@ export function migrate(raw, now = Date.now()) {
     S.guide = guideState()
     if (S.name) { for (const st of STEPS) S.guide.done[st.id] = true; for (const u of UNLOCKS) if (unlocked(S, u)) S.guide.seen[u.id] = true; S.guide.done.__legacy = true }
   }
-  S.equip = cleanEquip(S.equip); S.gear = (Array.isArray(S.gear) ? S.gear : []).map(cleanInst).filter(Boolean).slice(0, GEAR_BAG)
+  S.equip = cleanEquip(S.equip); S.gear = (Array.isArray(S.gear) ? S.gear : []).map(cleanInst).filter(Boolean)
   if (!(raw && raw.equip)) for (const u of UNLOCKS) if (u.id.startsWith('gear:') && unlocked(S, u)) S.guide.seen[u.id] = true   // старичкам не показываем уже доступное снаряжение
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
+  S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 20); if (!S.titles.includes(S.ttl)) S.ttl = ''
+  S.clicker = cleanClicker(S.clicker, now)
+  S.gear = S.gear.slice(0, gearCap(S))
   S.v = 2
   return S
 }
 const cleanInst = g => g && typeof g === 'object' && has(EQUIP, g.id) ? { id: g.id, up: Number.isInteger(g.up) ? Math.min(GEAR_MAX_UP, Math.max(0, g.up)) : 0 } : null
+export const gearCap = S => GEAR_BAG + BAG_STEP * ((S.gb && S.gb.g_bag) || 0)
+function cleanCounts(o, cat) {
+  const r = {}; if (o && typeof o === 'object') for (const k of Object.keys(o)) if (has(cat, k) && Number.isInteger(o[k]) && o[k] > 0) r[k] = Math.min(o[k], 999)
+  return r
+}
+export const defaultClicker = now => ({ e: CLICKER.max, et: now, shards: 0, week: weekOf(now), bought: {}, lc: 0 })
+function cleanClicker(c, now) {
+  const d = defaultClicker(now); if (!c || typeof c !== 'object') return d
+  return { e: num(c.e, 0, CLICKER.max, d.e), et: num(c.et, 0, 1e15, now), shards: num(c.shards, 0, 1e9, 0), week: num(c.week, 0, 1e6, d.week), bought: cleanCounts(c.bought, CLICKER_SHOP), lc: num(c.lc, 0, 1e15, 0) }
+}
+// энергия кликера по времени и сгорание осколков в новой неделе
+export function clickerTick(S, now) {
+  if (!S.clicker || typeof S.clicker !== 'object') S.clicker = defaultClicker(now)
+  const C = S.clicker
+  regen1(C, 'e', CLICKER.max, 'et', CLICKER.ms, now)
+  const w = weekOf(now)
+  if (C.week < w) {
+    if (C.shards > 0 && S.inbox) S.inbox.push('🔮 Новая неделя: ' + C.shards + ' неистраченных осколков сгорели')
+    C.shards = 0; C.bought = {}; C.week = w
+  }
+}
 function cleanEquip(e) {
   const out = {}
   for (const k of Object.keys(SLOTS)) { const g = cleanInst(e && e[k]); out[k] = g && EQUIP[g.id].slot === k ? g : null }
@@ -56,7 +80,7 @@ export const maxEn = S => 100 + (S.lvl - 1) * 5
 export const maxHp = S => 50 + (S.lvl - 1) * 10 + gearTotals(S).hp
 export const maxMp = S => 20 + S.sk.spell.l * 5 + gearTotals(S).mp
 export const regenMs = S => REGEN * (S.fac === 'air' ? 0.75 : 1)
-export const title = S => TITLES[Math.min(TITLES.length - 1, Math.floor((S.lvl - 1) / 3))]
+export const title = S => has(COS_TITLES, S.ttl) && (S.titles || []).includes(S.ttl) ? COS_TITLES[S.ttl].n : TITLES[Math.min(TITLES.length - 1, Math.floor((S.lvl - 1) / 3))]
 const have = (S, id) => S.inv[id] || 0
 const give = (S, id, n) => { S.inv[id] = have(S, id) + n }
 const take = (S, id, n) => { S.inv[id] = have(S, id) - n; if (S.inv[id] <= 0) delete S.inv[id] }
@@ -74,6 +98,7 @@ export function regenAll(S, now) {
   regen1(S, 'hp', maxHp(S), 'ht', 8000, now)
   regen1(S, 'mp', maxMp(S), 'mt', 5000, now)
   arenaTick(S, now)
+  clickerTick(S, now)
 }
 export const takeInbox = S => { const m = S.inbox || []; S.inbox = []; return m }
 
@@ -223,7 +248,7 @@ function winFight(S, f) {
   for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < ch) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
   for (const [id, ch] of GEAR_DROPS[m.id] || []) if (RNG() < ch * (rolls)) {
     const inst = { id, up: 0 }
-    if (S.gear.length < GEAR_BAG) { S.gear.push(inst); got.push(EQUIP[id].e + ' ' + EQUIP[id].n); loot.gear.push({ id }) }
+    if (S.gear.length < gearCap(S)) { S.gear.push(inst); got.push(EQUIP[id].e + ' ' + EQUIP[id].n); loot.gear.push({ id }) }
     else { const v = gearValue(inst); addGold(S, v); got.push(EQUIP[id].n + ' (сумка полна, продано за ' + v + ' 🪙)'); loot.gear.push({ id, sold: v }) }
   }
   S.luck = false; addGold(S, g); gainXp(S, m.xp); S.stats.wins++
@@ -296,7 +321,7 @@ const num = (v, min, max, d) => Number.isFinite(v) ? Math.min(max, Math.max(min,
 const str = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f<>&"]/g, '').slice(0, n) : ''
 function cleanArena(a, now) {
   const d = defaultArena(now); if (!a || typeof a !== 'object') return d
-  const o = { cups: num(a.cups, 0, 1e5, d.cups), best: num(a.best, 0, 1e5, d.best), tk: num(a.tk, 0, ARENA.tk, d.tk), tt: num(a.tt, 0, 1e15, now), w: num(a.w, 0, 1e9, 0), l: num(a.l, 0, 1e9, 0), day: num(a.day, 0, 1e9, d.day), season: num(a.season, 0, 1e9, d.season), vs: {}, cand: null, def: [] }
+  const o = { cups: num(a.cups, 0, 1e5, d.cups), best: num(a.best, 0, 1e5, d.best), tk: num(a.tk, 0, ARENA.tk * 2, d.tk), tt: num(a.tt, 0, 1e15, now), w: num(a.w, 0, 1e9, 0), l: num(a.l, 0, 1e9, 0), day: num(a.day, 0, 1e9, d.day), season: num(a.season, 0, 1e9, d.season), vs: {}, cand: null, def: [] }
   o.best = Math.max(o.best, o.cups)
   if (a.vs && typeof a.vs === 'object') for (const k of Object.keys(a.vs)) if (/^[bs][\w-]{0,30}$/.test(k) && Number.isInteger(a.vs[k])) o.vs[k] = Math.min(99, Math.max(0, a.vs[k]))
   if (Array.isArray(a.cand)) o.cand = a.cand.filter(c => c && typeof c.sid === 'string').slice(0, 3).map(c => ({ sid: str(c.sid, 30), name: str(c.name, 24), fac: has(FAC, c.fac) ? c.fac : 'fire', lvl: num(c.lvl, 1, 999, 1), cups: num(c.cups, 0, 1e5, 0), bot: !!c.bot, hp: num(c.hp, 0, 1e6, 0), sp: num(c.sp, 0, 1e4, 0), def: num(c.def, 0, 1e4, 0), crit: num(c.crit, 0, 100, 0), dodge: num(c.dodge, 0, 100, 0), sl: num(c.sl, 1, 999, 1) }))
@@ -306,7 +331,7 @@ function cleanArena(a, now) {
 // билеты, сутки и сезон — по времени
 function arenaTick(S, now) {
   const R = S.arena; if (!R) return
-  if (R.tk >= ARENA.tk) { R.tk = ARENA.tk; R.tt = now } else { const g = Math.floor((now - R.tt) / ARENA.tkMs); if (g > 0) { R.tk = Math.min(ARENA.tk, R.tk + g); R.tt = R.tk >= ARENA.tk ? now : R.tt + g * ARENA.tkMs } else if (g < 0) R.tt = now }
+  if (R.tk >= ARENA.tk) { R.tt = now } else { const g = Math.floor((now - R.tt) / ARENA.tkMs); if (g > 0) { R.tk = Math.min(ARENA.tk, R.tk + g); R.tt = R.tk >= ARENA.tk ? now : R.tt + g * ARENA.tkMs } else if (g < 0) R.tt = now }
   if (R.day !== dayKey(now)) { R.day = dayKey(now); R.vs = {} }
   const sn = seasonOf(now)
   if (R.season < sn) {
@@ -427,6 +452,27 @@ function checkGuide(S) {
     toast('📖 Задание выполнено: ' + st.title + (r.gold ? ' · +' + r.gold + ' 🪙' : '') + (r.gems ? ' · +' + r.gems + ' 💎' : ''))
   }
   for (const u of UNLOCKS) if (!S.guide.seen[u.id] && unlocked(S, u)) { S.guide.seen[u.id] = true; S.guide.news.push(u.id) }
+}
+
+// награды магазинов (алмазы и кликер): проверка и выдача
+function grantCheck(S, g) {
+  if (g.gear && S.gear.length >= gearCap(S)) return 'Сумка снаряжения полна'
+  if (g.plot && S.plots.length >= PLOT_MAX) return 'Достигнут максимум грядок'
+  if (g.title && S.titles.includes(g.title)) return 'Титул уже есть'
+  if (g.luck && S.luck) return 'Удача уже действует'
+  if (g.energy && S.energy >= maxEn(S)) return 'Энергия уже полная'
+  if (g.tk) { if (!S.arena || S.lvl < ARENA.lvl) return 'Арена открывается с ' + ARENA.lvl + ' уровня'; if (S.arena.tk >= ARENA.tk * 2) return 'Слишком много билетов' }
+  return ''
+}
+function grant(S, g) {
+  if (g.items) for (const [id, n] of Object.entries(g.items)) give(S, id, n)
+  if (g.gems) S.gems += g.gems
+  if (g.luck) S.luck = true
+  if (g.energy) S.energy = maxEn(S)
+  if (g.tk) S.arena.tk = Math.min(ARENA.tk * 2, S.arena.tk + g.tk)
+  if (g.gear) S.gear.push({ id: g.gear, up: 0 })
+  if (g.title) { S.titles.push(g.title); S.ttl = g.title }
+  if (g.plot) S.plots.push(null)
 }
 
 /* ---------- действия ---------- */
@@ -612,8 +658,9 @@ const A = {
   craftGear(S, W, id) {
     if (!has(EQUIP, id)) return err('Неверные данные')
     const it = EQUIP[id]; if (it.arena) return err('Это снаряжение продаётся в магазине арены')
+    if (it.clicker) return err('Это снаряжение продаётся в магазине кликера')
     if (S.lvl < it.lvl) return err('Нужен уровень героя ' + it.lvl)
-    if (S.gear.length >= GEAR_BAG) return err('Сумка снаряжения полна')
+    if (S.gear.length >= gearCap(S)) return err('Сумка снаряжения полна')
     for (const [k, n] of Object.entries(it.mat)) if (have(S, k) < n) return err('Не хватает материалов')
     if (S.gold < it.gold) return err('Не хватает золота')
     for (const [k, n] of Object.entries(it.mat)) take(S, k, n)
@@ -629,7 +676,7 @@ const A = {
   unequip(S, W, slot) {
     if (S.fight) return err('Нельзя менять снаряжение в бою')
     if (!has(SLOTS, slot) || !S.equip[slot]) return err('Неверные данные')
-    if (S.gear.length >= GEAR_BAG) return err('Сумка снаряжения полна')
+    if (S.gear.length >= gearCap(S)) return err('Сумка снаряжения полна')
     S.gear.push(S.equip[slot]); S.equip[slot] = null; clampVitals(S)
   },
   // w — номер в сумке или название слота (надетый предмет)
@@ -688,13 +735,53 @@ const A = {
   arenaBuy(S, W, id) {
     if (!S.arena || typeof id !== 'string') return err('Неверные данные')
     if (has(EQUIP, id) && EQUIP[id].arena) {
-      const it = EQUIP[id]; if (S.gear.length >= GEAR_BAG) return err('Сумка снаряжения полна')
+      const it = EQUIP[id]; if (S.gear.length >= gearCap(S)) return err('Сумка снаряжения полна')
       if (S.arenaTokens < it.tok) return err('Не хватает жетонов арены')
       S.arenaTokens -= it.tok; S.gear.push({ id, up: 0 }); toast(it.e + ' ' + it.n + ' куплен')
     } else if (has(ARENA_SHOP, id)) {
       const o = ARENA_SHOP[id]; if (S.arenaTokens < o.tok) return err('Не хватает жетонов арены')
       S.arenaTokens -= o.tok; give(S, o.item, o.qty); toast(ITEMS[o.item].e + ' ' + ITEMS[o.item].n + ' ×' + o.qty)
     } else return err('Неверные данные')
+  },
+  // ---- магазин алмазов ----
+  buyGem(S, W, id) {
+    if (typeof id !== 'string' || !has(GEM_SHOP, id)) return err('Неверные данные')
+    const o = GEM_SHOP[id], n = has(S.gb, id) ? S.gb[id] : 0
+    if (o.max && n >= o.max) return err('Больше купить нельзя')
+    const c = gemCost(o, n); if (S.gems < c) return err('Не хватает 💎')
+    const bad = grantCheck(S, o.g); if (bad) return err(bad)
+    S.gems -= c; if (o.max) S.gb[id] = n + 1
+    grant(S, o.g); toast(o.e + ' ' + o.n)
+  },
+  gemsToGold(S, W, n) {
+    if (!GEM_SWAP.includes(n)) return err('Неверные данные')
+    if (S.gems < n) return err('Не хватает 💎')
+    const g = n * gemRate(S.lvl); S.gems -= n; addGold(S, g); toast('💎 ×' + n + ' → +' + g + ' 🪙')
+  },
+  setTitle(S, W, id) {
+    if (id === '' || id === null) { S.ttl = ''; return }
+    if (typeof id !== 'string' || !has(COS_TITLES, id) || !S.titles.includes(id)) return err('Неверные данные')
+    S.ttl = id
+  },
+  // ---- кликер ----
+  click(S, W, n) {
+    const C = S.clicker
+    if (!int(n, 1, CLICKER.max)) return err('Неверные данные')
+    if (n > C.e) return err('Не хватает энергии кристалла')
+    const dt = Math.max(0, Math.min(NOW - C.lc, 120000))
+    if (C.lc && n > Math.floor(dt / 1000 * CLICKER.perSec) + CLICKER.slack) return err('Слишком быстро')
+    if (C.e >= CLICKER.max) C.et = NOW
+    C.e -= n; C.lc = NOW
+    const g = n * clickPower(S.lvl); C.shards += g; S.stats.clicks += n
+  },
+  clickBuy(S, W, id) {
+    if (typeof id !== 'string' || !has(CLICKER_SHOP, id) || !clickerSet(S.clicker.week).includes(id)) return err('Нет в магазине этой недели')
+    const o = CLICKER_SHOP[id], n = has(S.clicker.bought, id) ? S.clicker.bought[id] : 0
+    if (n >= o.max) return err('Лимит на эту неделю исчерпан')
+    if (S.clicker.shards < o.sh) return err('Не хватает осколков')
+    const bad = grantCheck(S, o.g); if (bad) return err(bad)
+    S.clicker.shards -= o.sh; S.clicker.bought[id] = n + 1
+    grant(S, o.g); toast(o.e + ' ' + o.n)
   },
   buyEnergy(S) { if (S.gems < 3) return err('Не хватает 💎'); S.gems -= 3; addEnergy(S, 50) }
 }
