@@ -4,6 +4,7 @@
 import crypto from 'node:crypto'
 import { ITEMS, EQUIP, BOSSES, BOSS_MS, bossSlot, bossOf, WINTER, winterPhase, WZONE, WBOSS, WCLICK, WCOMBO, WUP, WSHOP, WSTORY, WDAILY, WWEEKLY, WACH, WMILES, WSKINS, COS_TITLES, mechText } from '../src/data.js'
 import { FEATURES } from '../src/features.js'
+import { createPosts, POST_BODY_MAX, Bad as PostBad } from './posts.js'
 import { applyTuning, checkChanges, cleanMap, buildCatalog, currentTuning, tuningVersion, paramInfo, pathOk, TuningError } from '../src/tuning.js'
 
 const ADMIN_TOKEN = process.env.MAGIC_ADMIN_TOKEN || ''
@@ -153,6 +154,8 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
   }
   const local = req => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && !req.headers['x-forwarded-for'] && !req.headers.forwarded && !req.headers['x-real-ip']
 
+  const posts = createPosts({ db, webapp: process.env.WEBAPP_URL || 'https://uraldeveloper.github.io/MagicSchool/', getBans: () => bans, log, playerIds: () => db.prepare("SELECT tg_id FROM players WHERE save IS NOT NULL AND name <> ''").all().map(r => r.tg_id) })
+
   /* ---- операции над игроком ---- */
   class Bad extends Error {}
   const int = (v, min, max, name) => { if (!Number.isInteger(v) || v < min || v > max) throw new Bad('Неверное значение: ' + name); return v }
@@ -188,8 +191,9 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
     const url = new URL(req.url, 'http://x'), sp = url.searchParams, now = Date.now()
     const rest = path.slice('/admin'.length)
     let b = {}
-    if (req.method === 'POST') { try { b = JSON.parse((await readBody(req)) || '{}') } catch { return out(400, { error: 'bad json' }) } }
+    if (req.method === 'POST') { try { b = JSON.parse((await readBody(req, /^\/admin\/posts\/\d+\/image$/.test(path) ? POST_BODY_MAX : undefined)) || '{}') } catch { return out(400, { error: 'bad json' }) } }
     try {
+      if (rest.startsWith('/posts')) { const r = await posts.handle(rest, req.method, b, actor); if (r !== undefined) return out(200, r) }
       if (rest === '/ping') return out(200, { ok: true })
       if (rest === '/stats' && req.method === 'GET') {
         const r = db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(gold),0) AS gold, COALESCE(SUM(json_extract(save,'$.gems')),0) AS gems,
@@ -326,7 +330,7 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
       }
       return out(404, { error: 'not found' })
     } catch (e) {
-      if (e instanceof Bad || e instanceof TuningError) return out(400, { error: e.message })
+      if (e instanceof Bad || e instanceof PostBad || e instanceof TuningError) return out(400, { error: e.message })
       console.error('admin', e); return out(500, { error: 'server' })
     }
   }

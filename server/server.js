@@ -76,7 +76,7 @@ const send = (res, code, obj, origin) => {
   res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': origin || '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS', vary: 'origin' })
   res.end(JSON.stringify(obj))
 }
-const body = req => new Promise((ok, no) => { let s = ''; req.on('data', c => { s += c; if (s.length > 1e5) { req.destroy(); no(new Error('big')) } }); req.on('end', () => ok(s)); req.on('error', no) })
+const body = (req, lim = 1e5) => new Promise((ok, no) => { let s = ''; req.on('data', c => { s += c; if (s.length > lim) { req.destroy(); no(new Error('big')) } }); req.on('end', () => ok(s)); req.on('error', no) })
 const lastAct = new Map()
 const packState = (S, me) => ({ state: S, lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tuning: admin.tuningPack(), ev: admin.evCtx(me) })
 
