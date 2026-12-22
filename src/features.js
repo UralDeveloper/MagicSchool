@@ -11,6 +11,7 @@ export const ACTION_FEATURE = {
   click: 'clicker', clickBuy: 'clicker',
   fightBoss: 'bosses',
   towerStart: 'tower', towerFight: 'tower', towerPick: 'tower', towerLeave: 'tower', towerBuy: 'tower',
+  petStart: 'pets', petHatch: 'pets', petSpeed: 'pets', petFeed: 'pets', petActive: 'pets', petBuyEgg: 'pets', petBuySlot: 'pets', petBreed: 'pets',
   winterEnter: 'winter', winterHunt: 'winter', winterBoss: 'winter', winterClick: 'winter', winterUp: 'winter', winterConvert: 'winter', winterBuy: 'winter', winterSet: 'winter'
 }
 // features от сервера: нет поля или ключа — функция включена (старый сервер, локальный режим)

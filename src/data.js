@@ -606,3 +606,47 @@ export const TOWER_SHOP = {
   tw_hp: { item: 'hp_big', qty: 3, tc: 12 },
   tw_mp: { item: 'mp_big', qty: 3, tc: 12 }
 }
+
+/* ---------- Фамильяры и питомцы ---------- */
+// lvl — доступ; maxLv — предел уровня питомца (и не выше уровня героя); xpBase/xpPer — опыт до уровня (xpBase + уровень*xpPer);
+// share — доля опыта героя за бой, идущая активным питомцам; lvK — рост пассива и умения за уровень; feedK — опыт за корм на единицу цены предмета;
+// eggCap/ownCap — вместимость яиц и питомцев; inc/incMax/incGems — слоты инкубатора и цена доп. слотов; actLvl — уровень героя для 2-го активного, actGems — цена доп. слота;
+// hatchH — часы вылупления по редкости; speedGem — алмазов за час ускорения; shopDay — покупок яиц в сутки;
+// breedLvl/breedGold — уровень родителей и цена скрещивания (×(1+редкость)²); up/upSame — шанс яйца редкостью выше
+export const PT = { lvl: 5, maxLv: 30, xpBase: 30, xpPer: 20, share: 0.5, lvK: 0.04, feedK: 0.4, eggCap: 12, ownCap: 40, inc: 1, incMax: 4, incGems: 40, actLvl: 25, actGems: 150, actMax: 3,
+  hatchH: [2, 3, 4, 6, 8], speedGem: 3, shopDay: 5, breedLvl: 10, breedGold: 300, up: 0.3, upSame: 0.15 }
+// источники яиц: ch — шанс за победу (охота/босс/этаж-босс башни/босс события), w — веса редкости (обычная..легендарная)
+export const PT_DROP = { hunt: { ch: 0.015, w: [60, 28, 10, 2, 0] }, boss: { ch: 0.3, w: [0, 40, 40, 17, 3] }, tower: { ch: 0.35, w: [0, 30, 40, 24, 6] }, event: { ch: 1, w: [0, 0, 50, 40, 10] } }
+// магазин яиц: r — редкость, gems — алмазы или tc — монеты башни
+export const PET_SHOP = { egg_g0: { r: 0, gems: 20 }, egg_g1: { r: 1, gems: 55 }, egg_g2: { r: 2, gems: 140 }, egg_t2: { r: 2, tc: 180 }, egg_t3: { r: 3, tc: 600 } }
+// p — пассив на 1 уровне (gold/xp/drop — %, sp/crit/dodge/def/hp — как у снаряжения, res — % сопротивления статусам врагов);
+// ab — умение раз в cd ходов боя: dmg (урон стихией v + per за уровень, st — статус [вид, шанс, ходов], freeze — заморозка), heal, shield
+export const PETS = {
+  cinder_pup: { n: 'Угольный щенок', e: '🐕', el: 'fire', r: 0, p: { sp: 2, gold: 2 }, ab: { k: 'dmg', cd: 4, v: 8, per: 1, st: ['burn', 0.3, 2] } },
+  spark_mouse: { n: 'Искрянка', e: '🐭', el: 'lightning', r: 0, p: { crit: 1.5, xp: 2 }, ab: { k: 'dmg', cd: 4, v: 8, per: 1, st: ['shock', 0.3, 2] } },
+  ice_penguin: { n: 'Ледыш', e: '🐧', el: 'ice', r: 0, p: { def: 2, res: 5 }, ab: { k: 'shield', cd: 4, v: 10, per: 1.5 } },
+  moss_toad: { n: 'Мшанка', e: '🐸', el: 'nature', r: 0, p: { hp: 6, drop: 3 }, ab: { k: 'dmg', cd: 4, v: 7, per: 1, st: ['poison', 0.4, 3] } },
+  lumi_moth: { n: 'Светляк', e: '🦋', el: 'light', r: 1, p: { xp: 4, hp: 8 }, ab: { k: 'heal', cd: 4, v: 14, per: 2 } },
+  flame_fox: { n: 'Рыжая искра', e: '🦊', el: 'fire', r: 1, p: { sp: 3, crit: 2 }, ab: { k: 'dmg', cd: 3, v: 12, per: 1.5, st: ['burn', 0.4, 3] } },
+  storm_owl: { n: 'Громовая сова', e: '🦉', el: 'lightning', r: 2, p: { sp: 4, dodge: 2, xp: 3 }, ab: { k: 'dmg', cd: 3, v: 18, per: 2, st: ['shock', 0.35, 2] } },
+  snow_wolf: { n: 'Снежный волчонок', e: '🐺', el: 'ice', r: 2, p: { def: 4, crit: 2, res: 8 }, ab: { k: 'dmg', cd: 3, v: 16, per: 2, freeze: 1 } },
+  grove_stag: { n: 'Лесной олень', e: '🦌', el: 'nature', r: 2, p: { hp: 14, gold: 5, drop: 5 }, ab: { k: 'heal', cd: 3, v: 22, per: 3 } },
+  sun_unicorn: { n: 'Единорог рассвета', e: '🦄', el: 'light', r: 3, p: { sp: 5, hp: 18, xp: 6, res: 10 }, ab: { k: 'heal', cd: 3, v: 30, per: 4 } },
+  ash_drake: { n: 'Пепельный дракончик', e: '🐉', el: 'fire', r: 3, p: { sp: 7, crit: 3, gold: 6 }, ab: { k: 'dmg', cd: 3, v: 34, per: 3, st: ['burn', 0.5, 3] } },
+  moss_tortoise: { n: 'Мшистая черепаха', e: '🐢', el: 'nature', r: 3, p: { def: 7, hp: 20, drop: 7, res: 10 }, ab: { k: 'shield', cd: 3, v: 30, per: 4 } },
+  phoenix: { n: 'Феникс-птенец', e: '🦅', el: 'fire', r: 4, p: { sp: 9, hp: 25, gold: 10, xp: 8 }, ab: { k: 'dmg', cd: 3, v: 50, per: 4, st: ['burn', 0.6, 3] } },
+  thunder_wyrm: { n: 'Грозовой змей', e: '🐲', el: 'lightning', r: 4, p: { sp: 10, crit: 5, dodge: 3, drop: 10 }, ab: { k: 'dmg', cd: 3, v: 55, per: 4, st: ['shock', 0.6, 2] } }
+}
+export const PET_STAT = { sp: ['✨', 'сила заклинаний', '%'], hp: ['❤️', 'здоровье', ''], def: ['🛡️', 'защита', ''], crit: ['💥', 'крит', '%'], dodge: ['💨', 'уворот', '%'], gold: ['🪙', 'золото с боёв', '%'], xp: ['📘', 'опыт героя', '%'], drop: ['🎒', 'шанс добычи', '%'], res: ['🧿', 'стойкость к статусам', '%'] }
+// опыт питомца до следующего уровня
+export const petNeed = lv => PT.xpBase + lv * PT.xpPer
+// значение пассива питомца с учётом уровня
+export const petStat = (id, k, lv) => { const b = PETS[id].p[k] || 0, v = b * (1 + PT.lvK * (lv - 1)); return k === 'hp' ? Math.round(v) : Math.round(v * 10) / 10 }
+// сила умения с учётом уровня
+export const petPower = (id, lv) => Math.round(PETS[id].ab.v + PETS[id].ab.per * (lv - 1))
+export const petAbText = id => { const a = PETS[id].ab; return (a.k === 'dmg' ? 'удар стихии' + (a.st ? ' и статус' : '') + (a.freeze ? ' и заморозка' : '') : a.k === 'heal' ? 'лечение' : 'щит') + ' раз в ' + a.cd + ' хода' }
+// время вылупления (мс) и цена ускорения (алмазы)
+export const eggMs = r => PT.hatchH[r] * 36e5
+export const speedCost = ms => Math.max(1, Math.ceil(ms / 36e5 * PT.speedGem))
+// цена скрещивания в золоте
+export const breedCost = (ra, rb) => PT.breedGold * Math.pow(1 + Math.max(ra, rb), 2)

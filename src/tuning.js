@@ -2,7 +2,7 @@
 // Правки задаются путями вида 'monsters.wolf.hp' и применяются мутацией объектов data.js; значения по умолчанию снимаются один раз
 // при первом обращении (до любых правок), поэтому параметр или всё можно сбросить. Шансы в API/настройках — в процентах (0–100),
 // в коде данных остаются долями (0.7). Пустые настройки = баланс идентичен коду.
-import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP, TW, TOWER_SHOP, ELEM, QR, QUAL } from './data.js'
+import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP, TW, TOWER_SHOP, ELEM, QR, QUAL, PT, PT_DROP, PET_SHOP, PETS, PET_STAT } from './data.js'
 import { STEPS } from './guide.js'
 
 export class TuningError extends Error {}
@@ -135,6 +135,23 @@ function build() {
     field('tower.rewK', TW, 'rewK', 'Рост золота и опыта на этаж', 'num', 0, 10, { g: 'Награда' }), field('tower.lootK', TW, 'lootK', 'Доля обычной добычи, %', 'pct', 0, 1000, { g: 'Награда' }),
     field('tower.coin', TW, 'coin', 'Монет башни за этаж', 'int', 0, 1e4, { g: 'Награда' }), field('tower.coinBoss', TW, 'coinBoss', 'Монет башни за босса (база)', 'int', 0, 1e4, { g: 'Награда' }), field('tower.deathKeep', TW, 'deathKeep', 'Доля монет при гибели, %', 'pct', 0, 100, { g: 'Награда' })])
   for (const [id, o] of Object.entries(TOWER_SHOP)) ent(id, 'shop', 'shops', (RECIPES[o.item] || MATS[o.item] || { n: o.item }).n + ' ×' + o.qty, (RECIPES[o.item] || MATS[o.item] || {}).e || '🗼', 'Магазин башни', [field('towershop.' + id + '.tc', o, 'tc', 'Цена, монеты башни', 'int', 0, 1e6), field('towershop.' + id + '.qty', o, 'qty', 'Количество', 'int', 1, 999)])
+  const PG = 'Питомцы'
+  ent('pets_rules', 'rules', 'shops', 'Питомцы: рост, инкубатор, скрещивание', '🐾', PG, [
+    field('pets.lvl', PT, 'lvl', 'Мин. уровень героя', 'int', 1, 200, { g: 'Доступ' }), field('pets.maxLv', PT, 'maxLv', 'Предел уровня питомца', 'int', 1, 200, { g: 'Рост' }),
+    field('pets.xpBase', PT, 'xpBase', 'Опыт до уровня: база', 'int', 1, 1e6, { g: 'Рост' }), field('pets.xpPer', PT, 'xpPer', 'Опыт до уровня: за уровень', 'int', 0, 1e6, { g: 'Рост' }),
+    field('pets.share', PT, 'share', 'Доля опыта героя за бой, %', 'pct', 0, 1000, { g: 'Рост' }), field('pets.lvK', PT, 'lvK', 'Рост пассива и умения за уровень, %', 'pct', 0, 1000, { g: 'Рост' }), field('pets.feedK', PT, 'feedK', 'Опыт корма от цены предмета, %', 'pct', 0, 1000, { g: 'Рост' }),
+    field('pets.eggCap', PT, 'eggCap', 'Яиц в сумке', 'int', 1, 100, { g: 'Яйца' }), field('pets.ownCap', PT, 'ownCap', 'Питомцев всего', 'int', 1, 500, { g: 'Яйца' }),
+    field('pets.inc', PT, 'inc', 'Слотов инкубатора', 'int', 1, 4, { g: 'Инкубатор' }), field('pets.incGems', PT, 'incGems', 'Слот инкубатора: алмазов за первый (дальше ×номер)', 'int', 0, 1e5, { g: 'Инкубатор' }),
+    field('pets.speedGem', PT, 'speedGem', 'Ускорение: алмазов за час', 'num', 0, 1000, { g: 'Инкубатор' }), field('pets.shopDay', PT, 'shopDay', 'Покупок яиц в сутки', 'int', 0, 999, { g: 'Магазин' }),
+    ...PT.hatchH.map((_, i) => field('pets.hatchH.' + i, PT.hatchH, i, 'Вылупление, ч: ' + QUAL[i].n.toLowerCase(), 'num', 0, 720, { g: 'Инкубатор' })),
+    field('pets.actLvl', PT, 'actLvl', 'Уровень героя для 2-го активного', 'int', 1, 200, { g: 'Активные' }), field('pets.actGems', PT, 'actGems', 'Доп. слот активного, алмазы', 'int', 0, 1e5, { g: 'Активные' }),
+    field('pets.breedLvl', PT, 'breedLvl', 'Скрещивание: уровень родителей', 'int', 1, 200, { g: 'Скрещивание' }), field('pets.breedGold', PT, 'breedGold', 'Скрещивание: база цены, золото', 'int', 0, 1e7, { g: 'Скрещивание' }),
+    field('pets.up', PT, 'up', 'Шанс редкости выше, %', 'pct', 0, 100, { g: 'Скрещивание' }), field('pets.upSame', PT, 'upSame', 'Добавка шанса при равной редкости родителей, %', 'pct', 0, 100, { g: 'Скрещивание' })])
+  ent('pets_drop', 'rules', 'shops', 'Питомцы: шансы яиц и редкость', '🥚', PG, Object.entries(PT_DROP).flatMap(([k, d]) => [field('petdrop.' + k + '.ch', d, 'ch', 'Шанс яйца (' + ({ hunt: 'охота', boss: 'босс', tower: 'босс башни', event: 'босс события' })[k] + '), %', 'pct', 0, 100, { g: k }),
+    ...d.w.map((_, i) => field('petdrop.' + k + '.w' + i, d.w, i, 'Вес редкости «' + QUAL[i].n.toLowerCase() + '»', 'int', 0, 1000, { g: k }))]))
+  for (const [id, o] of Object.entries(PET_SHOP)) ent(id, 'shop', 'shops', 'Яйцо: ' + QUAL[o.r].n.toLowerCase(), '🥚', 'Магазин яиц', [o.gems !== undefined ? field('petshop.' + id + '.gems', o, 'gems', 'Цена, алмазы', 'int', 0, 1e6) : field('petshop.' + id + '.tc', o, 'tc', 'Цена, монеты башни', 'int', 0, 1e6)])
+  for (const [id, o] of Object.entries(PETS)) ent(id, 'pet', 'items', o.n, o.e, 'Питомцы: ' + QUAL[o.r].n.toLowerCase(), [...Object.keys(o.p).map(k => field('pets.' + id + '.p.' + k, o.p, k, PET_STAT[k][1], 'num', 0, 1000, { g: 'Пассив' })),
+    field('pets.' + id + '.ab.v', o.ab, 'v', 'Умение: сила', 'num', 0, 1e5, { g: 'Умение' }), field('pets.' + id + '.ab.per', o.ab, 'per', 'Умение: прирост за уровень', 'num', 0, 1e4, { g: 'Умение' }), field('pets.' + id + '.ab.cd', o.ab, 'cd', 'Умение: раз в N ходов', 'int', 1, 20, { g: 'Умение' })])
   /* ---- зимнее событие: награды, пределы, кликер, улучшения, магазин ---- */
   const W = 'Зимнее событие'
   ent('winter_rules', 'rules', 'shops', 'Награды и пределы события', '❄️', W, [

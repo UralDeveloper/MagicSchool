@@ -1,8 +1,8 @@
 // Альманах: справочник «где взять». Всё строится из данных игры (data.js), ничего не дублируем вручную.
-import { WZONE, WBOSS, WINTER, WSHOP, HERBS, MATS, RECIPES, EQUIP, ZONES, GEAR_DROPS, ARENA_SHOP, ARENA, SLOTS, RARITY, GEM_SHOP, CLICKER_SHOP, ITEMS, BOSSES, BOSS_LVL, BOSS_IDS, TW, TOWER_SHOP, QR, QUAL } from './data.js'
+import { WZONE, WBOSS, WINTER, WSHOP, HERBS, MATS, RECIPES, EQUIP, ZONES, GEAR_DROPS, ARENA_SHOP, ARENA, SLOTS, RARITY, GEM_SHOP, CLICKER_SHOP, ITEMS, BOSSES, BOSS_LVL, BOSS_IDS, TW, TOWER_SHOP, petAbText, PETS, PT, PT_DROP, PET_SHOP, PET_STAT, QR, QUAL } from './data.js'
 import { elText } from './elements.js'
 
-export const CATS = [['herb', 'Травы', 'herb'], ['mat', 'Материалы', 'inventory'], ['brew', 'Зелья и свитки', 'potions'], ['gear', 'Снаряжение', 'smithing']]
+export const CATS = [['herb', 'Травы', 'herb'], ['mat', 'Материалы', 'inventory'], ['brew', 'Зелья и свитки', 'potions'], ['gear', 'Снаряжение', 'smithing'], ['pet', 'Питомцы', 'gift']]
 
 const pct = p => Math.round(p * 100) + '%'
 const rng = (a, b) => a === b ? a : a + '–' + b
@@ -12,10 +12,12 @@ export function entries(cat) {
   if (cat === 'herb') return Object.entries(HERBS).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: id }))
   if (cat === 'mat') return Object.entries(MATS).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: id }))
   if (cat === 'brew') return Object.entries(RECIPES).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: id }))
+  if (cat === 'pet') return [...[0, 1, 2, 3, 4].map(r => ({ id: 'egg_' + r, cat, n: 'Яйцо: ' + QUAL[r].n.toLowerCase(), e: '🥚', gi: 'pet-egg', color: QUAL[r].c, sub: 'вылупление ' + PT.hatchH[r] + ' ч' })), ...Object.entries(PETS).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: 'pet-' + id, color: QUAL[v.r].c, sub: QUAL[v.r].n + ' · ' + v.el })).sort((a, b) => PETS[a.id].r - PETS[b.id].r)]
   return Object.entries(EQUIP).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: 'gear-' + id, sub: SLOTS[v.slot].n + ' · ' + RARITY[v.rarity].n, color: RARITY[v.rarity].c, lvl: v.lvl })).sort((a, b) => a.lvl - b.lvl)
 }
 
 export function have(g, e) {
+  if (e.cat === 'pet') { const P = g.S.pets || { own: [], eggs: [] }; return e.id.startsWith('egg_') ? P.eggs.filter(x => x.r === Number(e.id[4])).length : P.own.filter(x => x.s === e.id).length }
   if (e.cat !== 'gear') return g.have(e.id)
   const S = g.S
   return S.gear.filter(x => x.id === e.id).length + Object.values(S.equip).filter(x => x && x.id === e.id).length
@@ -101,8 +103,23 @@ export function rarityNote(src) {
   const w = QR.w[src] || QR.w.drop, t = w.reduce((a, b) => a + b, 0) || 1
   return 'Редкость (' + SRC_N[src] + '): ' + w.map((x, i) => x > 0 ? QUAL[i].n.toLowerCase() + ' ' + (Math.round(x / t * 1000) / 10) + '%' : '').filter(Boolean).join(', ')
 }
+const petT = (sel, text, sub) => ({ tab: 'me', subs: { me: 'pets', pets: sub }, sel, fb: 'pets', text })
+const petLock = S => S.lvl >= PT.lvl ? null : 'откроется на ' + PT.lvl + ' уровне'
+const eggRows = (S, r) => {
+  const rows = [], wt = w => { const t = w.reduce((a, b) => a + b, 0) || 1; return Math.round(w[r] / t * 100) }
+  for (const [k, txt, t] of [['hunt', 'Охота: победа над обычным монстром', { tab: 'hunt', subs: { hunt: 'hunt' }, sel: 'hunt:' + Object.keys(ZONES)[0], fb: 'hunt', text: 'любая охота' }], ['boss', 'Босс: победа', { tab: 'hunt', subs: { hunt: 'hunt' }, sel: 'boss', text: 'босс в списке вкладки «Охота»' }], ['tower', 'Башня: победа над боссом этажа', { tab: 'hunt', subs: { hunt: 'tower' }, sel: 'tower', fb: 'tower', text: 'босс башни каждые 10 этажей' }], ['event', 'Событие: победа над боссом события', { tab: 'home', sel: 'winter-event', fb: 'home', text: 'зимнее событие' }]])
+    if (PT_DROP[k].w[r] > 0) rows.push({ ic: 'ui-attack', fb: '⚔️', text: txt + ' — шанс яйца ' + Math.round(PT_DROP[k].ch * 1000) / 10 + '%, этой редкости ' + wt(PT_DROP[k].w) + '%', lock: petLock(S), t })
+  for (const [id, o] of Object.entries(PET_SHOP)) if (o.r === r) rows.push({ ic: o.gems ? 'diamond' : 'ui-attack', fb: o.gems ? '💎' : '🗼', text: 'Магазин яиц: ' + (o.gems ? o.gems + ' алмазов' : o.tc + ' монет башни') + ' (до ' + PT.shopDay + ' в сутки)', lock: petLock(S), t: petT('pets:' + id, 'купить яйцо', 'shop') })
+  rows.push({ ic: 'gift', fb: '💞', text: 'Скрещивание двух питомцев (' + PT.breedLvl + '+ уровня) — яйцо этой же или выше редкости', lock: petLock(S), t: petT('pets:breed', 'скрещивание', 'breed') })
+  return rows
+}
 export function sources(g, e) {
   const S = g.S, id = e.id, rows = []
+  if (e.cat === 'pet') {
+    if (id.startsWith('egg_')) return eggRows(S, Number(id[4]))
+    const sp = PETS[id]; rows.push({ ic: 'gift', fb: '🥚', text: 'Вылупляется из яйца: ' + QUAL[sp.r].n.toLowerCase() + ' яйцо, стихия «' + sp.el + '» (яйцо от скрещивания наследует стихию родителя)', lock: petLock(S), t: petT('pets', 'питомцы и инкубатор', 'inc') })
+    return rows
+  }
   if (e.cat === 'herb') {
     const h = HERBS[id]
     rows.push({ ic: 'herb', fb: '🌱', text: 'Растёт в саду: семена ' + h.seed + ' зол., созревает ' + h.grow + ' с', lock: S.sk.herb.l >= h.lvl ? null : 'откроется при травничестве ' + h.lvl, t: { tab: 'craft', subs: { craft: 'garden' }, sel: 'plant:' + id, fb: 'garden', text: 'посадить «' + h.n + '»' } })
@@ -131,6 +148,7 @@ export function sources(g, e) {
 // где применяется (для трав и материалов)
 export function uses(e) {
   const out = []
+  if (e.cat === 'pet') { if (e.id.startsWith('egg_')) return 'Время вылупления: ' + PT.hatchH[Number(e.id[4])] + ' ч'; const sp = PETS[e.id]; return 'Пассив: ' + Object.entries(sp.p).map(([k, v]) => PET_STAT[k][0] + PET_STAT[k][1] + ' +' + v + PET_STAT[k][2]).join(', ') + '. Умение: ' + petAbText(e.id) + '.' }
   if (e.cat === 'herb' || e.cat === 'mat') {
     for (const r of Object.values(RECIPES)) if (r.ing[e.id]) out.push(r.n)
     for (const it of Object.values(EQUIP)) if (!it.arena && !it.clicker && !it.boss && !it.tower && it.mat[e.id]) out.push(it.n)

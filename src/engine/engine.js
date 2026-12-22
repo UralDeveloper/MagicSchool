@@ -2,6 +2,7 @@
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
 import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, newGearInst, rollMod, QR, MODP, MOD_MAX, qOf, modsOf, reforgeCost, enchantCost, canEnchant, GEM_SWAP, gemRate, LESSON_CD, NAME_COST, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats, WINTER, winterPhase, WZONE, WCLICK, winterCombo, WUP, WMILES, WSKINS, WSTORY, WDAILY, WWEEKLY, WACH, WSHOP, winterDaily, winterBossStats, TW, TW_STEP, TW_PICK, TOWER_SHOP } from '../data.js'
 import { ELEM } from '../data.js'
+import { PT, PT_DROP, PET_SHOP, PETS, petNeed, petStat, petPower, eggMs, speedCost, breedCost } from '../data.js'
 import { MODS, AFFIXES, modFx, pickMods, towerMonster, isBossFloor, isPickFloor, startMax, milestone, floorCoins } from '../tower.js'
 import { ACH, achRank, achGold, achGems, besList, BES_GOLD } from '../achievements.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
@@ -23,7 +24,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, nameN: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now)
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now)
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -44,7 +45,7 @@ export function migrate(raw, now = Date.now()) {
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 200); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); S.ev = cleanEv(S.ev, now); cleanAch(S); S.dg = cleanDg(S, now)
-  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now)
+  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now)
   S.q = cleanQuests(raw && raw.q, S.stats, now)
   S.nameN = Number.isInteger(S.nameN) && S.nameN > 0 ? Math.min(S.nameN, 9999) : 0
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
@@ -133,7 +134,7 @@ function cleanEquip(e) {
 export function gearTotals(S) {
   const t = { sp: 0, hp: 0, mp: 0, def: 0, dodge: 0, crit: 0 }
   for (const k of Object.keys(SLOTS)) { const g = S.equip && S.equip[k]; if (g) for (const [a, v] of Object.entries(gearStats(g))) t[a] = (t[a] || 0) + v }
-  const tb = talentBonus(S); t.def += tb.def
+  const tb = talentBonus(S), pb = petBonus(S); t.def += tb.def + pb.def; t.sp += pb.sp; t.hp += pb.hp; t.crit += pb.crit; t.dodge += pb.dodge
   t.dodge = Math.min(CAP.dodge, t.dodge + tb.dodge); t.crit = Math.min(CAP.crit, t.crit + tb.crit)
   return t
 }
@@ -365,7 +366,7 @@ function tickHero(S, f) {
 }
 // удар монстра может наложить статус на героя (шанс и вид — m.st)
 function monStatus(S, f) {
-  const m = f.mon, s = m.st; if (!s || RNG() >= s[1] * (1 - Math.min(75, gearTotals(S)['er_' + ({ burn: 'fire', poison: 'nature', freeze: 'ice', wet: 'ice', shock: 'lightning' })[s[0]]] || 0) / 100)) return
+  const m = f.mon, s = m.st; if (!s || RNG() >= s[1] * (1 - Math.min(75, (gearTotals(S)['er_' + ({ burn: 'fire', poison: 'nature', freeze: 'ice', wet: 'ice', shock: 'lightning' })[s[0]]] || 0) + petBonus(S).res) / 100)) return
   const h = f.hs = f.hs || {}, avg = (m.atk[0] + m.atk[1]) / 2, d = Math.max(1, Math.round(avg * ELEM.heroDot)), n = s[2]
   if (s[0] === 'burn') { h.burn = { d, n }; f.log.push('🔥 ' + m.n + ' поджигает вас: ' + n + ' хода'); fx('buff', 'hero', '🔥') }
   else if (s[0] === 'poison') { const ex = h.poison, k = Math.min(ELEM.poisonMax, (ex ? ex.k : 0) + 1); h.poison = { d: ex ? (k > ex.k ? ex.d + d : ex.d) : d, n, k }; f.log.push('☠️ Вы отравлены (×' + k + ')'); fx('buff', 'hero', '☠️') }
@@ -507,8 +508,8 @@ function startBoss(S, slot) {
 function winFight(S, f) {
   if (f.dg) return dgWin(S, f)
   if (f.tw) return twWin(S, f)
-  const m = f.mon, g = rnd(m.gold[0], m.gold[1]), got = [], rolls = S.luck ? 2 : 1, xp = Math.round(m.xp * (1 + talentBonus(S).xp)), loot = { gold: g, xp, items: {}, gear: [], lost: 0 }
-  for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < (m.ev && id === 'relic' ? ch * WINTER.frost : ch)) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
+  const m = f.mon, pb = petBonus(S), g = petGold(pb, rnd(m.gold[0], m.gold[1])), got = [], rolls = S.luck ? 2 : 1, xp = Math.round(m.xp * (1 + talentBonus(S).xp + pb.xp / 100)), loot = { gold: g, xp, items: {}, gear: [], lost: 0 }
+  for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < (m.ev && id === 'relic' ? ch * WINTER.frost : ch) * (1 + pb.drop / 100)) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
   for (const [id, ch] of (m.boss ? m.gear : GEAR_DROPS[m.id]) || []) if (RNG() < ch * (rolls)) {
     const inst = newInst(S, id, m.boss ? 'boss' : 'drop')
     if (S.gear.length < gearCap(S)) { S.gear.push(inst); got.push(EQUIP[id].e + ' ' + EQUIP[id].n); loot.gear.push({ id, q: qOf(inst) }) }
@@ -520,6 +521,7 @@ function winFight(S, f) {
     if (S.boss && !m.ev) S.boss.res = 'win'
   }
   if (m.ev) winterWin(S, m, loot, got)
+  petEggDrop(S, m.ev ? (m.boss ? 'event' : 'hunt') : m.boss ? 'boss' : 'hunt', loot, got); petGain(S, xp)
   S.luck = false; addGold(S, g); gainXp(S, xp); S.stats.wins++; if (!m.ev) { const bk = m.boss ? 'boss_' + m.id : m.id; S.bes[bk] = (S.bes[bk] || 0) + 1 }
   f.over = 'win'; f.loot = loot; f.reward = '+' + g + ' 🪙, +' + xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
 }
@@ -566,6 +568,7 @@ function autoFight(S, f) {
           S.stats.casts++; gainSkill(S, 'spell', SCHOOL.xpCast)
         } else heroHit(S, f, rnd(3, 5) + S.lvl, 'Вы бьёте посохом', 'phys')
       }
+      petTurn(S, f)
       tickDots(S, f)
       if (f.mon.cur > 0) { thaw = f.frozen > 0 ? 1 : 0; monsterTurn(S, f); endRound(S, f) }
       checkEnd(S, f); f.log = f.log.slice(-30)
@@ -578,6 +581,7 @@ function fightAct(S, fn) {
   const f = S.fight; if (!f || f.over) return err('Бой не идёт')
   if (f.hs && f.hs.shock > 0) { f.hs.shock = 0; f.log.push('⚡ Вы оглушены и пропускаете ход'); fx('freeze', 'hero', '⚡') }
   else if (fn(f) === false) return false
+  petTurn(S, f)
   tickDots(S, f); reviveBoss(S, f)
   if (!f.cd) f.cd = {}
   for (const k of Object.keys(f.cd)) if (--f.cd[k] <= 0) delete f.cd[k]
@@ -1390,10 +1394,10 @@ function twBegin(S) {
 }
 function twWin(S, f) {
   const m = f.mon, T = S.tower, R = T.run, N = f.tw.floor, boss = isBossFloor(N)
-  const g = rnd(m.gold[0], m.gold[1]), xp = Math.round(m.xp * (1 + talentBonus(S).xp)), loot = { gold: g, xp, items: {}, gear: [], lost: 0, floor: N }
+  const pb = petBonus(S), g = petGold(pb, rnd(m.gold[0], m.gold[1])), xp = Math.round(m.xp * (1 + talentBonus(S).xp + pb.xp / 100)), loot = { gold: g, xp, items: {}, gear: [], lost: 0, floor: N }
   const lk = TW.lootK * (boss ? 2 : 1)
-  for (const [id, ch, a, b] of m.loot) if (RNG() < ch * lk) { const n = rnd(a, b); give(S, id, n); loot.items[id] = (loot.items[id] || 0) + n }
-  addGold(S, g); gainXp(S, xp); S.stats.wins++
+  for (const [id, ch, a, b] of m.loot) if (RNG() < ch * lk * (1 + pb.drop / 100)) { const n = rnd(a, b); give(S, id, n); loot.items[id] = (loot.items[id] || 0) + n }
+  addGold(S, g); gainXp(S, xp); S.stats.wins++; petGain(S, xp); if (boss) petEggDrop(S, 'tower', loot)
   const tc = Math.max(1, Math.round(floorCoins(N) * (1 + f.tw.coin / 100))); R.pc += tc; loot.tc = tc
   if (N > T.best) {
     const ms = milestone(N)
@@ -1759,5 +1763,153 @@ Object.assign(A, {
     if (kind === 'frame' || kind === 'crown') { if (!V.own[kind]) return err('Этого нет'); if (val !== 0 && val !== 1) return err('Неверные данные'); V.opt[kind] = val }
     else if (kind === 'skin') { if (typeof val !== 'string' || !has(WSKINS, val) || (val !== 'base' && !V.own['sk_' + val])) return err('Неверные данные'); V.opt.skin = val }
     else return err('Неверные данные')
+  }
+})
+
+/* ---------- Фамильяры и питомцы (данные — PETS/PT/PET_SHOP в data.js) ----------
+   S.pets = { own:[{u,s,lv,xp}], act:[u], eggs:[{r,el}], inc:[{r,el,at}], is, as, n }
+   own — питомцы (u — номер), act — активные, eggs — яйца в сумке, inc — яйца в инкубаторе (at — когда вылупится по времени сервера),
+   is/as — купленные за алмазы слоты инкубатора и активных, n — счётчик номеров. Скрещивание: родители расходуются, новое яйцо. */
+const petsOn = () => !(CTX && CTX.pets === false)
+export const defaultPets = () => ({ own: [], act: [], eggs: [], inc: [], is: 0, as: 0, n: 1 })
+export const incSlots = S => PT.inc + ((S.pets && S.pets.is) || 0)
+export const actSlots = S => Math.min(PT.actMax, 1 + (S.lvl >= PT.actLvl ? 1 : 0) + ((S.pets && S.pets.as) || 0))
+const cleanEgg = e => e && typeof e === 'object' && int(e.r, 0, 4) ? { r: e.r, el: typeof e.el === 'string' && /^[a-z]{0,12}$/.test(e.el) ? e.el : '' } : null
+function cleanPets(p, S, now) {
+  const r = defaultPets(); if (!p || typeof p !== 'object') return r
+  const seen = new Set()
+  for (const x of Array.isArray(p.own) ? p.own.slice(0, PT.ownCap) : []) {
+    if (!x || typeof x !== 'object' || !has(PETS, x.s) || !Number.isInteger(x.u) || x.u < 1 || seen.has(x.u)) continue
+    seen.add(x.u); const lv = num(x.lv, 1, PT.maxLv, 1); r.own.push({ u: x.u, s: x.s, lv, xp: lv >= PT.maxLv ? 0 : num(x.xp, 0, petNeed(lv) - 1, 0) })
+  }
+  r.is = num(p.is, 0, PT.incMax - PT.inc, 0); r.as = num(p.as, 0, PT.actMax - 1, 0)
+  r.n = Math.max(num(p.n, 1, 1e9, 1), ...r.own.map(x => x.u + 1))
+  r.eggs = (Array.isArray(p.eggs) ? p.eggs : []).map(cleanEgg).filter(Boolean).slice(0, PT.eggCap)
+  r.inc = (Array.isArray(p.inc) ? p.inc : []).map(e => { const c = cleanEgg(e); return c && Number.isFinite(e.at) ? { ...c, at: Math.min(e.at, (now || Date.now()) + eggMs(c.r)) } : null }).filter(Boolean).slice(0, incSlots({ pets: r }))
+  r.act = (Array.isArray(p.act) ? p.act : []).filter((u, i, a) => seen.has(u) && a.indexOf(u) === i).slice(0, actSlots({ lvl: S ? S.lvl : 1, pets: r }))
+  return r
+}
+const petOf = (S, u) => S.pets.own.find(x => x.u === u)
+// суммарные пассивы активных питомцев
+export function petBonus(S) {
+  const t = { sp: 0, hp: 0, def: 0, crit: 0, dodge: 0, gold: 0, xp: 0, drop: 0, res: 0 }, P = S.pets
+  if (!P || !P.act || !P.act.length) return t
+  for (const u of P.act) { const p = P.own.find(x => x.u === u); if (p && has(PETS, p.s)) for (const k of Object.keys(PETS[p.s].p)) t[k] += petStat(p.s, k, p.lv) }
+  return t
+}
+const petGold = (pb, g) => pb.gold ? Math.round(g * (1 + pb.gold / 100)) : g
+// опыт активным питомцам от боя героя
+function petGain(S, heroXp) {
+  const P = S.pets; if (!P || !P.act.length) return
+  const x = Math.max(1, Math.round(heroXp * PT.share))
+  for (const u of P.act) { const p = petOf(S, u); if (p) petAddXp(S, p, x) }
+}
+function petAddXp(S, p, x) {
+  const cap = Math.min(PT.maxLv, S.lvl)
+  p.xp += x
+  while (p.lv < cap && p.xp >= petNeed(p.lv)) { p.xp -= petNeed(p.lv); p.lv++; toast(PETS[p.s].e + ' ' + PETS[p.s].n + ' — уровень ' + p.lv + '!') }
+  if (p.lv >= cap) p.xp = Math.min(p.xp, petNeed(p.lv) - 1)
+}
+// яйцо за победу: источник hunt | boss | tower | event
+function petEggDrop(S, src, loot, got) {
+  const P = S.pets, d = PT_DROP[src]; if (!P || !d || !petsOn() || S.lvl < PT.lvl) return
+  if (RNG() >= d.ch) return
+  const r = pickWeighted(d.w); if (P.eggs.length >= PT.eggCap) { toast('🥚 Нашлось яйцо, но сумка яиц полна'); return }
+  P.eggs.push({ r, el: '' }); if (loot) loot.egg = r; if (got) got.push('🥚 яйцо'); toast('🥚 Найдено яйцо питомца!')
+}
+function pickWeighted(w) {
+  const t = w.reduce((a, b) => a + b, 0); let x = RNG() * t
+  for (let i = 0; i < w.length; i++) { if (x < w[i]) return i; x -= w[i] }
+  return Math.max(0, w.findIndex(v => v > 0))
+}
+// вид из яйца: редкость и стихия; нет такой стихии в редкости — любой вид этой редкости
+function petSpecies(egg) {
+  let ids = Object.keys(PETS).filter(k => PETS[k].r === egg.r)
+  const byEl = ids.filter(k => PETS[k].el === egg.el); if (byEl.length) ids = byEl
+  return ids[Math.floor(RNG() * ids.length) % ids.length]
+}
+// умение питомца в бою: раз в cd ходов после действия героя
+function petTurn(S, f) {
+  const P = S.pets; if (!P || !P.act.length || f.over) return
+  f.pt = f.pt || {}
+  for (const u of P.act) {
+    const p = petOf(S, u); if (!p || f.mon.cur <= 0) continue
+    const sp = PETS[p.s], ab = sp.ab; f.pt[u] = (f.pt[u] || 0) + 1; if (f.pt[u] % ab.cd) continue
+    const v = petPower(p.s, p.lv), lab = sp.e + ' ' + sp.n
+    if (ab.k === 'dmg') {
+      const d = Math.max(1, elemMod(f, v, sp.el)); f.log.push(lab + ' атакует'); fx('lunge', 'hero'); hit(f, d, lab, sp.el)
+      if (ab.st) spellStatus(S, f, { st: ab.st }, d)
+      if (ab.freeze && f.mon.cur > 0) freezeMon(f, ab.freeze)
+    } else if (ab.k === 'heal') { const h = Math.min(maxHp(S) - S.hp, v); S.hp += Math.max(0, h); f.log.push(lab + ' лечит: +' + h + ' ❤️'); fx('heal', 'hero', '+' + h) }
+    else { f.shield += v; f.log.push(lab + ' ставит щит: +' + v); fx('buff', 'hero', '🛡️ +' + v) }
+  }
+}
+const petIdle = S => { if (S.fight && !S.fight.over) { err('Сначала закончите бой'); return true } return false }
+Object.assign(A, {
+  // яйцо из сумки (по номеру) в инкубатор
+  petStart(S, W, i) {
+    const P = S.pets; if (!int(i, 0, P.eggs.length - 1)) return err('Нет такого яйца')
+    if (P.inc.length >= incSlots(S)) return err('Инкубатор занят')
+    const e = P.eggs.splice(i, 1)[0]; P.inc.push({ ...e, at: NOW + eggMs(e.r) }); toast('🥚 Яйцо в инкубаторе: вылупится через ' + PT.hatchH[e.r] + ' ч')
+  },
+  petHatch(S, W, i) {
+    const P = S.pets; if (!int(i, 0, P.inc.length - 1)) return err('Нет такого яйца')
+    const e = P.inc[i]; if (e.at > NOW) return err('Ещё не вылупилось')
+    if (P.own.length >= PT.ownCap) return err('Слишком много питомцев')
+    P.inc.splice(i, 1); const s = petSpecies(e), p = { u: P.n++, s, lv: 1, xp: 0 }; P.own.push(p)
+    if (!P.act.length) P.act.push(p.u)
+    toast('🐣 Вылупился питомец: ' + PETS[s].e + ' ' + PETS[s].n)
+  },
+  petSpeed(S, W, i) {
+    const P = S.pets; if (!int(i, 0, P.inc.length - 1)) return err('Нет такого яйца')
+    const e = P.inc[i], left = e.at - NOW; if (left <= 0) return err('Уже готово')
+    const c = speedCost(left); if (S.gems < c) return err('Не хватает 💎')
+    S.gems -= c; e.at = NOW; toast('⏩ Яйцо готово за ' + c + ' 💎')
+  },
+  // кормление травами и материалами: опыт питомцу
+  petFeed(S, W, u, id, n) {
+    const p = Number.isInteger(u) ? petOf(S, u) : null; if (!p) return err('Нет такого питомца')
+    if (typeof id !== 'string' || !(has(HERBS, id) || has(MATS, id))) return err('Это не корм')
+    if (!int(n, 1, 99)) return err('Неверные данные')
+    if (p.lv >= Math.min(PT.maxLv, S.lvl)) return err('Питомец достиг предела уровня')
+    if (have(S, id) < n) return err('Не хватает предмета')
+    take(S, id, n); const x = Math.max(1, Math.round(ITEMS[id].base * PT.feedK)) * n; petAddXp(S, p, x); toast(PETS[p.s].e + ' +' + x + ' опыта')
+  },
+  // включить/выключить активного питомца; при полных слотах заменяется первый
+  petActive(S, W, u) {
+    if (petIdle(S)) return false
+    const P = S.pets, p = Number.isInteger(u) ? petOf(S, u) : null; if (!p) return err('Нет такого питомца')
+    if (P.act.includes(u)) { P.act = P.act.filter(x => x !== u); return }
+    if (P.act.length >= actSlots(S)) P.act.shift()
+    P.act.push(u); clampVitals(S)
+  },
+  petBuyEgg(S, W, id) {
+    if (typeof id !== 'string' || !has(PET_SHOP, id)) return err('Неверные данные')
+    const o = PET_SHOP[id], P = S.pets
+    if (S.lvl < PT.lvl) return err('Питомцы с ' + PT.lvl + ' уровня')
+    if (P.eggs.length >= PT.eggCap) return err('Сумка яиц полна')
+    if (dayLeft(S, 'petEgg', PT.shopDay) < 1) return err('Лимит покупок яиц на сегодня исчерпан')
+    if (o.gems) { if (S.gems < o.gems) return err('Не хватает 💎'); S.gems -= o.gems } else { if (S.tower.coins < o.tc) return err('Не хватает монет башни'); S.tower.coins -= o.tc }
+    dayAdd(S, 'petEgg', 1); P.eggs.push({ r: o.r, el: '' }); toast('🥚 Яйцо куплено')
+  },
+  // доп. слот: kind 'inc' — инкубатор, 'act' — активный питомец
+  petBuySlot(S, W, kind) {
+    const P = S.pets
+    if (kind === 'inc') { if (P.is >= PT.incMax - PT.inc) return err('Больше слотов нет'); const c = PT.incGems * (P.is + 1); if (S.gems < c) return err('Не хватает 💎'); S.gems -= c; P.is++; toast('🥚 Слотов инкубатора: ' + incSlots(S)) }
+    else if (kind === 'act') { if (actSlots(S) >= PT.actMax) return err('Больше слотов нет'); if (S.gems < PT.actGems) return err('Не хватает 💎'); S.gems -= PT.actGems; P.as++; toast('🐾 Активных питомцев: ' + actSlots(S)) }
+    else return err('Неверные данные')
+  },
+  // скрещивание: оба питомца расходуются, получается яйцо (редкость не ниже старшего, шанс выше; стихия — от случайного родителя)
+  petBreed(S, W, a, b) {
+    if (petIdle(S)) return false
+    const P = S.pets, A1 = Number.isInteger(a) ? petOf(S, a) : null, B1 = Number.isInteger(b) ? petOf(S, b) : null
+    if (!A1 || !B1 || a === b) return err('Выберите двух разных питомцев')
+    if (A1.lv < PT.breedLvl || B1.lv < PT.breedLvl) return err('Родителям нужен ' + PT.breedLvl + ' уровень')
+    if (P.eggs.length >= PT.eggCap) return err('Сумка яиц полна')
+    const ra = PETS[A1.s].r, rb = PETS[B1.s].r, c = breedCost(ra, rb); if (S.gold < c) return err('Не хватает золота')
+    S.gold -= c; let r = Math.max(ra, rb)
+    if (r < 4 && RNG() < PT.up + (ra === rb ? PT.upSame : 0)) r++
+    const el = PETS[(RNG() < 0.5 ? A1 : B1).s].el
+    P.own = P.own.filter(x => x.u !== a && x.u !== b); P.act = P.act.filter(x => x !== a && x !== b); P.eggs.push({ r, el }); toast('🥚 Получено яйцо: ' + ['обычное', 'необычное', 'редкое', 'эпическое', 'легендарное'][r])
   }
 })

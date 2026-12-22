@@ -25,11 +25,12 @@ const toPick = () => { g.act('closeFight'); g.subs.hunt = 'tower'; g.subs.tower 
     <div class="mut">{{ f.tw ? '🗼 Башня, этаж ' + f.tw.floor : f.boss ? '👑 Босс' : f.dg ? '🕳️ Подземелье, этап ' + (f.dg.stage + 1) + '/' + f.dg.total : zone ? zone.n : 'Бой' }} · {{ f.mon.n }}</div>
     <h3 style="margin:6px 0 10px">{{ f.over === 'win' ? '🏆' : f.over === 'lose' ? '💀' : '🏃' }} {{ head[0] }}</h3>
     <template v-if="L">
-      <div v-if="L.gold || L.xp || L.gems || L.tc || L.sf || L.capped || items.length || gear.length" class="loot">
+      <div v-if="L.gold || L.xp || L.gems || L.tc || L.egg !== undefined || L.sf || L.capped || items.length || gear.length" class="loot">
         <div v-if="L.gold" class="li"><Icon name="pouch" :size="40" /><b>+{{ L.gold }}</b><span class="mut">золото</span></div>
         <div v-if="L.xp" class="li"><span style="font-size:34px;line-height:40px;color:#f5c542">★</span><b>+{{ L.xp }}</b><span class="mut">опыт</span></div>
         <div v-if="L.sf || L.capped" class="li"><GI n="ev-snowflake" :s="40" fb="❄️" /><b>+{{ L.sf || 0 }}</b><span class="mut">{{ L.capped ? 'снежинки (дневной лимит)' : 'снежинки' }}</span></div>
         <div v-if="L.tc" class="li"><span style="font-size:34px;line-height:40px">🗼</span><b>+{{ L.tc }}</b><span class="mut">монеты башни</span></div>
+        <div v-if="L.egg !== undefined" class="li"><span style="font-size:34px;line-height:40px">🥚</span><b :style="{ color: QUAL[L.egg].c }">яйцо</b><span class="mut">{{ QUAL[L.egg].n.toLowerCase() }}</span></div>
         <div v-if="L.gems" class="li"><Icon name="diamond" :size="40" /><b>+{{ L.gems }}</b><span class="mut">алмазы</span></div>
         <div v-if="ttl" class="li"><span style="font-size:34px;line-height:40px">🏷️</span><b>{{ ttl }}</b><span class="mut">новый титул</span></div>
         <div v-for="[id, n] in items" :key="id" class="li"><GI :n="id" :s="40" :fb="ITEMS[id] ? ITEMS[id].e : '📦'" /><b>×{{ n }}</b><span class="mut">{{ ITEMS[id] ? ITEMS[id].n : id }}</span></div>

@@ -69,7 +69,7 @@ function persist(id) {
   dirty.delete(id)
 }
 const admin = createAdmin({ db, E, getPlayer, persist, touch, getW: () => W, cache, startedAt: Date.now(), version: VERSION })
-const ctxFor = me => { const now = Date.now(); return { now, rng: Math.random, me, players: getPlayer, touch, winter: me == null ? true : admin.avail('winter', me, now), evc: admin.evCtx(me, now) } }
+const ctxFor = me => { const now = Date.now(); return { now, rng: Math.random, me, players: getPlayer, touch, winter: me == null ? true : admin.avail('winter', me, now), pets: me == null ? true : admin.avail('pets', me, now), evc: admin.evCtx(me, now) } }
 setInterval(() => { try { E.worldTick(W, ctxFor(null)); for (const id of [...dirty]) persist(id); qw.set.run(JSON.stringify(W)) } catch (e) { console.error('tick', e) } }, 1000)
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { for (const id of cache.keys()) persist(id); qw.set.run(JSON.stringify(W)) } catch {} process.exit(0) })
 

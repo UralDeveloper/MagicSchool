@@ -10,9 +10,11 @@ import Avatar from '../components/Avatar.vue'
 import Soon from '../components/Soon.vue'
 import Rating from '../components/Rating.vue'
 import HeroGear from '../components/HeroGear.vue'
+import Pets from '../components/Pets.vue'
 import { talLeft } from '../talents'
 const g = useGame(), S = g.S
-const sub = computed({ get: () => (g.subs.me === 'hero' && !g.on('gear') ? 'prof' : g.subs.me) || 'prof', set: v => g.subs.me = v })
+const meTabs = computed(() => [['prof', 'Профиль', 'chest'], ...(g.on('gear') ? [['hero', 'Герой', 'jewelry']] : []), ...(g.on('pets') ? [['pets', 'Питомцы', 'gift']] : [])])
+const sub = computed({ get: () => (meTabs.value.some(t => t[0] === g.subs.me) ? g.subs.me : 'prof'), set: v => g.subs.me = v })
 const done = computed(() => S.daily === new Date().toDateString())
 const reset = () => { if (confirm('Начать заново? Прогресс будет удалён.')) g.act('reset') }
 </script>
@@ -24,10 +26,11 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
   <div class="mut" style="margin:-4px 4px 10px">{{ g.FAC[S.fac].d }}</div>
   <Soon />
   <div v-if="S.ev && S.ev.own && S.ev.own.owl" class="card owl-card"><GI n="ev-owl" :s="54" fb="🦉" /><div><h3>Снежная сова</h3><div class="mut">Фамильяр Праздника Лунариса сопровождает вас</div></div></div>
-  <div v-if="g.on('gear')" class="tabs">
-    <button v-for="n in [['prof', 'Профиль', 'chest'], ['hero', 'Герой', 'jewelry']]" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><Icon :name="n[2]" :size="22" /> {{ n[1] }}</button>
+  <div v-if="meTabs.length > 1" class="tabs">
+    <button v-for="n in meTabs" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><Icon :name="n[2]" :size="22" /> {{ n[1] }}</button>
   </div>
   <HeroGear v-if="sub === 'hero'" />
+  <Pets v-else-if="sub === 'pets'" />
   <template v-else>
   <div v-if="g.on('changelog')" class="card row sp"><div><h3><Icon name="scroll" :size="24" /> Обновления <i v-if="newCl" class="gdot" style="position:static;display:inline-block;margin-left:4px"></i></h3><div class="mut">Версия {{ VERSION }} · что нового вышло</div></div><button class="btn y" @click="g.modal = { type: 'changelog' }">Открыть</button></div>
   <div class="card row sp"><div><h3><Icon name="quests" :size="24" /> Достижения</h3><div class="mut">Ранги, награды и бестиарий монстров</div></div><button class="btn y" @click="g.modal = { type: 'ach' }">Открыть</button></div>

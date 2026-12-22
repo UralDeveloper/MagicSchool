@@ -166,6 +166,11 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
     setGems: (S, b) => { S.gems = int(b.value, 0, 1e9, 'алмазы') },
     setLevel: (S, b) => { S.lvl = int(b.value, 1, 200, 'уровень'); S.xp = 0 },
     giveItem: (S, b) => {
+      if (typeof b.id === 'string' && /^egg_[0-4]$/.test(b.id)) {   // яйцо питомца: egg_<редкость 0..4>
+        const n = int(b.qty ?? 1, 1, 12, 'количество'), r = Number(b.id[4]); if (!S.pets) S.pets = { own: [], act: [], eggs: [], inc: [], is: 0, as: 0, n: 1 }
+        for (let i = 0; i < n; i++) S.pets.eggs.push({ r, el: '' })
+        return gift(S, b, '🥚 Яйцо питомца (' + ['обычное', 'необычное', 'редкое', 'эпическое', 'легендарное'][r] + ')' + (n > 1 ? ' ×' + n : ''))
+      }
       if (typeof b.id !== 'string' || !Object.prototype.hasOwnProperty.call(ITEMS, b.id)) throw new Bad('Нет такого предмета')
       const n = int(b.qty ?? 1, 1, 9999, 'количество'); S.inv[b.id] = (S.inv[b.id] || 0) + n
       gift(S, b, ITEMS[b.id].e + ' ' + ITEMS[b.id].n + ' ×' + n)
