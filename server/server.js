@@ -7,6 +7,7 @@ import * as E from '../src/engine/engine.js'
 import { ACTION_FEATURE, FEATURES } from '../src/features.js'
 import { VERSION } from '../src/changelog.js'
 import { createAdmin } from './admin.js'
+import { weekOf, TW } from '../src/data.js'
 
 const TOKEN = process.env.TG_BOT_TOKEN
 if (!TOKEN) { console.error('TG_BOT_TOKEN не задан'); process.exit(1) }
@@ -29,6 +30,7 @@ const q = {
   save: db.prepare('UPDATE players SET save=?, version=?, level=?, gold=?, name=?, updated=? WHERE tg_id=?'),
   top: db.prepare("SELECT tg_id, name, level, gold, photo, json_extract(save,'$.fac') AS fac, json_extract(save,'$.ttl') AS ttl FROM players WHERE save IS NOT NULL AND name <> '' ORDER BY level DESC, gold DESC LIMIT 20"),
   atop: db.prepare("SELECT tg_id, name, level, photo, json_extract(save,'$.fac') AS fac, json_extract(save,'$.ttl') AS ttl, json_extract(save,'$.arena.cups') AS cups, json_extract(save,'$.arena.w') AS w, json_extract(save,'$.arena.l') AS l FROM players WHERE save IS NOT NULL AND name <> '' AND json_extract(save,'$.arena.cups') IS NOT NULL AND COALESCE(json_extract(save,'$.arena.w'),0) + COALESCE(json_extract(save,'$.arena.l'),0) > 0 ORDER BY cups DESC, level DESC LIMIT 20"),
+  ttop: db.prepare("SELECT tg_id, name, level, photo, json_extract(save,'$.fac') AS fac, json_extract(save,'$.ttl') AS ttl, json_extract(save,'$.tower.wbest') AS wbest, json_extract(save,'$.tower.best') AS best FROM players WHERE save IS NOT NULL AND name <> '' AND json_extract(save,'$.tower.week') = ? AND COALESCE(json_extract(save,'$.tower.wbest'),0) > 0 ORDER BY wbest DESC, level DESC LIMIT ?"),
   rank: db.prepare("SELECT COUNT(*) + 1 AS rank FROM players WHERE save IS NOT NULL AND name <> '' AND (level > ? OR (level = ? AND gold > ?))")
 }
 
@@ -121,7 +123,8 @@ http.createServer(async (req, res) => {
       const mine = q.get.get(me)
       const rank = mine && mine.save && S.name ? q.rank.get(mine.level, mine.level, mine.gold).rank : null
       const arena = q.atop.all().map(pub)
-      return send(res, 200, { top, rank, arena }, origin)
+      const tower = q.ttop.all(weekOf(Date.now()), TW.top).map(pub)
+      return send(res, 200, { top, rank, arena, tower }, origin)
     }
     send(res, 404, { error: 'not found' }, origin)
   } catch (e) { console.error(e); send(res, 500, { error: 'server' }, origin) }

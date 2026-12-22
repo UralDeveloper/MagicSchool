@@ -1,6 +1,7 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
-import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, LESSON_CD, NAME_COST, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats, WINTER, winterPhase, WZONE, WCLICK, winterCombo, WUP, WMILES, WSKINS, WSTORY, WDAILY, WWEEKLY, WACH, WSHOP, winterDaily, winterBossStats } from '../data.js'
+import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, LESSON_CD, NAME_COST, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats, WINTER, winterPhase, WZONE, WCLICK, winterCombo, WUP, WMILES, WSKINS, WSTORY, WDAILY, WWEEKLY, WACH, WSHOP, winterDaily, winterBossStats, TW, TW_STEP, TW_PICK, TOWER_SHOP } from '../data.js'
+import { MODS, AFFIXES, modFx, pickMods, towerMonster, isBossFloor, isPickFloor, startMax, milestone, floorCoins } from '../tower.js'
 import { ACH, achRank, achGold, achGems, besList, BES_GOLD } from '../achievements.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 import { Q_DONE, dailyList, weeklyList, dailyReward, dailyBonus, weeklyReward, weeklyBonus, dayOfQ, weekOfQ } from '../quests.js'
@@ -21,7 +22,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, nameN: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf()
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now)
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -42,7 +43,7 @@ export function migrate(raw, now = Date.now()) {
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 200); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); S.ev = cleanEv(S.ev, now); cleanAch(S); S.dg = cleanDg(S, now)
-  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S)
+  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now)
   S.q = cleanQuests(raw && raw.q, S.stats, now)
   S.nameN = Number.isInteger(S.nameN) && S.nameN > 0 ? Math.min(S.nameN, 9999) : 0
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
@@ -67,6 +68,23 @@ const dayUse = (S, k) => { const d = Math.floor(NOW / 864e5); if (!S.dl || S.dl.
 const dayAdd = (S, k, v) => { dayUse(S, k); S.dl.n[k] = (S.dl.n[k] || 0) + v }
 export const dayLeft = (S, k, lim, now = NOW) => { const d = Math.floor(now / 864e5); return !S.dl || S.dl.d !== d ? lim : Math.max(0, lim - (S.dl.n[k] || 0)) }
 const cleanInst = g => g && typeof g === 'object' && has(EQUIP, g.id) ? { id: g.id, up: Number.isInteger(g.up) ? Math.min(GEAR_MAX_UP, Math.max(0, g.up)) : 0 } : null
+/* ---------- Башня: S.tower = {best, run, week, wbest, coins, claimed, runsToday, day} ---------- */
+export const defaultTower = now => ({ best: 0, run: null, week: weekOf(now), wbest: 0, coins: 0, claimed: [], runsToday: 0, day: Math.floor(now / 864e5) })
+function cleanTower(t, S, now) {
+  const d = defaultTower(now); if (!t || typeof t !== 'object') return d
+  const r = { best: num(t.best, 0, 1e5, 0), run: null, week: num(t.week, 0, 1e6, d.week), wbest: num(t.wbest, 0, 1e5, 0), coins: num(t.coins, 0, 1e9, 0),
+    claimed: (Array.isArray(t.claimed) ? t.claimed : []).filter(x => Number.isInteger(x) && x > 0 && x <= 1e5).slice(0, 200), runsToday: num(t.runsToday, 0, 999, 0), day: num(t.day, 0, 1e6, d.day) }
+  if (r.wbest > r.best) r.wbest = r.best
+  const u = t.run
+  if (u && typeof u === 'object' && Number.isInteger(u.floor) && u.floor >= 1 && u.floor <= 1e5) {
+    const mods = (Array.isArray(u.mods) ? u.mods : []).filter(m => has(MODS, m)).slice(0, 200)
+    const ch = Array.isArray(u.choice) ? u.choice.filter(m => has(MODS, m)).slice(0, 3) : []
+    r.run = { floor: u.floor, sf: Number.isInteger(u.sf) && u.sf >= 1 && u.sf <= u.floor ? u.sf : u.floor, items: num(u.items, 0, 999, 0), mods, choice: ch.length ? ch : null, pc: num(u.pc, 0, 1e9, 0),
+      started: num(u.started, 0, 1e15, now), exp: Number.isFinite(u.exp) ? Math.min(u.exp, now + TW.hours * 36e5) : now + TW.hours * 36e5 }
+  }
+  if (!r.run && S.fight && S.fight.tw && !S.fight.over) S.fight = null
+  return r
+}
 export const defaultBoss = () => ({ slot: -1, done: false, id: '', res: '' })
 function cleanBoss(b) {
   if (!b || typeof b !== 'object') return defaultBoss()
@@ -125,6 +143,7 @@ function regen1(S, cur, max, key, ms, now) {
 // детерминированное восстановление энергии, здоровья и маны по времени
 export function regenAll(S, now) {
   dgTick(S, now)
+  towerTick(S, now)
   S.hp = Math.min(S.hp, maxHp(S)); S.mp = Math.min(S.mp, maxMp(S))
   regen1(S, 'energy', maxEn(S), 'et', regenMs(S), now)
   regen1(S, 'hp', maxHp(S), 'ht', REGEN.hp, now)
@@ -266,8 +285,8 @@ function startFight(S, z, ambush) {
 function heroHit(S, f, d, label, tone, cb = 0) {
   const bl = f.mon.mech && f.mon.mech.find(x => x.t === 'blind')
   if (bl && RNG() * 100 < bl.p) { f.log.push('🌫️ ' + f.mon.n + ' сбивает прицел: промах'); fx('dodge', 'mon', 'Промах'); return 0 }
-  const t = gearTotals(S), vu = f.b && f.b.vuln; d = Math.round(d * (1 + t.sp / 100) * (vu ? 1 + vu.p / 100 : 1) * (f.lights ? WINTER.lightsMult : 1) * (f.chill && f.chill.n > 0 ? f.chill.k : 1))
-  const cr = Math.min(CAP.crit, t.crit + cb)
+  const t = gearTotals(S), vu = f.b && f.b.vuln; d = Math.round(d * (1 + t.sp / 100) * (vu ? 1 + vu.p / 100 : 1) * (f.lights ? WINTER.lightsMult : 1) * (f.chill && f.chill.n > 0 ? f.chill.k : 1) * (f.tw ? f.tw.dmg : 1))
+  const cr = Math.min(CAP.crit, t.crit + cb + (f.tw ? f.tw.crit : 0))
   if (cr > 0 && RNG() < cr / 100) { d = Math.round(d * 1.5); label += ' (крит!)'; fx('crit', 'mon', 'Крит!') }
   const dd = hit(f, Math.max(1, d), label, tone), m = f.mon
   if (m.mirror && dd > 0) { const r = Math.max(1, Math.round(dd * (m.mirP || 0) / 100)); hurt(S, r); f.log.push('🪞 Зеркало вернуло вам урон: −' + r + ' ❤️'); fx('hit', 'hero', r) }
@@ -292,10 +311,10 @@ function monsterTurn(S, f) {
   if (f.mon.cur <= 0) return
   if (f.bleed && f.bleed.n > 0) { const d = f.bleed.d; f.bleed.n--; hurt(S, d); f.log.push('🩸 Кровотечение холодом: −' + d + ' ❤️'); fx('hit', 'hero', d); if (S.hp <= 0) return }
   if (f.frozen > 0) { f.frozen--; f.log.push('❄️ ' + f.mon.n + ' скован льдом'); fx('freeze', 'mon', '❄️'); return }
-  let mult = f.mon.boss ? bossBegin(S, f) : 1
+  let mult = f.mon.boss || f.mon.tw ? bossBegin(S, f) : 1
   if (f.wind && !f.wd) { f.wd = 1; mult *= WINTER.windMult; f.log.push('🌬️ Ледяной ветер усиливает первый удар врага') }
   const dealt = monsterAttack(S, f, mult)
-  if (f.mon.boss) bossAfter(S, f, dealt)
+  if (f.mon.boss || f.mon.tw) bossAfter(S, f, dealt)
   else if (f.mon.ev) mobAfter(S, f, dealt)
 }
 function monsterAttack(S, f, mult) {
@@ -307,6 +326,7 @@ function monsterAttack(S, f, mult) {
   let d = Math.round(rnd(f.mon.atk[0], f.mon.atk[1]) * mult)
   if (gt.def > 0) d = Math.max(1, Math.round(d * (1 - defCut(S))))
   d = inMods(f, tb, d)
+  if (f.tw) d = Math.max(1, Math.round(d * f.tw.inc))
   if (f.shield > 0) { const a = Math.min(f.shield, d); f.shield -= a; d -= a; f.log.push('🛡️ Щит поглотил ' + a); fx('block', 'hero', a) }
   if (d > 0) { hurt(S, d); f.log.push(f.mon.e + ' ' + f.mon.n + ' бьёт: −' + d + ' ❤️'); fx('hit', 'hero', d); if (S.hp > 0) tide(S, f, tb) }
   return d
@@ -411,6 +431,7 @@ function startBoss(S, slot) {
 // награда за победу: общая для обычного и быстрого боя; структурированная добыча кладётся в f.loot
 function winFight(S, f) {
   if (f.dg) return dgWin(S, f)
+  if (f.tw) return twWin(S, f)
   const m = f.mon, g = rnd(m.gold[0], m.gold[1]), got = [], rolls = S.luck ? 2 : 1, xp = Math.round(m.xp * (1 + talentBonus(S).xp)), loot = { gold: g, xp, items: {}, gear: [], lost: 0 }
   for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < (m.ev && id === 'relic' ? ch * WINTER.frost : ch)) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
   for (const [id, ch] of (m.boss ? m.gear : GEAR_DROPS[m.id]) || []) if (RNG() < ch * (rolls)) {
@@ -429,6 +450,7 @@ function winFight(S, f) {
 }
 function loseFight(S, f) {
   if (f.dg) return dgLose(S, f)
+  if (f.tw) return twLose(S, f)
   if (f.mon.boss) {   // босс: золото не отбирают, дают малое утешение
     const g = Math.round(f.mon.gold[0] * 0.1), x = Math.round(f.mon.xp * 0.1); addGold(S, g); gainXp(S, x); S.hp = Math.ceil(maxHp(S) * 0.3)
     f.over = 'lose'; f.loot = { gold: g, xp: x, items: {}, gear: [], lost: 0 }; f.reward = 'Босс победил. Утешительно: +' + g + ' 🪙, +' + x + ' опыта'
@@ -748,6 +770,7 @@ const A = {
   use(S, W, id) {
     if (!has(RECIPES, id) || !have(S, id)) return err('Нет предмета')
     const r = RECIPES[id]; if (!usable(r) || r.evade) return err('Это нельзя выпить вне боя')
+    if (S.tower && S.tower.run && (r.hp || r.mp)) return err('В башне лечебные зелья — только в бою')
     applyItem(S, id); take(S, id, 1)
   },
   hunt(S, W, z) {
@@ -784,14 +807,14 @@ const A = {
   quickHunt(S, W, z) {
     if (!has(ZONES, z) && z !== 'winter') return err('Неверные данные')
     if (S.fight && !S.fight.over) return err('Сначала закончите бой')
-    if (S.fight && S.fight.boss) return err('После босса быстрая охота недоступна')
+    if (S.fight && (S.fight.boss || S.fight.tw)) return err('После босса быстрая охота недоступна')
     if (!huntReady(S, z)) return
     S.fight = null; spend(S, 8); startFight(S, z, false); autoFight(S, S.fight)
   },
   continueHunt(S, W, z) {
     if (!has(ZONES, z) && z !== 'winter') return err('Неверные данные')
     if (!S.fight || !S.fight.over) return err('Бой не окончен')
-    if (S.fight.boss) return err('После босса охота из окна итога недоступна')
+    if (S.fight.boss || S.fight.tw) return err('После босса охота из окна итога недоступна')
     if (!huntReady(S, z)) return
     S.fight = null; spend(S, 8); startFight(S, z, false)
   },
@@ -800,7 +823,7 @@ const A = {
     const sp = SPELLS.find(x => x.id === id); if (!sp) return err('Неверные данные')
     return fightAct(S, f => {
       if (!spellOk(S, sp)) return err('Это заклинание другого факультета')
-      if (scroll === true) { if (!sp.scroll || !have(S, sp.scroll)) return err('Нет свитка'); if (f.dg && !dgItem(S)) return false }
+      if (scroll === true) { if (!sp.scroll || !have(S, sp.scroll)) return err('Нет свитка'); if (!fightItem(S, f)) return false }
       else {
         if (S.sk.spell.l < sp.lvl) return err('Нужен уровень ' + sp.lvl)
         if (S.mp < spMp(S, sp)) return err('🔷 Не хватает маны')
@@ -818,11 +841,12 @@ const A = {
   },
   item(S, W, id) {
     if (!has(RECIPES, id) || !usable(RECIPES[id])) return err('Неверные данные')
-    return fightAct(S, f => { if (!have(S, id)) return err('Нет предмета'); if (f.dg && !dgItem(S)) return false; applyItem(S, id, f); take(S, id, 1); return true })
+    return fightAct(S, f => { if (!have(S, id)) return err('Нет предмета'); if (!fightItem(S, f)) return false; applyItem(S, id, f); take(S, id, 1); return true })
   },
   flee(S) {
     const f = S.fight; if (!f || f.over) return err('Бой не идёт')
     if (f.dg) return err('Из подземелья не сбежать')
+    if (f.tw) return err('Из башни не сбежать: победите или погибните')
     if (f.evade > 0 || RNG() < 0.7 + talentBonus(S).flee / 100) { f.over = 'flee'; if (f.boss && S.boss) S.boss.res = 'flee'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.log.push('🏃 Вы сбежали') }
     else { f.log.push('Не удалось сбежать!'); monsterTurn(S, f); checkEnd(S, f); next(S, 600, true) }
   },
@@ -888,6 +912,7 @@ const A = {
     const it = EQUIP[id]; if (it.arena) return err('Это снаряжение продаётся в магазине арены')
     if (it.clicker) return err('Это снаряжение продаётся в магазине кликера')
     if (it.boss) return err('Это снаряжение выпадает только с боссов')
+    if (it.tower) return err('Это снаряжение продаётся в магазине башни')
     if (S.lvl < it.lvl) return err('Нужен уровень героя ' + it.lvl)
     if (S.gear.length >= gearCap(S)) return err('Сумка снаряжения полна')
     for (const [k, n] of Object.entries(it.mat)) if (have(S, k) < n) return err('Не хватает материалов')
@@ -1235,6 +1260,115 @@ function dgLose(S, f) {
   dgSettle(S); S.dg.run = null
   f.over = 'lose'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.reward = 'Забег провален: сундука нет, награды за пройденные комнаты остаются'
 }
+/* ---------- Башня: бесконечные этажи (данные и генерация — src/tower.js, числа — TW в data.js) ----------
+   Забег: S.tower.run = {floor, sf, items, mods[], choice, pc, started, exp}. Здоровье и мана — настоящие, пока забег идёт, естественное восстановление стоит.
+   Между этажами +TW.heal здоровья; монеты башни копятся в pc и зачисляются на чекпоинте (босс), при выходе или (частично) при гибели. */
+function towerTick(S, now) {
+  if (!S.tower) S.tower = defaultTower(now)
+  const T = S.tower, day = dayKey(now), w = weekOf(now)
+  if (T.day !== day) { T.day = day; T.runsToday = 0 }
+  if (T.week < w) { T.week = w; T.wbest = 0 }
+  const R = T.run; if (!R) return
+  const live = S.fight && S.fight.tw && !S.fight.over
+  if (!live && now > R.exp) { T.coins += R.pc; T.run = null; if (S.inbox) S.inbox.push('🗼 Забег в башне прервался: монеты за пройденные этажи зачислены'); return }
+  S.ht = now; S.mt = now
+}
+function twItem(S, f) {
+  const R = S.tower.run; if (!R) return err('Забег не найден')
+  if (R.items >= TW.items + (f.tw ? f.tw.pot : 0)) return err('В башне не больше ' + (TW.items + f.tw.pot) + ' расходников за забег')
+  R.items++; return true
+}
+const fightItem = (S, f) => f.dg ? dgItem(S) : f.tw ? twItem(S, f) : true
+function twBegin(S) {
+  const R = S.tower.run, fx = modFx(R.mods), m = towerMonster(R.floor, fx.ehp)
+  const nm = m.aff.length ? m.n + ' ' + m.aff.map(a => AFFIXES_E[a]).join('') : m.n
+  S.fight = { zone: m.z, boss: m.boss, tw: { floor: R.floor, dmg: 1 + fx.dmg / 100, crit: fx.crit, inc: (1 + fx.inc / 100) * (1 - fx.cut / 100), pot: fx.pot, coin: fx.coin },
+    mon: { ...m, n: nm, cur: m.hp, bt: 0, armor: 0, mirror: 0, mirP: 0, chg: 0, enr: 0, reborn: 0, warn: '' }, shield: fx.shield > 0 ? Math.round(maxHp(S) * fx.shield / 100) : 0, frozen: 0, evade: 0, cd: {}, over: null, reward: '', loot: null,
+    log: ['🗼 Этаж ' + R.floor + ': ' + m.e + ' ' + nm + (m.boss ? ' — босс башни!' : ' нападает!')] }
+}
+function twWin(S, f) {
+  const m = f.mon, T = S.tower, R = T.run, N = f.tw.floor, boss = isBossFloor(N)
+  const g = rnd(m.gold[0], m.gold[1]), xp = Math.round(m.xp * (1 + talentBonus(S).xp)), loot = { gold: g, xp, items: {}, gear: [], lost: 0, floor: N }
+  const lk = TW.lootK * (boss ? 2 : 1)
+  for (const [id, ch, a, b] of m.loot) if (RNG() < ch * lk) { const n = rnd(a, b); give(S, id, n); loot.items[id] = (loot.items[id] || 0) + n }
+  addGold(S, g); gainXp(S, xp); S.stats.wins++
+  const tc = Math.max(1, Math.round(floorCoins(N) * (1 + f.tw.coin / 100))); R.pc += tc; loot.tc = tc
+  if (N > T.best) {
+    const ms = milestone(N)
+    if (ms) {
+      S.gems += ms.gems; loot.gems = ms.gems; loot.ms = N
+      for (const [id, n] of Object.entries(ms.items)) { give(S, id, n); loot.items[id] = (loot.items[id] || 0) + n }
+      if (ms.title && has(COS_TITLES, ms.title) && !S.titles.includes(ms.title)) { S.titles.push(ms.title); loot.title = ms.title }
+      if (N % 25 === 0 && !T.claimed.includes(N) && T.claimed.length < 200) T.claimed.push(N)
+    }
+    T.best = N
+  }
+  if (N > T.wbest) T.wbest = N
+  if (boss) { T.coins += R.pc; loot.bank = R.pc; R.pc = 0 }
+  const mh = maxHp(S), mm = maxMp(S); S.hp = Math.min(mh, S.hp + Math.round(mh * TW.heal)); S.mp = Math.min(mm, S.mp + Math.round(mm * TW.healMp))
+  R.floor = N + 1; R.exp = NOW + TW.hours * 36e5
+  if (isPickFloor(N)) R.choice = pickMods(RNG)
+  f.over = 'win'; f.loot = loot
+  f.reward = 'Этаж ' + N + ' пройден: +' + g + ' 🪙, +' + xp + ' опыта, +' + tc + ' монет башни' + (boss ? '. Чекпоинт: монеты зачислены' : '')
+}
+function twLose(S, f) {
+  const T = S.tower, R = T.run, N = f.tw.floor, kept = R ? Math.floor(R.pc * TW.deathKeep) : 0
+  T.coins += kept; T.run = null; S.hp = Math.ceil(maxHp(S) * 0.3)
+  f.over = 'lose'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0, tc: kept, floor: N }
+  f.reward = 'Вы погибли на этаже ' + N + '. Забег окончен, лучший этаж: ' + T.best + (kept ? '. Монеты башни: +' + kept : '')
+}
+const AFFIXES_E = Object.fromEntries(Object.entries(AFFIXES).map(([k, v]) => [k, v.e]))
+Object.assign(A, {
+  towerStart(S, W, floor) {
+    const T = S.tower
+    if (!int(floor, 1, 1e5) || (floor - 1) % TW_STEP !== 0 || floor > startMax(T.best)) return err('Неверные данные')
+    if (S.lvl < TW.lvl) return err('Башня открывается с ' + TW.lvl + ' уровня')
+    if (S.fight) return err('Сначала закончите бой')
+    if (T.run) return err('Забег уже идёт')
+    if (S.hp < 1) return err('Вы без сил — восстановитесь')
+    if (T.runsToday >= TW.perDay) return err('Лимит забегов на сегодня: ' + TW.perDay)
+    if (!spend(S, TW.energy)) return
+    T.runsToday++
+    T.run = { floor, sf: floor, items: 0, mods: [], choice: null, pc: 0, started: NOW, exp: NOW + TW.hours * 36e5 }
+    toast('🗼 Забег начался с этажа ' + floor)
+  },
+  towerFight(S, W, ...extra) {
+    const R = S.tower.run
+    if (extra.length || !R) return err(R ? 'Неверные данные' : 'Забег не начат')
+    if (S.fight && !(S.fight.tw && S.fight.over)) return err('Сначала закончите бой')
+    if (R.choice) return err('Сначала выберите благословение')
+    if (S.hp < 1) return err('Вы без сил')
+    S.fight = null; twBegin(S)
+  },
+  towerPick(S, W, id) {
+    const R = S.tower.run
+    if (!R || !R.choice || typeof id !== 'string' || !R.choice.includes(id)) return err('Неверные данные')
+    if (S.fight && !(S.fight.tw && S.fight.over)) return err('Сначала закончите бой')
+    S.fight = null
+    const m = MODS[id]; R.mods.push(id); R.choice = null
+    if (m.heal) S.hp = Math.min(maxHp(S), S.hp + Math.round(maxHp(S) * m.heal / 100))
+    if (m.mana) S.mp = Math.min(maxMp(S), S.mp + Math.round(maxMp(S) * m.mana / 100))
+    toast(m.e + ' ' + m.n)
+  },
+  towerLeave(S, W, ...extra) {
+    const T = S.tower, R = T.run
+    if (extra.length || !R) return err(R ? 'Неверные данные' : 'Забег не начат')
+    if (S.fight && !S.fight.over) return err('Сначала закончите бой')
+    if (S.fight && S.fight.tw) S.fight = null
+    T.coins += R.pc; T.run = null; toast('🗼 Забег завершён' + (R.pc ? ': +' + R.pc + ' монет башни' : ''))
+  },
+  towerBuy(S, W, id) {
+    const T = S.tower; if (typeof id !== 'string') return err('Неверные данные')
+    if (has(EQUIP, id) && EQUIP[id].tower) {
+      const it = EQUIP[id]; if (S.gear.length >= gearCap(S)) return err('Сумка снаряжения полна')
+      if (T.coins < it.tc) return err('Не хватает монет башни')
+      T.coins -= it.tc; S.gear.push({ id, up: 0 }); toast(it.e + ' ' + it.n + ' куплен')
+    } else if (has(TOWER_SHOP, id)) {
+      const o = TOWER_SHOP[id]; if (T.coins < o.tc) return err('Не хватает монет башни')
+      T.coins -= o.tc; give(S, o.item, o.qty); toast(ITEMS[o.item].e + ' ' + ITEMS[o.item].n + ' ×' + o.qty)
+    } else return err('Неверные данные')
+  }
+})
 Object.assign(A, {
   dgStart(S, W, id, diff) {
     if (!has(DUNGEONS, id) || !has(DIFFS, diff)) return err('Неверные данные')

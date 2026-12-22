@@ -2,7 +2,7 @@
 // Правки задаются путями вида 'monsters.wolf.hp' и применяются мутацией объектов data.js; значения по умолчанию снимаются один раз
 // при первом обращении (до любых правок), поэтому параметр или всё можно сбросить. Шансы в API/настройках — в процентах (0–100),
 // в коде данных остаются долями (0.7). Пустые настройки = баланс идентичен коду.
-import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP } from './data.js'
+import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP, TW, TOWER_SHOP } from './data.js'
 import { STEPS } from './guide.js'
 
 export class TuningError extends Error {}
@@ -72,10 +72,10 @@ function build() {
   /* ---- снаряжение ---- */
   for (const [id, it] of Object.entries(EQUIP)) {
     const p = 'equip.' + id
-    const fl = [field(p + '.lvl', it, 'lvl', 'Мин. уровень', 'int', 1, 200, { g: 'Доступ' }), field(p + '.gold', it, 'gold', 'Золото на крафт', 'int', 0, 1e8, { g: 'Экономика' }), field(p + '.tok', it, 'tok', 'Цена, жетоны арены', 'int', 0, 1e6, { g: 'Экономика' })]
+    const fl = [field(p + '.lvl', it, 'lvl', 'Мин. уровень', 'int', 1, 200, { g: 'Доступ' }), field(p + '.gold', it, 'gold', 'Золото на крафт', 'int', 0, 1e8, { g: 'Экономика' }), field(p + '.tok', it, 'tok', 'Цена, жетоны арены', 'int', 0, 1e6, { g: 'Экономика' }), field(p + '.tc', it, 'tc', 'Цена, монеты башни', 'int', 0, 1e6, { g: 'Экономика' })]
     for (const k of Object.keys(it.st)) fl.push(field(`${p}.st.${k}`, it.st, k, (STAT[k] ? STAT[k].n : k) + (STAT[k] && STAT[k].s ? ', %' : ''), 'int', 1, 1e4, { g: 'Статы' }))
     for (const k of Object.keys(it.mat)) fl.push(field(`${p}.mat.${k}`, it.mat, k, 'Материал: ' + ((MATS[k] || {}).n || k), 'int', 1, 999, { g: 'Крафт' }))
-    const origin = it.boss ? 'Боссы' : it.arena ? 'Арена' : it.clicker ? 'Кристалл' : 'Крафт и дроп'
+    const origin = it.boss ? 'Боссы' : it.arena ? 'Арена' : it.clicker ? 'Кристалл' : it.tower ? 'Башня' : 'Крафт и дроп'
     ent(id, 'gear', 'equip', it.n, it.e, (SLOTS[it.slot] || {}).n || it.slot, fl, { rarity: it.rarity, rarityName: (RARITY[it.rarity] || {}).n, slot: it.slot, origin })
   }
   /* ---- заклинания ---- */
@@ -98,6 +98,16 @@ function build() {
     const p = 'arenashop.' + id
     ent(id, 'shop', 'shops', (RECIPES[o.item] || MATS[o.item] || { n: o.item }).n + ' ×' + o.qty, (RECIPES[o.item] || MATS[o.item] || {}).e || '🎟️', 'Магазин арены', [field(p + '.tok', o, 'tok', 'Цена, жетоны', 'int', 0, 1e6), field(p + '.qty', o, 'qty', 'Количество', 'int', 1, 999)])
   }
+  /* ---- Башня: правила, награды и магазин монет ---- */
+  const TWG = 'Башня'
+  ent('tower_rules', 'rules', 'shops', 'Башня: забеги, рост врагов и награды', '🗼', TWG, [
+    field('tower.lvl', TW, 'lvl', 'Мин. уровень героя', 'int', 1, 200, { g: 'Доступ' }), field('tower.energy', TW, 'energy', 'Энергия на забег', 'int', 0, 1000, { g: 'Доступ' }), field('tower.perDay', TW, 'perDay', 'Забегов в сутки', 'int', 0, 999, { g: 'Доступ' }),
+    field('tower.items', TW, 'items', 'Расходников в боях за забег', 'int', 0, 999, { g: 'Бой' }), field('tower.hours', TW, 'hours', 'Забег сгорает без боёв, ч', 'int', 1, 720, { g: 'Бой' }),
+    field('tower.heal', TW, 'heal', 'Здоровье между этажами, %', 'pct', 0, 100, { g: 'Бой' }), field('tower.healMp', TW, 'healMp', 'Мана между этажами, %', 'pct', 0, 100, { g: 'Бой' }),
+    field('tower.hpK', TW, 'hpK', 'Рост здоровья врагов (K в 1+K·этаж^степень)', 'num', 0, 100, { g: 'Рост врагов' }), field('tower.atkK', TW, 'atkK', 'Рост урона врагов (K)', 'num', 0, 100, { g: 'Рост врагов' }), field('tower.pow', TW, 'pow', 'Степень роста', 'num', 0.5, 3, { g: 'Рост врагов' }),
+    field('tower.rewK', TW, 'rewK', 'Рост золота и опыта на этаж', 'num', 0, 10, { g: 'Награда' }), field('tower.lootK', TW, 'lootK', 'Доля обычной добычи, %', 'pct', 0, 1000, { g: 'Награда' }),
+    field('tower.coin', TW, 'coin', 'Монет башни за этаж', 'int', 0, 1e4, { g: 'Награда' }), field('tower.coinBoss', TW, 'coinBoss', 'Монет башни за босса (база)', 'int', 0, 1e4, { g: 'Награда' }), field('tower.deathKeep', TW, 'deathKeep', 'Доля монет при гибели, %', 'pct', 0, 100, { g: 'Награда' })])
+  for (const [id, o] of Object.entries(TOWER_SHOP)) ent(id, 'shop', 'shops', (RECIPES[o.item] || MATS[o.item] || { n: o.item }).n + ' ×' + o.qty, (RECIPES[o.item] || MATS[o.item] || {}).e || '🗼', 'Магазин башни', [field('towershop.' + id + '.tc', o, 'tc', 'Цена, монеты башни', 'int', 0, 1e6), field('towershop.' + id + '.qty', o, 'qty', 'Количество', 'int', 1, 999)])
   /* ---- зимнее событие: награды, пределы, кликер, улучшения, магазин ---- */
   const W = 'Зимнее событие'
   ent('winter_rules', 'rules', 'shops', 'Награды и пределы события', '❄️', W, [

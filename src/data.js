@@ -489,3 +489,25 @@ export const WSHOP = {
   w_relic: { n: 'Осколок зимнего реликта', e: '🧊', gi: 'relic', cost: 180, max: 5, g: { items: { relic: 1 } } },
   w_title: { n: 'Титул «Вестник зимы»', e: '🏷️', cost: 500, max: 1, g: { title: 'tw_herald' } }
 }
+
+/* ---------- Башня: бесконечные этажи ---------- */
+// lvl — доступ; energy/perDay — цена и суточный лимит забегов; items — расходников в бою за забег; hours — забег сгорает без боёв;
+// heal/healMp — доля здоровья/маны между этажами; hpK/atkK/pow — рост врагов: 1 + K * этаж^pow; rewK — рост золота и опыта на этаж;
+// lootK — доля обычной добычи; coin/coinBoss — монеты башни за этаж и за босса (+ этаж/10 и этаж/2); deathKeep — доля монет при гибели
+export const TW = { lvl: 10, energy: 10, perDay: 5, items: 5, hours: 24, heal: 0.2, healMp: 0.1, hpK: 0.06, atkK: 0.045, pow: 1.15, rewK: 0.04, lootK: 0.3, coin: 1, coinBoss: 5, deathKeep: 0.5, top: 10 }
+export const TW_STEP = 10, TW_PICK = 5   // чекпоинт и босс каждые 10 этажей, выбор благословения каждые 5
+// титулы за этажи (этаж -> id)
+export const TW_TITLES = { 25: 'twr_f25', 50: 'twr_f50', 100: 'twr_f100', 200: 'twr_f200' }
+Object.assign(COS_TITLES, { twr_f25: { n: 'Страж башни' }, twr_f50: { n: 'Покоритель башни' }, twr_f100: { n: 'Владыка башни' }, twr_f200: { n: 'Тот, кто видел вершину' } })
+// снаряжение башни (tower:true): не крафтится, покупается за монеты башни (tc)
+Object.assign(EQUIP, {
+  tw_staff: { slot: 'weapon', n: 'Посох восхождения', e: '🗼', rarity: 'epic', lvl: 10, st: { sp: 16, crit: 3 }, mat: { dust: 2 }, gold: 900, tower: true, tc: 150 },
+  tw_robe: { slot: 'robe', n: 'Мантия странника ступеней', e: '🧥', rarity: 'epic', lvl: 10, st: { hp: 34, def: 7, dodge: 2 }, mat: { dust: 2 }, gold: 900, tower: true, tc: 150 },
+  tw_amu: { slot: 'amulet', n: 'Амулет бесконечных ступеней', e: '♾️', rarity: 'legendary', lvl: 12, st: { sp: 9, hp: 18, mp: 14, def: 4 }, mat: { dust: 4 }, gold: 2200, tower: true, tc: 400 },
+  tw_ring: { slot: 'ring', n: 'Кольцо стража этажей', e: '🔰', rarity: 'legendary', lvl: 12, st: { sp: 7, crit: 4, dodge: 3 }, mat: { dust: 4 }, gold: 2100, tower: true, tc: 380 }
+})
+// расходники за монеты башни
+export const TOWER_SHOP = {
+  tw_hp: { item: 'hp_big', qty: 3, tc: 12 },
+  tw_mp: { item: 'mp_big', qty: 3, tc: 12 }
+}

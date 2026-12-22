@@ -41,7 +41,7 @@ const rw = r => [r.gold ? '+' + r.gold + ' 🪙' : '', r.gems ? '+' + r.gems + '
     </div>
   </template>
   <template v-else>
-    <div v-for="(t, i) in TOPICS" :key="i" class="gtopic">
+    <div v-for="(t, i) in TOPICS" v-show="!t.feature || g.on(t.feature)" :key="i" class="gtopic">
       <button class="btn g" style="width:100%;text-align:left" @click="open = open === i ? -1 : i">{{ t.t }}</button>
       <div v-if="open === i" class="mut" style="padding:8px 4px 4px">{{ t.x }}</div>
     </div>
