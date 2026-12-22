@@ -10,7 +10,7 @@ const f = computed(() => g.S.fight)
 const L = computed(() => f.value && f.value.loot || null)
 const items = computed(() => Object.entries(L.value && L.value.items || {}))
 const gear = computed(() => (L.value && L.value.gear || []).filter(x => EQUIP[x.id]))
-const head = computed(() => ({ win: ['Победа!', 'trophy'], lose: ['Поражение', null], flee: ['Бегство', null] })[f.value.over] || ['Бой окончен', null])
+const head = computed(() => ({ win: ['Победа!', 'trophy'], lose: ['Поражение', null], flee: ['Бегство', null], raid: ['Бой с рейд-боссом окончен', null] })[f.value.over] || ['Бой окончен', null])
 const zone = computed(() => f.value && (f.value.zone === 'winter' ? WZONE : ZONES[f.value.zone]))
 const ttl = computed(() => L.value && L.value.title && COS_TITLES[L.value.title] ? COS_TITLES[L.value.title].n : '')
 const close = () => g.act('closeFight')
@@ -22,8 +22,8 @@ const toPick = () => { g.act('closeFight'); g.subs.hunt = 'tower'; g.subs.tower 
 </script>
 <template>
   <div v-if="f && f.over && !g.fightUi.busy" id="modal" class="center"><div class="box" style="text-align:center">
-    <div class="mut">{{ f.tw ? '🗼 Башня, этаж ' + f.tw.floor : f.enc ? f.enc.e + ' ' + f.enc.n : f.boss ? '👑 Босс' : f.dg ? '🕳️ Подземелье, этап ' + (f.dg.stage + 1) + '/' + f.dg.total : zone ? zone.n : 'Бой' }} · {{ f.mon.n }}</div>
-    <h3 style="margin:6px 0 10px">{{ f.over === 'win' ? '🏆' : f.over === 'lose' ? '💀' : '🏃' }} {{ head[0] }}</h3>
+    <div class="mut">{{ f.raid ? '🐲 Рейд' : f.tw ? '🗼 Башня, этаж ' + f.tw.floor : f.enc ? f.enc.e + ' ' + f.enc.n : f.boss ? '👑 Босс' : f.dg ? '🕳️ Подземелье, этап ' + (f.dg.stage + 1) + '/' + f.dg.total : zone ? zone.n : 'Бой' }} · {{ f.mon.n }}</div>
+    <h3 style="margin:6px 0 10px">{{ f.over === 'win' ? '🏆' : f.over === 'lose' ? '💀' : f.over === 'raid' ? '🐲' : '🏃' }} {{ head[0] }}</h3>
     <template v-if="L">
       <div v-if="L.gold || L.xp || L.gems || L.tc || L.egg !== undefined || L.sf || L.capped || items.length || gear.length" class="loot">
         <div v-if="L.gold" class="li"><Icon name="pouch" :size="40" /><b>+{{ L.gold }}</b><span class="mut">золото</span></div>
@@ -41,7 +41,8 @@ const toPick = () => { g.act('closeFight'); g.subs.hunt = 'tower'; g.subs.tower 
       <div v-else-if="f.over === 'flee'" class="mut" style="margin-bottom:10px">Вы унесли ноги без потерь</div>
     </template>
     <div v-if="f.dg && f.over === 'win'" class="mut" style="margin-bottom:10px">{{ f.dg.done ? '🏁 Подземелье пройдено! Сундук выдан' + (f.dg.firstClear ? ', первое прохождение: +2 💎' : '') + (f.dg.first ? '' : ' (повторный, 50%)') : 'Следующий этап — в разделе «Подземелья»' }}</div>
-    <div v-else-if="!L" class="mut" style="margin-bottom:10px"><Rich :t="f.reward || 'Бой окончен'" /></div>
+    <div v-else-if="!L && !f.raid" class="mut" style="margin-bottom:10px"><Rich :t="f.reward || 'Бой окончен'" /></div>
+    <div v-if="f.raid && L" class="mut" style="margin-bottom:10px">Нанесено урона: <b>{{ L.rd }}</b><template v-if="L.rt !== undefined"> · ваш вклад: <b>{{ L.rt }}</b></template><br>{{ f.reward }}</div>
     <div v-if="f.tw && L && L.ms" class="mut" style="margin-bottom:10px">🏅 Новая веха: этаж {{ L.ms }}</div>
     <div v-if="f.tw && L && L.bank" class="mut" style="margin-bottom:10px">Чекпоинт: на счёт зачислено {{ L.bank }} монет башни</div>
     <div v-if="f.tw" class="mut" style="margin-bottom:10px">{{ f.reward }}</div>
@@ -50,6 +51,7 @@ const toPick = () => { g.act('closeFight'); g.subs.hunt = 'tower'; g.subs.tower 
       <div v-else-if="f.over === 'win' && R" class="row"><button class="btn col" @click="nextFloor">Следующий этаж ({{ R.floor }})</button></div>
       <div class="row" style="margin-top:6px"><button class="btn g col" @click="close">{{ R ? 'К башне' : 'Завершить' }}</button></div>
     </template>
+    <template v-else-if="f.raid"><div class="row"><button class="btn col" @click="close">К рейду</button></div></template>
     <template v-else-if="f.boss || f.dg"><div class="row"><button class="btn col" @click="close">Завершить</button></div><div class="row" style="margin-top:6px"><button class="btn g col" @click="close">К списку</button></div></template>
     <template v-else>
       <div class="row"><button class="btn col" @click="again">Продолжить охоту</button></div>

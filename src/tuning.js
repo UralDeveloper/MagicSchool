@@ -4,6 +4,7 @@
 // в коде данных остаются долями (0.7). Пустые настройки = баланс идентичен коду.
 import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP, TW, TOWER_SHOP, ELEM, QR, QUAL, PT, PT_DROP, PET_SHOP, PETS, PET_STAT, PROF, PF, PB_N } from './data.js'
 import { ENC, ENC_NAMES } from './encounters.js'
+import { RAID, RAID_TH, RAID_PERS } from './raid.js'
 import { STEPS } from './guide.js'
 
 export class TuningError extends Error {}
@@ -138,6 +139,16 @@ function build() {
     field('tower.rewK', TW, 'rewK', 'Рост золота и опыта на этаж', 'num', 0, 10, { g: 'Награда' }), field('tower.lootK', TW, 'lootK', 'Доля обычной добычи, %', 'pct', 0, 1000, { g: 'Награда' }),
     field('tower.coin', TW, 'coin', 'Монет башни за этаж', 'int', 0, 1e4, { g: 'Награда' }), field('tower.coinBoss', TW, 'coinBoss', 'Монет башни за босса (база)', 'int', 0, 1e4, { g: 'Награда' }), field('tower.deathKeep', TW, 'deathKeep', 'Доля монет при гибели, %', 'pct', 0, 100, { g: 'Награда' })])
   for (const [id, o] of Object.entries(TOWER_SHOP)) ent(id, 'shop', 'shops', (RECIPES[o.item] || MATS[o.item] || { n: o.item }).n + ' ×' + o.qty, (RECIPES[o.item] || MATS[o.item] || {}).e || '🗼', 'Магазин башни', [field('towershop.' + id + '.tc', o, 'tc', 'Цена, монеты башни', 'int', 0, 1e6), field('towershop.' + id + '.qty', o, 'qty', 'Количество', 'int', 1, 999)])
+  /* ---- Рейды на боссов: попытки, пул здоровья и награды ---- */
+  ent('raid_rules', 'rules', 'shops', 'Рейды: попытки, общий пул здоровья, бой', '🐲', 'Рейды', [
+    field('raid.lvl', RAID, 'lvl', 'Мин. уровень героя', 'int', 1, 200, { g: 'Доступ' }), field('raid.energy', RAID, 'energy', 'Энергия на попытку', 'int', 0, 1000, { g: 'Доступ' }),
+    field('raid.perDay', RAID, 'perDay', 'Попыток в сутки', 'int', 0, 99, { g: 'Доступ' }), field('raid.extraMax', RAID, 'extraMax', 'Платных попыток в сутки', 'int', 0, 99, { g: 'Доступ' }), field('raid.extraGems', RAID, 'extraGems', 'Цена платной попытки, 💎', 'int', 0, 9999, { g: 'Доступ' }),
+    field('raid.rounds', RAID, 'rounds', 'Раундов в бою', 'int', 1, 200, { g: 'Бой' }), field('raid.mobHp', RAID, 'mobHp', 'Здоровье босса в бою (на 10 ур.)', 'int', 100, 1e7, { g: 'Бой' }),
+    field('raid.minHp', RAID, 'minHp', 'Общий пул здоровья: минимум', 'int', 1000, 1e9, { g: 'Пул' }), field('raid.perPlayer', RAID, 'perPlayer', 'Общий пул: здоровья на активного игрока', 'int', 0, 1e7, { g: 'Пул' }),
+    field('raid.activeDays', RAID, 'activeDays', 'Активный игрок: заходил за, дней', 'int', 1, 365, { g: 'Пул' })])
+  ent('raid_rewards', 'rules', 'shops', 'Рейды: награды за пороги и по вкладу', '🏆', 'Рейды', [
+    ...RAID_TH.flatMap(t => [field('raid.th' + t.p + '.gold', t, 'gold', 'Порог ' + t.p + '%: золото', 'int', 0, 1e7, { g: 'Порог ' + t.p + '%' }), field('raid.th' + t.p + '.gems', t, 'gems', 'Порог ' + t.p + '%: алмазы', 'int', 0, 1e5, { g: 'Порог ' + t.p + '%' })]),
+    ...Object.entries(RAID_PERS).flatMap(([k, t]) => [field('raid.pers.' + k + '.gold', t, 'gold', t.n + ': золото', 'int', 0, 1e7, { g: t.n }), field('raid.pers.' + k + '.gems', t, 'gems', t.n + ': алмазы', 'int', 0, 1e5, { g: t.n })])])
   const PG = 'Питомцы'
   ent('pets_rules', 'rules', 'shops', 'Питомцы: рост, инкубатор, скрещивание', '🐾', PG, [
     field('pets.lvl', PT, 'lvl', 'Мин. уровень героя', 'int', 1, 200, { g: 'Доступ' }), field('pets.maxLv', PT, 'maxLv', 'Предел уровня питомца', 'int', 1, 200, { g: 'Рост' }),

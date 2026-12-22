@@ -4,6 +4,7 @@ import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS,
 import { ELEM, QUAL } from '../data.js'
 import { ENC, EVENTS, RIDDLES, ZPOOL, BUFF_N, ST_N, encScale, encRng } from '../encounters.js'
 import { PT, PT_DROP, PET_SHOP, PETS, petNeed, petStat, petPower, eggMs, speedCost, breedCost } from '../data.js'
+import { RAID, RAID_TH, RAID_PERS, RAID_BOSSES, RAID_IDS, raidTier, raidMonster, raidHp, raidNext, raidDay } from '../raid.js'
 import { MODS, AFFIXES, modFx, pickMods, towerMonster, isBossFloor, isPickFloor, startMax, milestone, floorCoins } from '../tower.js'
 import { ACH, achRank, achGold, achGems, besList, BES_GOLD } from '../achievements.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
@@ -13,7 +14,7 @@ import { talentBonus, talBlock, talRank, talSpent, resetCost, facCost, facReadyA
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
 const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max
-let NOW = Date.now(), RNG = Math.random, OUT = null, ME = null, CTX = null
+let NOW = Date.now(), RNG = Math.random, OUT = null, ME = null, CTX = null, WRL = null
 const rnd = (a, b) => a + Math.floor(RNG() * (b - a + 1))
 const uid = () => NOW.toString(36) + Math.floor(RNG() * 1e9).toString(36)
 
@@ -248,8 +249,9 @@ function payTo(id, gold, msg) { const P = CTX.players(id); if (P) { P.gold += go
 const isHuman = id => id !== null && id !== undefined && id !== 'npc'
 // ход мира: ставки NPC и завершение торгов (вызывается раз в секунду)
 export function worldTick(W, ctx) {
-  NOW = ctx.now; RNG = ctx.rng || Math.random; CTX = ctx
+  NOW = ctx.now; RNG = ctx.rng || Math.random; CTX = ctx; WRL = W
   ensureArena(W)
+  raidTick(W, ctx)
   if (NOW - W.arena.pr > 36e5) { W.arena.pr = NOW; for (const k of Object.keys(W.arena.snaps)) if (NOW - W.arena.snaps[k].ts > 30 * 864e5) delete W.arena.snaps[k] }
   const keep = []
   for (const l of W.lots) {
@@ -315,7 +317,8 @@ function heroHit(S, f, d, label, tone, cb = 0, el = '') {
 function hit(f, d, label, tone = 'phys') {
   const m = f.mon
   if (m.armor > 0) { const a = Math.min(m.armor, d); m.armor -= a; d -= a; f.log.push('🛡️ Барьер поглотил ' + a); fx('block', 'mon', a) }
-  m.cur = Math.max(0, m.cur - d)
+  const was = m.cur; m.cur = Math.max(0, m.cur - d)
+  if (f.raid) f.raid.d += was - m.cur
   if (d > 0) { f.log.push(label + ': −' + d); fx('hit', 'mon', d, tone) }
   return d
 }
@@ -476,6 +479,7 @@ function bossBegin(S, f) {
   const h = mechOf(m, 'heal'); if (h && m.bt % h.every === 0 && m.cur < m.hp) { const v = Math.max(1, Math.round(m.hp * h.pct / 100)); m.cur = Math.min(m.hp, m.cur + v); f.log.push('💚 ' + m.n + ' лечится: +' + v); fx('heal', 'mon', '+' + v) }
   const en = mechOf(m, 'enrage'); if (en && !m.enr && m.cur < m.hp * en.below / 100) { m.enr = 1; f.log.push('😡 ' + m.n + ' впадает в ярость!'); fx('buff', 'mon', '🔥 Ярость!') }
   if (m.enr && en) mult *= en.mult
+  const bz = mechOf(m, 'berserk'); if (bz && m.bt >= bz.from) { mult *= bz.mult; if (m.bt === bz.from) f.log.push('😡 ' + m.n + ' впадает в бешенство!') }
   if (m.chg) { mult *= m.chg; m.chg = 0; f.log.push('💥 ' + m.n + ' обрушивает накопленную силу!') }
   const cw = mechOf(m, 'callwinter'); if (cw && m.cwn) { m.cwn = 0; m.cwHit = 1; mult *= cw.mult; f.log.push('❄️ Зов зимы!') }
   const cr = mechOf(m, 'crit'); if (cr && RNG() * 100 < cr.p) { mult *= cr.mult; f.log.push('💢 Критический удар ' + m.n + '!') }
@@ -544,6 +548,7 @@ function loseFight(S, f) {
 }
 function checkEnd(S, f) {
   if (f.over) return
+  if (f.raid) return raidRound(S, f)
   if (f.mon.cur <= 0) winFight(S, f)
   else if (S.hp <= 0) loseFight(S, f)
 }
@@ -587,7 +592,7 @@ function fightAct(S, fn) {
   if (f.hs && f.hs.shock > 0) { f.hs.shock = 0; f.log.push('⚡ Вы оглушены и пропускаете ход'); fx('freeze', 'hero', '⚡') }
   else if (fn(f) === false) return false
   petTurn(S, f)
-  tickDots(S, f); reviveBoss(S, f)
+  tickDots(S, f); reviveBoss(S, f); raidRefill(f)
   if (!f.cd) f.cd = {}
   for (const k of Object.keys(f.cd)) if (--f.cd[k] <= 0) delete f.cd[k]
   f.log = f.log.slice(-30)
@@ -879,6 +884,33 @@ const A = {
     if (S.hp < maxHp(S) * 0.5) return err('Восстановите здоровье: нужно хотя бы половина')
     startBoss(S, slot)
   },
+  /* рейд: общий босс (W.raid); одна попытка = один бой, урон идёт в общий пул и личный вклад */
+  raidFight(S, W, ...extra) {
+    if (extra.length) return err('Неверные данные')
+    const R = raidLive(W); if (!R) return err('Рейд сейчас не идёт')
+    if (S.fight) return err('Сначала закончите бой')
+    if (S.lvl < RAID.lvl) return err('Рейды доступны с ' + RAID.lvl + ' уровня')
+    if (S.hp < maxHp(S) * 0.5) return err('Восстановите здоровье: нужно хотя бы половина')
+    const rec = raidRec(R, ME, S); if (RAID.perDay + rec.x - rec.u < 1) return err('Попытки на сегодня закончились')
+    if (!spend(S, RAID.energy)) return
+    rec.u++; rec.f++
+    const m = raidMonster(R.boss, S.lvl), b = RAID_BOSSES[R.boss]
+    S.fight = { zone: b.z, boss: true, raid: { id: R.id, d: 0, rd: 0, max: RAID.rounds }, mon: { ...m, cur: m.hp, bt: 0, armor: 0, mirror: 0, mirP: 0, chg: 0, enr: 0, reborn: 0, warn: '' }, shield: 0, frozen: 0, evade: 0, cd: {}, over: null, reward: '', loot: null, log: [m.e + ' ' + m.n + ': рейд! Бой длится ' + RAID.rounds + ' раундов или до вашей гибели.'] }
+  },
+  raidBuy(S, W, ...extra) {
+    if (extra.length) return err('Неверные данные')
+    const R = raidLive(W); if (!R) return err('Рейд сейчас не идёт')
+    if (S.lvl < RAID.lvl) return err('Рейды доступны с ' + RAID.lvl + ' уровня')
+    const rec = raidRec(R, ME, S); if (rec.x >= RAID.extraMax) return err('Дополнительных попыток на сегодня не больше ' + RAID.extraMax)
+    if (S.gems < RAID.extraGems) return err('Не хватает 💎')
+    S.gems -= RAID.extraGems; rec.x++; toast('➕ Попытка в рейде куплена за ' + RAID.extraGems + ' 💎')
+  },
+  raidClaim(S, W, ...extra) {
+    if (extra.length) return err('Неверные данные')
+    const R = W.raid; if (!R) return err('Рейда нет')
+    const keys = raidDue(R, ME); if (!keys.length) return err('Нет наград к получению')
+    toast(raidPay(S, R, ME, keys))
+  },
   gather(S, W, z) {
     if (!has(ZONES, z)) return err('Неверные данные')
     const Z = ZONES[z]; if (S.fight) return err('Сначала закончите бой')
@@ -938,6 +970,7 @@ const A = {
   flee(S) {
     const f = S.fight; if (!f || f.over) return err('Бой не идёт')
     if (f.dg) return err('Из подземелья не сбежать')
+    if (f.raid) return err('Из рейда не сбежать: бой идёт до конца раундов или до гибели')
     if (f.tw) return err('Из башни не сбежать: победите или погибните')
     if (f.evade > 0 || RNG() < 0.7 + talentBonus(S).flee / 100) { encTick(S); f.over = 'flee'; if (f.boss && S.boss) S.boss.res = 'flee'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.log.push('🏃 Вы сбежали') }
     else { f.log.push('Не удалось сбежать!'); monsterTurn(S, f); checkEnd(S, f); next(S, 600, true) }
@@ -1181,7 +1214,7 @@ const A = {
 
 // Выполнить действие игрока. ctx: { now, rng?, me, players(id)->S|null, touch(id) }
 export function act(S, W, name, args, ctx) {
-  NOW = ctx.now; RNG = ctx.rng || Math.random; ME = ctx.me; CTX = ctx
+  NOW = ctx.now; RNG = ctx.rng || Math.random; ME = ctx.me; CTX = ctx; WRL = W
   OUT = { toasts: [], phases: [], failed: false }
   OUT.cur = { events: [], wait: 0 }; OUT.phases.push(OUT.cur)
   try {
@@ -2302,3 +2335,142 @@ Object.assign(A, {
     }
   }
 })
+
+/* ---------- Рейды на боссов ----------
+   Общее состояние — W.raid (мир сервера, не S игрока): {id, sid, boss, start, end, hp, mul, act, dmg, v, pl, fin, cur, dd}.
+   pl[id] = {d (вклад), nm, dy, u (попыток за сутки), x (платных), f (боёв), cl (выданные награды: p25.., me)}.
+   Урон считает движок в бою (f.raid.d); награды выдаются один раз: ключ попадает в pl[id].cl до выдачи. */
+const raidLive = (W, t = NOW) => { const R = W && W.raid; return R && !R.fin && t >= R.start && t < R.end ? R : null }
+const RK = new WeakMap()
+// рейтинг вкладов: ids (по убыванию урона, затем по id) и место по id; кэш по версии v
+function raidRanks(R) {
+  let c = RK.get(R); if (c && c.v === R.v && c.n === R.fin) return c
+  const ids = Object.keys(R.pl).filter(k => R.pl[k].d > 0).sort((a, b) => R.pl[b].d - R.pl[a].d || a - b)
+  c = { v: R.v, n: R.fin, ids, m: new Map(ids.map((id, i) => [id, i + 1])) }; RK.set(R, c); return c
+}
+function raidRec(R, id, S) {
+  const rec = R.pl[id] || (R.pl[id] = { d: 0, nm: '', dy: 0, u: 0, x: 0, f: 0, cl: [] })
+  rec.nm = String(S.name || '').slice(0, 24)
+  const day = raidDay(NOW); if (rec.dy !== day) { rec.dy = day; rec.u = 0; rec.x = 0 }
+  return rec
+}
+// награды, доступные игроку сейчас: достигнутые пороги и (после конца рейда) личная
+function raidDue(R, id) {
+  const rec = R.pl[id]; if (!rec || !(rec.d > 0) || !Array.isArray(rec.cl)) return []
+  const out = []
+  for (const t of RAID_TH) { const k = 'p' + t.p; if (R.dmg >= R.hp * t.p / 100 && !rec.cl.includes(k)) out.push(k) }
+  if (R.fin && !rec.cl.includes('me')) out.push('me')
+  return out
+}
+// выдача наград игроку P; возвращает текст письма
+function raidPay(P, R, id, keys) {
+  const rec = R.pl[id], rk = raidRanks(R), got = { gold: 0, gems: 0, items: {}, gear: [], eggs: [], titles: [] }; let place = ''
+  for (const k of keys) {
+    if (rec.cl.includes(k)) continue
+    let r
+    if (k === 'me') { const rank = rk.m.get(String(id)) || rk.ids.length, tier = raidTier(rank, rk.ids.length); r = RAID_PERS[tier]; place = r.n + ', место ' + rank + ' из ' + rk.ids.length }
+    else r = RAID_TH.find(t => 'p' + t.p === k)
+    if (!r) continue
+    rec.cl.push(k)
+    if (r.gold) { addGold(P, r.gold); got.gold += r.gold }
+    if (r.gems) { P.gems += r.gems; got.gems += r.gems }
+    for (const [it, n] of Object.entries(r.items || {})) { give(P, it, n); got.items[it] = (got.items[it] || 0) + n }
+    if (r.gear) {
+      const gid = RAID_BOSSES[R.boss] && RAID_BOSSES[R.boss].gear
+      if (gid && EQUIP[gid]) { const inst = newGearInst(RNG, gid, 'boss', 1); if (P.gear.length < gearCap(P)) { P.gear.push(inst); got.gear.push(EQUIP[gid].e + ' ' + EQUIP[gid].n) } else { const v = gearValue(inst); addGold(P, v); got.gold += v; got.gear.push(EQUIP[gid].n + ' (сумка полна, продано за ' + v + ' 🪙)') } }
+    }
+    if (r.egg !== undefined) {
+      const E = P.pets
+      if (E && Array.isArray(E.eggs) && E.eggs.length < PT.eggCap) { E.eggs.push({ r: r.egg, el: '' }); got.eggs.push(r.egg) } else { const g = 2 * (r.egg + 1); P.gems += g; got.gems += g }
+    }
+    if (r.title && has(COS_TITLES, r.title) && !P.titles.includes(r.title)) { P.titles.push(r.title); got.titles.push(COS_TITLES[r.title].n) }
+  }
+  const parts = []
+  if (got.gold) parts.push(got.gold + ' 🪙'); if (got.gems) parts.push(got.gems + ' 💎')
+  for (const [it, n] of Object.entries(got.items)) parts.push(ITEMS[it].e + '×' + n)
+  parts.push(...got.gear); if (got.eggs.length) parts.push('🥚 яйцо ×' + got.eggs.length); if (got.titles.length) parts.push('титул «' + got.titles.join('», «') + '»')
+  return '🐲 Рейд «' + (RAID_BOSSES[R.boss] ? RAID_BOSSES[R.boss].n : R.boss) + '»' + (place ? ': ' + place : '') + '. Награда: ' + (parts.join(', ') || '—')
+}
+function raidNew(W, ctx, o) {
+  const c = ctx.raidc || {}, n = o.active ?? (ctx.raidN ? ctx.raidN() : c.active) ?? 0, mul = o.mul > 0 ? o.mul : c.hpMul > 0 ? c.hpMul : 1
+  const wx = raidNext(o.start, c); if (wx && wx.start <= o.start) W.raidWin = wx.start   // окно расписания считается использованным
+  W.raid = { id: 'r' + o.start, sid: o.sid, boss: o.boss, start: o.start, end: o.end, hp: raidHp(n, mul), mul, act: n, dmg: 0, v: 0, pl: {}, fin: 0, cur: 0, dd: 0 }
+  return W.raid
+}
+function raidFreeze(R) { R.fin = NOW; R.cur = 0; R.v++; if (!raidRanks(R).ids.length) R.dd = 1 }
+// выдача по окончании: порциями, чтобы не нагружать сервер; по письму каждому
+function raidDeliver(R, n) {
+  const ids = raidRanks(R).ids
+  for (let i = 0; i < n && R.cur < ids.length; i++, R.cur++) {
+    const id = ids[R.cur], P = CTX && CTX.players ? CTX.players(Number(id)) : null
+    if (!P || !P.name) continue
+    const keys = raidDue(R, id); if (!keys.length) continue
+    P.inbox.push(raidPay(P, R, id, keys)); if (P.inbox.length > 20) P.inbox.shift(); if (CTX.touch) CTX.touch(Number(id))
+  }
+  if (R.cur >= ids.length) R.dd = 1
+}
+// ход мира: старт по расписанию, окончание, выдача наград
+function raidTick(W, ctx) {
+  const c = ctx.raidc || {}, R = W.raid
+  if (R && !R.fin && NOW >= R.end) raidFreeze(R)
+  if (R && R.fin && !R.dd) raidDeliver(R, 40)
+  if (c.auto === false || (W.raid && !W.raid.dd)) return
+  const x = raidNext(NOW, c)
+  if (!x || NOW < x.start || W.raidWin === x.start) return
+  raidNew(W, ctx, { start: x.start, end: x.end, boss: x.boss, sid: x.start })
+}
+function raidRound(S, f) {
+  const r = f.raid; r.rd++
+  if (S.hp > 0 && r.rd < r.max) return
+  raidEnd(S, f)
+}
+// босс в рейдовом бою не умирает: «выиграть» нельзя, считается суммарный урон
+function raidRefill(f) { if (f.raid && !f.over && f.mon.cur <= 0) { f.mon.cur = f.mon.hp; f.log.push('♻️ ' + f.mon.n + ' огромен: раны затягиваются') } }
+function raidEnd(S, f) {
+  const r = f.raid; if (r.done) return
+  r.done = 1; f.over = 'raid'
+  const d = Math.max(0, Math.min(Math.floor(r.d), RAID.capFight)), R = WRL && WRL.raid
+  f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0, rd: d }
+  if (R && R.id === r.id && raidLive(WRL)) {
+    const rec = raidRec(R, ME, S); rec.d += d; R.dmg += d; R.v++
+    f.loot.rt = rec.d; f.reward = 'Нанесено урона: ' + d + '. Ваш вклад: ' + rec.d
+  } else f.reward = 'Рейд уже завершился: урон не засчитан'
+  if (S.hp <= 0) S.hp = Math.ceil(maxHp(S) * 0.3)
+  f.log.push('⚔️ Бой окончен: нанесено ' + d)
+}
+// вид рейда для клиента: общий босс, прогресс, топ вкладов и состояние игрока
+export function viewRaid(W, me, ctx) {
+  const now = ctx.now, c = ctx.raidc || {}, R = W.raid, nx = c.auto === false ? null : raidNext(now, c)
+  const out = { next: nx ? { start: nx.start, end: nx.end, boss: nx.boss } : null, raid: null }
+  if (!R) return out
+  const rk = raidRanks(R), rec = R.pl[me], day = raidDay(now), same = rec && rec.dy === day, rank = rec && rec.d > 0 ? rk.m.get(String(me)) : 0
+  out.raid = { id: R.id, boss: R.boss, start: R.start, end: R.end, hp: R.hp, dmg: R.dmg, n: rk.ids.length, live: !R.fin && now >= R.start && now < R.end, fin: !!R.fin,
+    used: same ? rec.u : 0, x: same ? rec.x : 0, att: RAID.perDay + (same ? rec.x - rec.u : 0), me: { d: rec ? rec.d : 0, rank, f: rec ? rec.f : 0 },
+    th: RAID_TH.map(t => ({ p: t.p, hit: R.dmg >= R.hp * t.p / 100, cl: !!(rec && rec.cl.includes('p' + t.p)) })), due: raidDue(R, me), pers: R.fin && rec && rec.d > 0 ? { tier: raidTier(rank, rk.ids.length), cl: rec.cl.includes('me') } : null,
+    top: rk.ids.slice(0, RAID.top).map(id => ({ n: R.pl[id].nm, d: R.pl[id].d, me: Number(id) === me })) }
+  return out
+}
+// ---- управление рейдом (админ-API) ----
+export function raidSummary(W, ctx) {
+  const R = W.raid, c = ctx.raidc || {}, nx = raidNext(ctx.now, c)
+  const sum = R ? (NOW = ctx.now, { id: R.id, sid: R.sid, boss: R.boss, start: R.start, end: R.end, hp: R.hp, mul: R.mul, active: R.act, dmg: R.dmg, pct: Math.round(R.dmg / R.hp * 1000) / 10, participants: raidRanks(R).ids.length, fights: R.v, live: !!raidLive(W, ctx.now), fin: !!R.fin, delivered: R.dd ? 1 : 0, cursor: R.cur,
+    top: raidRanks(R).ids.slice(0, 10).map(id => ({ id: Number(id), n: R.pl[id].nm, d: R.pl[id].d })) }) : null
+  return { raid: sum, next: nx ? { start: nx.start, end: nx.end, boss: nx.boss } : null, bosses: RAID_IDS.map(id => ({ id, n: RAID_BOSSES[id].n, e: RAID_BOSSES[id].e })) }
+}
+export function raidStart(W, ctx, o = {}) {
+  NOW = ctx.now; CTX = ctx; RNG = ctx.rng || Math.random
+  if (W.raid && !W.raid.fin) throw new Error('Рейд уже идёт: сначала завершите его')
+  if (W.raid && !W.raid.dd) throw new Error('Выдаются награды прошлого рейда, повторите через несколько секунд')
+  const c = ctx.raidc || {}, nx = raidNext(NOW, c), boss = o.boss || (nx && nx.boss) || RAID_IDS[0]
+  if (!has(RAID_BOSSES, boss)) throw new Error('Неизвестный рейд-босс')
+  const hours = o.hours > 0 ? o.hours : c.hours > 0 ? c.hours : RAID.hours
+  raidNew(W, ctx, { start: NOW, end: NOW + hours * 36e5, boss, mul: o.mul, sid: 'm' + NOW, active: o.active })
+  return raidSummary(W, ctx)
+}
+export function raidStop(W, ctx) {
+  NOW = ctx.now; CTX = ctx
+  if (!W.raid || W.raid.fin) throw new Error('Рейд не идёт')
+  W.raid.end = Math.min(W.raid.end, NOW); raidFreeze(W.raid)
+  return raidSummary(W, ctx)
+}
+export function raidReset(W, ctx) { NOW = ctx.now; delete W.raid; return raidSummary(W, ctx) }

@@ -39,7 +39,8 @@ export const useGame = defineStore('game', () => {
     if (e.name) WINTER.n = e.name
     if (e.cap) for (const k of Object.keys(WINTER.cap)) if (Number.isInteger(e.cap[k])) WINTER.cap[k] = e.cap[k]
   }
-  const setFeatures = r => { if (r && r.features) features.value = r.features; setTuning(r); setEv(r) }
+  const raid = ref(null)          // рейд: {next, raid} от сервера (в локальном режиме считает движок)
+  const setFeatures = r => { if (r && r.features) features.value = r.features; if (r && r.raid) raid.value = r.raid; setTuning(r); setEv(r) }
   const steps = computed(() => STEPS.filter(s => !s.feature || on(s.feature)))
   const news = computed(() => S.guide.news.filter(id => { const f = (NEWS[id] || UNLOCK_BY_ID[id] || {}).feature; return !f || on(f) }))
   const banned = ref('')
@@ -191,7 +192,7 @@ export const useGame = defineStore('game', () => {
         catch (e) { if (e.status === 403) banned.value = e.message || 'Доступ закрыт'; toast(e.status === 403 ? (e.message || 'Доступ закрыт') : e.status === 401 ? 'Сессия истекла — перезапустите игру' : e.status === 429 ? 'Слишком быстро' : 'Нет связи с сервером'); return }
         skew = res.now - Date.now(); lots.value = res.lots; setFeatures(res)
       } else {
-        const ctx = localCtx(); res = E.act(S, W, name, args, ctx); lots.value = E.viewLots(W, LOCAL)
+        const ctx = localCtx(); res = E.act(S, W, name, args, ctx); lots.value = E.viewLots(W, LOCAL); raid.value = E.viewRaid(W, LOCAL, ctx)
       }
       fightUi.busy = false
       await play(res)
@@ -211,7 +212,7 @@ export const useGame = defineStore('game', () => {
   function tickLocal() {
     const ctx = localCtx()
     E.regenAll(S, ctx.now); E.tickOrders(S, ctx.now); E.worldTick(W, ctx)
-    E.takeInbox(S).forEach(toast); lots.value = E.viewLots(W, LOCAL)
+    E.takeInbox(S).forEach(toast); lots.value = E.viewLots(W, LOCAL); raid.value = E.viewRaid(W, LOCAL, ctx)
   }
   function tick() {
     clock.value = Date.now() + skew
@@ -233,11 +234,11 @@ export const useGame = defineStore('game', () => {
       setInterval(poll, 4000)
     } else {
       const d = api.loadLocal()
-      if (d && d.S && d.S.name) { apply(E.migrate(d.S)); if (d.W) W = d.W; tickLocal() } else { W = { lots: [] }; E.worldTick(W, localCtx()); lots.value = E.viewLots(W, LOCAL) }
+      if (d && d.S && d.S.name) { apply(E.migrate(d.S)); if (d.W) W = d.W; tickLocal() } else { W = { lots: [] }; const c0 = localCtx(); E.worldTick(W, c0); lots.value = E.viewLots(W, LOCAL); raid.value = E.viewRaid(W, LOCAL, c0) }
     }
     setInterval(tick, 1000)
     document.addEventListener('visibilitychange', () => { if (document.hidden) flushClicks(); else { tick(); poll() } })
   }
 
-  return { S, features, on, soon, announced, steps, news, banned, ck, ckPower, wk, wkEnergy, wkShards, evOn, tapWinter, flushWinter, ckEnergy, ckShards, tap, flushClicks, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, hint, goTo, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
+  return { S, raid, features, on, soon, announced, steps, news, banned, ck, ckPower, wk, wkEnergy, wkShards, evOn, tapWinter, flushWinter, ckEnergy, ckShards, tap, flushClicks, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, hint, goTo, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
 })

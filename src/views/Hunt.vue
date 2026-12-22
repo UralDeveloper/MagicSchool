@@ -8,6 +8,7 @@ import FightResult from '../components/FightResult.vue'
 import Encounter from '../components/Encounter.vue'
 import Arena from '../components/Arena.vue'
 import Tower from '../components/Tower.vue'
+import Raid from '../components/Raid.vue'
 import Soon from '../components/Soon.vue'
 import BossCard from '../components/BossCard.vue'
 import Dungeons from '../components/Dungeons.vue'
@@ -27,18 +28,19 @@ const cd = s => (S.fight && S.fight.cd && S.fight.cd[s.id] || 0) - 0
 const mine = computed(() => SPELLS.filter(s => S.sk.spell.l >= s.lvl && spellOk(S, s)))
 const scrolls = computed(() => SPELLS.filter(s => s.scroll && g.have(s.scroll)))
 const potions = computed(() => Object.keys(S.inv).filter(k => RECIPES[k] && (RECIPES[k].hp || RECIPES[k].mp || RECIPES[k].use || RECIPES[k].evade || RECIPES[k].luck)))
-const mode = computed({ get: () => ((g.subs.hunt === 'arena' && !g.on('arena')) || (g.subs.hunt === 'tower' && !g.on('tower')) ? 'hunt' : g.subs.hunt) || 'hunt', set: v => g.subs.hunt = v })
+const mode = computed({ get: () => ((g.subs.hunt === 'arena' && !g.on('arena')) || (g.subs.hunt === 'tower' && !g.on('tower')) || (g.subs.hunt === 'raid' && !g.on('raid')) ? 'hunt' : g.subs.hunt) || 'hunt', set: v => g.subs.hunt = v })
 const logEl = ref(null)
 watch(() => f.value && f.value.log.length, () => nextTick(() => { if (logEl.value) logEl.value.scrollTop = logEl.value.scrollHeight }), { flush: 'post' })
 const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
 </script>
 <template>
   <Encounter />
-  <Soon v-if="!f" :keys="['arena', 'bosses', 'tower']" />
+  <Soon v-if="!f" :keys="['arena', 'bosses', 'tower', 'raid']" />
   <div v-if="!f" class="tabs">
     <button :class="{ on: mode === 'hunt' }" @click="mode = 'hunt'"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>
     <button v-if="g.on('arena')" data-hint="arena" :class="{ on: mode === 'arena' }" @click="mode = 'arena'"><GI n="ui-arena" :s="20" fb="🏟️" /> Арена</button>
     <button v-if="g.on('tower')" data-hint="tower" :class="{ on: mode === 'tower' }" @click="mode = 'tower'">🗼 Башня</button>
+    <button v-if="g.on('raid')" data-hint="raid" :class="{ on: mode === 'raid' }" @click="mode = 'raid'">🐲 Рейд</button>
     <button :class="{ on: mode === 'dg' }" @click="mode = 'dg'">🕳️ Подземелья</button>
   </div>
   <Banner v-if="!f && mode === 'hunt'" title="Охота" sub="Монстры, добыча и опыт" icon="trophy" />
@@ -46,6 +48,7 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
   <Arena v-if="!f && mode === 'arena'" />
   <Dungeons v-if="!f && mode === 'dg'" />
   <Tower v-if="!f && mode === 'tower'" />
+  <Raid v-if="!f && mode === 'raid'" />
   <!-- Бой -->
   <template v-if="f">
     <div class="arena" :class="['z-' + f.zone, { bossfight: f.boss, flash: ui.heroAnim.type === 'hurt' }]" :key="'a' + (ui.heroAnim.type === 'hurt' ? ui.heroAnim.n : 0)">
@@ -55,7 +58,7 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
       </div>
       <div class="fxl"><span v-for="e in evs('mon')" :key="e.id" class="fnum" :class="[e.kind, 't-' + e.tone]" :style="{ left: e.x + '%' }">{{ e.kind === 'hit' ? '−' : '' }}{{ e.value }}</span></div>
       <div v-if="f.mon.warn && !f.over" class="bwarn">{{ f.mon.warn }}</div>
-      <div class="mname"><b><template v-if="f.boss">👑 </template>{{ f.mon.n }}</b><div class="bar hp"><i :style="{ width: f.mon.cur / f.mon.hp * 100 + '%' }"></i></div><div class="mut">{{ f.mon.cur }}/{{ f.mon.hp }}<span v-if="f.frozen"> · <GI n="ui-frozen" :s="14" fb="❄️" /> заморожен</span><span v-if="f.mon.armor > 0"> · 🛡️ барьер {{ f.mon.armor }}</span><span v-if="f.mon.enr"> · 😡 ярость</span><span v-if="f.dots && f.dots.burn"> · 🔥 горит</span><span v-if="f.dots && f.dots.poison"> · ☠️ яд</span><span v-if="f.b && f.b.vuln"> · 💢 уязвим</span><span v-if="f.b && f.b.weak"> · 🌿 опутан</span></div>
+      <div class="mname"><b><template v-if="f.boss">👑 </template>{{ f.mon.n }}</b><div class="bar hp"><i :style="{ width: (f.raid ? 100 : f.mon.cur / f.mon.hp * 100) + '%' }"></i></div><div class="mut"><template v-if="f.raid">🐲 Нанесено: {{ f.raid.d }} · раунд {{ Math.min(f.raid.rd + 1, f.raid.max) }}/{{ f.raid.max }}</template><template v-else>{{ f.mon.cur }}/{{ f.mon.hp }}</template><span v-if="f.frozen"> · <GI n="ui-frozen" :s="14" fb="❄️" /> заморожен</span><span v-if="f.mon.armor > 0"> · 🛡️ барьер {{ f.mon.armor }}</span><span v-if="f.mon.enr"> · 😡 ярость</span><span v-if="f.dots && f.dots.burn"> · 🔥 горит</span><span v-if="f.dots && f.dots.poison"> · ☠️ яд</span><span v-if="f.b && f.b.vuln"> · 💢 уязвим</span><span v-if="f.b && f.b.weak"> · 🌿 опутан</span></div>
         <div class="mut stl"><span v-for="x in elTags(f.mon).weak" :key="'w' + x.k" class="eltag w" :title="'Слабость: ' + x.n + ' +' + x.p + '%'">{{ x.e }}+{{ x.p }}%</span><span v-for="x in elTags(f.mon).res" :key="'r' + x.k" class="eltag r" :title="'Сопротивление: ' + x.n + ' ' + x.p + '%'">{{ x.e }}{{ x.p }}%</span><span v-for="x in monStatuses(f)" :key="x.n" class="stat" :title="x.n">{{ x.e }}{{ x.t }}</span></div></div>
     </div>
     <div class="hero" :key="'h' + ui.heroAnim.n" :class="ui.heroAnim.type && 'h-' + ui.heroAnim.type">

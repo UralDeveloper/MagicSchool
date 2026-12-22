@@ -4,12 +4,13 @@
 import crypto from 'node:crypto'
 import { ITEMS, EQUIP, BOSSES, BOSS_MS, bossSlot, bossOf, WINTER, winterPhase, WZONE, WBOSS, WCLICK, WCOMBO, WUP, WSHOP, WSTORY, WDAILY, WWEEKLY, WACH, WMILES, WSKINS, COS_TITLES, mechText } from '../src/data.js'
 import { FEATURES } from '../src/features.js'
+import { RAID, RAID_BOSSES } from '../src/raid.js'
 import { createPosts, POST_BODY_MAX, Bad as PostBad } from './posts.js'
 import { applyTuning, checkChanges, cleanMap, buildCatalog, currentTuning, tuningVersion, paramInfo, pathOk, TuningError } from '../src/tuning.js'
 
 const ADMIN_TOKEN = process.env.MAGIC_ADMIN_TOKEN || ''
 
-export function createAdmin({ db, E, getPlayer, persist, touch, getW, cache, startedAt, version }) {
+export function createAdmin({ db, E, getPlayer, persist, touch, getW, cache, startedAt, version, getCtx }) {
   db.exec(`
 CREATE TABLE IF NOT EXISTS config(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS bans(tg_id INTEGER PRIMARY KEY, reason TEXT, ts INTEGER, by TEXT);
@@ -17,6 +18,12 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
   db.exec('CREATE TABLE IF NOT EXISTS tuning(id INTEGER PRIMARY KEY CHECK(id=1), v TEXT)')
   const cfgGet = db.prepare('SELECT v FROM config WHERE k=?'), cfgSet = db.prepare('INSERT INTO config(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v')
   const readCfg = (k, def) => { try { const r = cfgGet.get(k); return r ? JSON.parse(r.v) : def } catch { return def } }
+
+  /* ---- рейды: расписание {auto, day (0=пн), hour, hours, hpMul, boss}; состояние рейда — в мире (W.raid) ---- */
+  const raidDef = () => ({ auto: true, day: RAID.day, hour: RAID.hour, hours: RAID.hours, hpMul: 1, boss: '' })
+  let raidC = raidDef()
+  const loadRaid = () => { const o = readCfg('raid', {}), d = raidDef(); raidC = { ...d, ...(o && typeof o === 'object' ? o : {}) } }
+  loadRaid()
 
   /* ---- баны ---- */
   const bans = new Map(db.prepare('SELECT tg_id, reason FROM bans').all().map(r => [r.tg_id, r.reason || '']))
@@ -304,6 +311,30 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
         log(actor, 'event:' + em[1], id, ch)
         return out(200, { ok: true, event: evView(id, Date.now()) })
       }
+      if (rest === '/raid' && req.method === 'GET') return out(200, { now, cfg: raidC, ...E.raidSummary(getW(), getCtx()) })
+      if (rest === '/raid' && req.method === 'POST') {
+        const W = getW(), ctx = getCtx(), op = String(b.op || ''), fail = fn => { try { return fn() } catch (e) { throw new Bad(e.message) } }
+        let res, ch = {}
+        if (op === 'set') {
+          const c = { ...raidC }
+          if (b.auto !== undefined) c.auto = !!b.auto
+          if (b.day !== undefined) c.day = int(+b.day, 0, 6, 'день недели')
+          if (b.hour !== undefined) c.hour = int(+b.hour, 0, 23, 'час')
+          if (b.hours !== undefined) c.hours = int(+b.hours, 1, 336, 'длительность, ч')
+          if (b.hpMul !== undefined) { const v = +b.hpMul; if (!(v >= 0.1 && v <= 100)) throw new Bad('Множитель здоровья: 0.1–100'); c.hpMul = v }
+          if (b.boss !== undefined) { if (b.boss && !Object.prototype.hasOwnProperty.call(RAID_BOSSES, b.boss)) throw new Bad('Неизвестный рейд-босс'); c.boss = b.boss || '' }
+          cfgSet.run('raid', JSON.stringify(c)); loadRaid(); ch = c; res = E.raidSummary(W, getCtx())
+        } else if (op === 'start') {
+          const hours = b.hours === undefined ? undefined : int(+b.hours, 1, 336, 'длительность, ч'), mul = b.hpMul === undefined ? undefined : +b.hpMul
+          if (mul !== undefined && !(mul >= 0.1 && mul <= 100)) throw new Bad('Множитель здоровья: 0.1–100')
+          if (b.boss && !Object.prototype.hasOwnProperty.call(RAID_BOSSES, b.boss)) throw new Bad('Неизвестный рейд-босс')
+          res = fail(() => E.raidStart(W, ctx, { boss: b.boss || undefined, hours, mul })); ch = { boss: res.raid.boss, hours, hpMul: mul, hp: res.raid.hp }
+        } else if (op === 'end') res = fail(() => E.raidStop(W, ctx))
+        else if (op === 'reset') { if (b.confirm !== true) throw new Bad('Сброс удаляет рейд без наград: передайте confirm: true'); res = E.raidReset(W, ctx) }
+        else throw new Bad('Неизвестная операция')
+        log(actor, 'raid:' + op, res.raid ? res.raid.id : '', ch)
+        return out(200, { ok: true, cfg: raidC, ...res })
+      }
       if (rest === '/log' && req.method === 'GET') {
         const lim = Math.min(200, +sp.get('limit') || 50)
         return out(200, { log: db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?').all(lim) })
@@ -339,5 +370,5 @@ CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts IN
       console.error('admin', e); return out(500, { error: 'server' })
     }
   }
-  return { handle, avail, featuresFor, evCtx, banMessage, tuningPack: () => tunPack, enabled: !!ADMIN_TOKEN }
+  return { handle, avail, featuresFor, evCtx, raidCfg: () => raidC, banMessage, tuningPack: () => tunPack, enabled: !!ADMIN_TOKEN }
 }

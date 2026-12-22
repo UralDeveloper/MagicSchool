@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useGame } from '../store'
+import { RAID } from '../raid'
 import { xpNeed, ARENA, BOSS_LVL, bossSlot, bossEnd, bossOf, BOSSES } from '../data'
 import { Q_DONE } from '../quests.js'
 import { useQuestGroups } from '../questsView.js'
@@ -24,6 +25,14 @@ const boss = computed(() => {
   const sl = bossSlot(g.clock), used = !!(S.boss && S.boss.slot === sl && S.boss.done)
   if (used) return { t: 'Следующий через ' + dh(bossEnd(sl) - g.clock), ok: false }
   return { t: BOSSES[bossOf(sl)].n + ' · ещё ' + dh(bossEnd(sl) - g.clock), ok: true }
+})
+const raid = computed(() => {
+  const R = g.raid && g.raid.raid; if (!g.on('raid')) return null
+  if (S.lvl < RAID.lvl) return { t: 'С ' + RAID.lvl + ' уровня', s: '', hot: false }
+  if (R && R.live && g.clock < R.end) return { t: 'Босс: ' + Math.round(Math.max(0, 100 - R.dmg / R.hp * 100)) + '% здоровья', s: 'Попыток: ' + Math.max(0, R.att) + ' · ещё ' + dh(R.end - g.clock), hot: R.att > 0 || R.due.length > 0 }
+  if (R && R.due.length) return { t: 'Есть награды', s: 'Заберите в «Рейде»', hot: true }
+  const n = g.raid && g.raid.next
+  return { t: 'Следующий через', s: n ? dh(n.start - g.clock) : 'по расписанию', hot: false }
 })
 const arena = computed(() => g.on('arena') && S.arena && S.lvl >= ARENA.lvl ? S.arena : null)
 const q = computed(() => S.q ? groups.value.map(x => ({ title: x.title, n: Math.min(x.n, Q_DONE), done: x.list.filter(i => i.done).length, ready: x.list.filter(i => !i.done && i.have >= i.need).length })) : null)
@@ -62,6 +71,7 @@ function go(tab, subs) { if (subs) for (const [k, v] of Object.entries(subs)) g.
   <div class="hgrid">
     <button class="hcard" @click="go('hunt', { hunt: 'hunt' })"><Icon name="trophy" :size="30" /><b>Охота</b><span><Icon name="energy" :size="13" /> {{ S.energy }}/{{ g.maxEn }}</span><span><Icon name="health-potion" :size="13" /> {{ hp }}% здоровья</span></button>
     <button v-if="boss" class="hcard" :class="{ hot: boss.ok }" @click="go('hunt', { hunt: 'hunt' })"><GI n="ui-boss" :s="30" fb="👹" /><b>Босс</b><span>{{ boss.ok ? 'Доступен' : 'Ждём' }}</span><span class="mut">{{ boss.t }}</span></button>
+    <button v-if="raid" class="hcard" :class="{ hot: raid.hot }" @click="go('hunt', { hunt: 'raid' })"><GI n="ui-boss" :s="30" fb="🐲" /><b>Рейд</b><span>{{ raid.t }}</span><span class="mut">{{ raid.s }}</span></button>
     <button v-if="arena" class="hcard" :class="{ hot: arena.tk > 0 }" @click="go('hunt', { hunt: 'arena' })"><GI n="ui-arena" :s="30" fb="⚔️" /><b>Арена</b><span><GI n="ui-ticket" :s="14" fb="🎟️" /> {{ arena.tk }}/{{ ARENA.tk }}</span><span class="mut">Кубки: {{ arena.cups }}</span></button>
     <button v-if="g.on('clicker')" class="hcard" @click="g.tab = 'clicker'"><Icon name="crystal" :size="30" /><b>Кристалл</b><span><Icon name="energy" :size="13" /> {{ Math.floor(g.ckEnergy) }}</span><span class="mut">Осколки: {{ fmt(g.ckShards) }}</span></button>
     <button v-if="q" class="hcard" :class="{ hot: q.some(x => x.ready) }" @click="go('school')"><Icon name="quests" :size="30" /><b>Задания</b><span v-for="x in q" :key="x.title">{{ x.title }}: {{ x.n }}/{{ Q_DONE }}<template v-if="x.ready"> (+{{ x.ready }})</template></span></button>

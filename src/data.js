@@ -468,6 +468,7 @@ export function mechText(m) {
     callwinter: x => 'Зов зимы: раз в ' + x.every + ' ходов удар ×' + x.mult + ' и обморожение на ' + x.n + ' хода',
     iceRes: x => 'сопротивление льду ' + x.pct + '%',
     crit: x => 'критический удар ' + x.p + '% (×' + x.mult + ')',
+    berserk: x => 'с ' + x.from + '-го хода бешенство: урон ×' + x.mult,
     blind: x => 'снижает точность: ' + x.p + '% промах героя',
     chill: x => x.p + '% шанс замедлить героя (урон ×' + x.k + ')',
     bleed: x => x.p + '% шанс кровотечения холодом на ' + x.n + ' хода'
@@ -691,3 +692,14 @@ export const profNeed = l => PF.xpBase + l * PF.xpPer
 export const profMul = (P, id) => P && P.main === id ? PF.mainMul : P && P.sub === id ? PF.subMul : 0
 // бонус key профессии id при уровне l и роли mul
 export const profBonus = (id, key, l, mul) => Math.min(PF.cap[key], ((PF.per[id] || {})[key] || 0) * Math.max(0, l - 1) * mul)
+
+/* ---------- рейды на боссов: эксклюзивное снаряжение и титулы (числа и боссы — src/raid.js) ---------- */
+Object.assign(EQUIP, {
+  staff_rtitan: { slot: 'weapon', n: 'Жезл каменного титана', e: '🪨', rarity: 'legendary', lvl: 12, st: { sp: 16, crit: 4, mp: 16, def: 3 }, mat: { ore: 8 }, gold: 3200, boss: true, raid: true },
+  robe_rleviathan: { slot: 'robe', n: 'Мантия левиафана', e: '🐙', rarity: 'legendary', lvl: 12, st: { hp: 36, def: 8, mp: 12, dodge: 3 }, mat: { scale: 5 }, gold: 3200, boss: true, raid: true },
+  ring_rwyrm: { slot: 'ring', n: 'Кольцо пепельного змея', e: '🔥', rarity: 'legendary', lvl: 12, st: { sp: 9, crit: 4, dodge: 4, hp: 12 }, mat: { ember: 6 }, gold: 3200, boss: true, raid: true },
+  amu_rshade: { slot: 'amulet', n: 'Амулет теневого владыки', e: '🦇', rarity: 'legendary', lvl: 12, st: { sp: 11, crit: 4, mp: 18, hp: 16 }, mat: { dust: 6 }, gold: 3200, boss: true, raid: true }
+})
+Object.assign(COS_TITLES, {
+  tr_slayer: { n: 'Сокрушитель гигантов' }, tr_champion: { n: 'Чемпион рейда' }, tr_hero: { n: 'Герой рейда' }
+})

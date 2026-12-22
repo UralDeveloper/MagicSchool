@@ -2,6 +2,7 @@
 import { WZONE, WBOSS, WINTER, WSHOP, HERBS, MATS, RECIPES, EQUIP, ZONES, GEAR_DROPS, ARENA_SHOP, ARENA, SLOTS, RARITY, GEM_SHOP, CLICKER_SHOP, ITEMS, BOSSES, BOSS_LVL, BOSS_IDS, TW, TOWER_SHOP, petAbText, PETS, PT, PT_DROP, PET_SHOP, PET_STAT, QR, QUAL, PROF, PF } from './data.js'
 import { elText } from './elements.js'
 import { EVENTS, ZPOOL, ENC } from './encounters.js'
+import { RAID, RAID_BOSSES, RAID_IDS } from './raid.js'
 
 export const CATS = [['herb', 'Травы', 'herb'], ['mat', 'Материалы', 'inventory'], ['brew', 'Зелья и свитки', 'potions'], ['gear', 'Снаряжение', 'smithing'], ['pet', 'Питомцы', 'gift'], ['enc', 'События охоты', 'trophy']]
 
@@ -145,6 +146,7 @@ export function sources(g, e) {
   } else {
     const it = EQUIP[id]
     if (it.ev) rows.push(...winterRows(S, id))
+    else if (it.raid) rows.push({ ic: 'ui-boss', fb: '🐲', text: 'Награда рейда: ' + (RAID_IDS.map(k => RAID_BOSSES[k]).find(b => b.gear === id) || {}).n + ' (топ-10 по вкладу: письмом после рейда)', lock: lvlLock(S, RAID.lvl), t: { tab: 'hunt', subs: { hunt: 'raid' }, sel: 'raid', text: 'раздел «Рейд» во вкладке «Бои»' } })
     else if (it.boss) rows.push({ ic: 'ui-boss', fb: '👹', text: 'Эксклюзив: падает только с босса', lock: lvlLock(S, BOSS_LVL), t: { tab: 'hunt', subs: { hunt: 'hunt' }, sel: 'boss', text: 'босс в списке вкладки «Охота»' } })
     else if (it.tower) rows.push({ ic: 'ui-attack', fb: '🗼', text: 'Магазин башни: ' + it.tc + ' монет башни (монеты дают за этажи и боссов башни)', lock: lvlLock(S, TW.lvl), t: towerShopT('tower:' + id, 'купить «' + it.n + '»') })
     else if (it.clicker) rows.push({ ic: 'crystal', fb: '🔮', text: 'Магазин кликера «Кристалл»: ' + Object.values(CLICKER_SHOP).find(o => o.g.gear === id).sh + ' осколков (в наборе недели не каждую неделю)', lock: null, t: { tab: 'clicker', sel: 'crystal', text: 'тапайте и смотрите магазин недели' } })

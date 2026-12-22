@@ -8,6 +8,7 @@ import { ACTION_FEATURE, FEATURES } from '../src/features.js'
 import { VERSION } from '../src/changelog.js'
 import { createAdmin } from './admin.js'
 import { weekOf, TW } from '../src/data.js'
+import { RAID } from '../src/raid.js'
 
 const TOKEN = process.env.TG_BOT_TOKEN
 if (!TOKEN) { console.error('TG_BOT_TOKEN не задан'); process.exit(1) }
@@ -68,9 +69,11 @@ function persist(id) {
   q.save.run(JSON.stringify(S), (r.version || 0) + 1, Math.max(1, S.lvl | 0), Math.max(0, Math.floor(S.gold)), String(S.name || '').slice(0, 24), Date.now(), id)
   dirty.delete(id)
 }
-const admin = createAdmin({ db, E, getPlayer, persist, touch, getW: () => W, cache, startedAt: Date.now(), version: VERSION })
+const admin = createAdmin({ db, E, getPlayer, persist, touch, getW: () => W, cache, startedAt: Date.now(), version: VERSION, getCtx: () => ctxFor(null) })
 const ENC_SALT = process.env.MAGIC_ENC_SALT || Math.random().toString(36).slice(2) + Date.now().toString(36)   // секрет сервера для событий охоты
-const ctxFor = me => { const now = Date.now(); return { now, rng: Math.random, me, players: getPlayer, touch, winter: me == null ? true : admin.avail('winter', me, now), pets: me == null ? true : admin.avail('pets', me, now), prof: me == null ? true : admin.avail('prof', me, now), encounters: me == null ? true : admin.avail('encounters', me, now), salt: ENC_SALT, evc: admin.evCtx(me, now) } }
+const qAct = db.prepare("SELECT COUNT(*) AS n FROM players WHERE save IS NOT NULL AND name <> '' AND level >= ? AND updated > ?")
+const raidN = () => qAct.get(RAID.lvl, Date.now() - RAID.activeDays * 864e5).n   // активные игроки для общего пула здоровья
+const ctxFor = me => { const now = Date.now(); return { now, rng: Math.random, me, players: getPlayer, touch, winter: me == null ? true : admin.avail('winter', me, now), pets: me == null ? true : admin.avail('pets', me, now), prof: me == null ? true : admin.avail('prof', me, now), encounters: me == null ? true : admin.avail('encounters', me, now), salt: ENC_SALT, raidc: admin.raidCfg(), raidN, evc: admin.evCtx(me, now) } }
 setInterval(() => { try { E.worldTick(W, ctxFor(null)); for (const id of [...dirty]) persist(id); qw.set.run(JSON.stringify(W)) } catch (e) { console.error('tick', e) } }, 1000)
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { for (const id of cache.keys()) persist(id); qw.set.run(JSON.stringify(W)) } catch {} process.exit(0) })
 
@@ -81,7 +84,7 @@ const send = (res, code, obj, origin) => {
 }
 const body = (req, lim = 1e5) => new Promise((ok, no) => { let s = ''; req.on('data', c => { s += c; if (s.length > lim) { req.destroy(); no(new Error('big')) } }); req.on('end', () => ok(s)); req.on('error', no) })
 const lastAct = new Map()
-const packState = (S, me) => ({ state: S, lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tuning: admin.tuningPack(), ev: admin.evCtx(me) })
+const packState = (S, me) => ({ state: S, lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tuning: admin.tuningPack(), ev: admin.evCtx(me), raid: E.viewRaid(W, me, ctxFor(me)) })
 
 http.createServer(async (req, res) => {
   const origin = ORIGINS.includes(req.headers.origin) ? req.headers.origin : ORIGINS[0]
@@ -116,7 +119,7 @@ http.createServer(async (req, res) => {
       const inbox = S.name ? E.takeInbox(S) : []
       const r = E.act(S, W, String(b.name), b.args || [], ctxFor(me))
       persist(me)
-      return send(res, 200, { ...r, toasts: [...inbox, ...r.toasts], lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tv: admin.tuningPack().v, ev: admin.evCtx(me) }, origin)
+      return send(res, 200, { ...r, toasts: [...inbox, ...r.toasts], lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tv: admin.tuningPack().v, ev: admin.evCtx(me), raid: E.viewRaid(W, me, ctxFor(me)) }, origin)
     }
     if (path === '/api/top') {
       const pub = ({ tg_id, ttl, ...r }) => ({ ...r, title: E.title({ ttl, titles: [ttl], lvl: r.level }), me: tg_id === me })
