@@ -5,6 +5,7 @@ import Rich from '../components/Rich.vue'
 import { ZONES, SPELLS, RECIPES, ITEMS } from '../data'
 import Avatar from '../components/Avatar.vue'
 import FightResult from '../components/FightResult.vue'
+import Encounter from '../components/Encounter.vue'
 import Arena from '../components/Arena.vue'
 import Tower from '../components/Tower.vue'
 import Soon from '../components/Soon.vue'
@@ -32,6 +33,7 @@ watch(() => f.value && f.value.log.length, () => nextTick(() => { if (logEl.valu
 const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
 </script>
 <template>
+  <Encounter />
   <Soon v-if="!f" :keys="['arena', 'bosses', 'tower']" />
   <div v-if="!f" class="tabs">
     <button :class="{ on: mode === 'hunt' }" @click="mode = 'hunt'"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>

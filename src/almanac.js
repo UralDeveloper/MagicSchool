@@ -1,8 +1,9 @@
 // Альманах: справочник «где взять». Всё строится из данных игры (data.js), ничего не дублируем вручную.
 import { WZONE, WBOSS, WINTER, WSHOP, HERBS, MATS, RECIPES, EQUIP, ZONES, GEAR_DROPS, ARENA_SHOP, ARENA, SLOTS, RARITY, GEM_SHOP, CLICKER_SHOP, ITEMS, BOSSES, BOSS_LVL, BOSS_IDS, TW, TOWER_SHOP, petAbText, PETS, PT, PT_DROP, PET_SHOP, PET_STAT, QR, QUAL, PROF, PF } from './data.js'
 import { elText } from './elements.js'
+import { EVENTS, ZPOOL, ENC } from './encounters.js'
 
-export const CATS = [['herb', 'Травы', 'herb'], ['mat', 'Материалы', 'inventory'], ['brew', 'Зелья и свитки', 'potions'], ['gear', 'Снаряжение', 'smithing'], ['pet', 'Питомцы', 'gift']]
+export const CATS = [['herb', 'Травы', 'herb'], ['mat', 'Материалы', 'inventory'], ['brew', 'Зелья и свитки', 'potions'], ['gear', 'Снаряжение', 'smithing'], ['pet', 'Питомцы', 'gift'], ['enc', 'События охоты', 'trophy']]
 
 const pct = p => Math.round(p * 100) + '%'
 const rng = (a, b) => a === b ? a : a + '–' + b
@@ -12,11 +13,13 @@ export function entries(cat) {
   if (cat === 'herb') return Object.entries(HERBS).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: id }))
   if (cat === 'mat') return Object.entries(MATS).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: id }))
   if (cat === 'brew') return Object.entries(RECIPES).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: id }))
+  if (cat === 'enc') return Object.entries(EVENTS).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: 'enc-' + id, sub: Object.keys(ZONES).filter(z => ZPOOL[z][id] > 0).map(z => ZONES[z].n).join(', ') }))
   if (cat === 'pet') return [...[0, 1, 2, 3, 4].map(r => ({ id: 'egg_' + r, cat, n: 'Яйцо: ' + QUAL[r].n.toLowerCase(), e: '🥚', gi: 'pet-egg', color: QUAL[r].c, sub: 'вылупление ' + PT.hatchH[r] + ' ч' })), ...Object.entries(PETS).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: 'pet-' + id, color: QUAL[v.r].c, sub: QUAL[v.r].n + ' · ' + v.el })).sort((a, b) => PETS[a.id].r - PETS[b.id].r)]
   return Object.entries(EQUIP).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: 'gear-' + id, sub: SLOTS[v.slot].n + ' · ' + RARITY[v.rarity].n, color: RARITY[v.rarity].c, lvl: v.lvl })).sort((a, b) => a.lvl - b.lvl)
 }
 
 export function have(g, e) {
+  if (e.cat === 'enc') return (g.S.enc && g.S.enc.seen && g.S.enc.seen[e.id]) || 0
   if (e.cat === 'pet') { const P = g.S.pets || { own: [], eggs: [] }; return e.id.startsWith('egg_') ? P.eggs.filter(x => x.r === Number(e.id[4])).length : P.own.filter(x => x.s === e.id).length }
   if (e.cat !== 'gear') return g.have(e.id)
   const S = g.S
@@ -118,6 +121,10 @@ const eggRows = (S, r) => {
 }
 export function sources(g, e) {
   const S = g.S, id = e.id, rows = []
+  if (e.cat === 'enc') {
+    for (const [zk, z] of Object.entries(ZONES)) if (ZPOOL[zk][id] > 0) rows.push({ ic: 'ui-attack', fb: '⚔️', text: 'Может случиться при охоте — ' + z.n + (ZPOOL[zk][id] >= 10 ? ' (часто)' : ZPOOL[zk][id] <= 4 ? ' (редко)' : ''), lock: lvlLock(S, Math.max(z.lvl, ENC.lvl)), t: { tab: 'hunt', subs: { hunt: 'hunt' }, sel: 'hunt:' + zk, fb: 'zone:' + zk, text: 'охота в зоне «' + z.n + '»' } })
+    return rows
+  }
   if (e.cat === 'pet') {
     if (id.startsWith('egg_')) return eggRows(S, Number(id[4]))
     const sp = PETS[id]; rows.push({ ic: 'gift', fb: '🥚', text: 'Вылупляется из яйца: ' + QUAL[sp.r].n.toLowerCase() + ' яйцо, стихия «' + sp.el + '» (яйцо от скрещивания наследует стихию родителя)', lock: petLock(S), t: petT('pets', 'питомцы и инкубатор', 'inc') })
@@ -151,6 +158,7 @@ export function sources(g, e) {
 // где применяется (для трав и материалов)
 export function uses(e) {
   const out = []
+  if (e.cat === 'enc') { const v = EVENTS[e.id]; return v.d + ' ' + (v.ch.length ? 'Варианты: ' + v.ch.map(c => c.t + ' (' + c.h + ')').join('; ') + '; можно уйти.' : 'Нужно выбрать верный ответ из трёх; неверный стоит здоровья.') }
   if (e.cat === 'pet') { if (e.id.startsWith('egg_')) return 'Время вылупления: ' + PT.hatchH[Number(e.id[4])] + ' ч'; const sp = PETS[e.id]; return 'Пассив: ' + Object.entries(sp.p).map(([k, v]) => PET_STAT[k][0] + PET_STAT[k][1] + ' +' + v + PET_STAT[k][2]).join(', ') + '. Умение: ' + petAbText(e.id) + '.' }
   if (e.cat === 'herb' || e.cat === 'mat') {
     for (const r of Object.values(RECIPES)) if (r.ing[e.id]) out.push(r.n)

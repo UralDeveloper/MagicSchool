@@ -22,7 +22,7 @@ const list = computed(() => {
   <div v-for="e in list" :key="e.cat + e.id" class="alm">
     <div class="row"><GI :n="e.gi" :s="40" :fb="e.e" />
       <div class="col"><b :style="e.color ? { color: e.color } : null">{{ e.n }}</b><div v-if="e.sub" class="mut" style="font-size:12px">{{ e.sub }}</div></div>
-      <span class="tag">{{ e.cat === 'gear' ? 'есть' : 'у вас' }}: {{ e.cnt }}</span>
+      <span class="tag">{{ e.cat === 'gear' ? 'есть' : e.cat === 'enc' ? 'встречено' : 'у вас' }}: {{ e.cnt }}</span>
     </div>
     <button v-for="(s, i) in e.src" :key="i" class="alm-src" :class="{ lock: s.lock }" @click="g.goTo(s.t)">
       <GI v-if="s.ic.startsWith('ui-')" :n="s.ic" :s="18" :fb="s.fb" /><Icon v-else :name="s.ic" :size="18" /><span class="col">{{ s.text }}<em v-if="s.lock"> · {{ s.lock }}</em></span><span class="go">›</span>

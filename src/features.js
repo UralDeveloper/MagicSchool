@@ -1,7 +1,7 @@
 // Функции игры, которыми можно управлять расписанием релизов (админка). Общий модуль: сервер, клиент.
 export const FEATURES = {
   guide: 'Путеводитель', gear: 'Снаряжение и Герой', arena: 'Арена', almanac: 'Альманах',
-  gemshop: 'Магазин алмазов', clicker: 'Кристалл Луны', bosses: 'Боссы', changelog: 'Обновления', winter: 'Зимнее событие', tower: 'Башня', prof: 'Профессии'
+  gemshop: 'Магазин алмазов', clicker: 'Кристалл Луны', bosses: 'Боссы', changelog: 'Обновления', winter: 'Зимнее событие', tower: 'Башня', prof: 'Профессии', encounters: 'События охоты'
 }
 // действие движка -> функция, без которой оно отклоняется
 export const ACTION_FEATURE = {
@@ -12,6 +12,7 @@ export const ACTION_FEATURE = {
   fightBoss: 'bosses',
   towerStart: 'tower', towerFight: 'tower', towerPick: 'tower', towerLeave: 'tower', towerBuy: 'tower',
   profCraft: 'prof', profSet: 'prof',
+  encChoose: 'encounters', encClose: 'encounters',
   petStart: 'pets', petHatch: 'pets', petSpeed: 'pets', petFeed: 'pets', petActive: 'pets', petBuyEgg: 'pets', petBuySlot: 'pets', petBreed: 'pets',
   winterEnter: 'winter', winterHunt: 'winter', winterBoss: 'winter', winterClick: 'winter', winterUp: 'winter', winterConvert: 'winter', winterBuy: 'winter', winterSet: 'winter'
 }

@@ -1,7 +1,8 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
 import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, newGearInst, rollMod, QR, MODP, MOD_MAX, qOf, modsOf, reforgeCost, enchantCost, canEnchant, GEM_SWAP, gemRate, LESSON_CD, NAME_COST, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats, WINTER, winterPhase, WZONE, WCLICK, winterCombo, WUP, WMILES, WSKINS, WSTORY, WDAILY, WWEEKLY, WACH, WSHOP, winterDaily, winterBossStats, TW, TW_STEP, TW_PICK, TOWER_SHOP, PROF, PF, PSLOT, profNeed, profMul, profBonus } from '../data.js'
-import { ELEM } from '../data.js'
+import { ELEM, QUAL } from '../data.js'
+import { ENC, EVENTS, RIDDLES, ZPOOL, BUFF_N, ST_N, encScale, encRng } from '../encounters.js'
 import { PT, PT_DROP, PET_SHOP, PETS, petNeed, petStat, petPower, eggMs, speedCost, breedCost } from '../data.js'
 import { MODS, AFFIXES, modFx, pickMods, towerMonster, isBossFloor, isPickFloor, startMax, milestone, floorCoins } from '../tower.js'
 import { ACH, achRank, achGold, achGems, besList, BES_GOLD } from '../achievements.js'
@@ -24,7 +25,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, nameN: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf()
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf(), enc: defaultEnc()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -45,7 +46,7 @@ export function migrate(raw, now = Date.now()) {
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 200); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); S.ev = cleanEv(S.ev, now); cleanAch(S); S.dg = cleanDg(S, now)
-  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now); S.prof = cleanProf(raw && raw.prof, S)
+  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now); S.prof = cleanProf(raw && raw.prof, S); S.enc = cleanEnc(raw && raw.enc)
   S.q = cleanQuests(raw && raw.q, S.stats, now)
   S.nameN = Number.isInteger(S.nameN) && S.nameN > 0 ? Math.min(S.nameN, 9999) : 0
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
@@ -135,7 +136,7 @@ export function gearTotals(S) {
   const t = { sp: 0, hp: 0, mp: 0, def: 0, dodge: 0, crit: 0 }
   for (const k of Object.keys(SLOTS)) { const g = S.equip && S.equip[k]; if (g) for (const [a, v] of Object.entries(gearStats(g))) t[a] = (t[a] || 0) + v }
   const tb = talentBonus(S), pb = petBonus(S); t.def += tb.def + pb.def; t.sp += pb.sp; t.hp += pb.hp; t.crit += pb.crit; t.dodge += pb.dodge
-  t.dodge = Math.min(CAP.dodge, t.dodge + tb.dodge); t.crit = Math.min(CAP.crit, t.crit + tb.crit)
+  t.sp += encB(S, 'sp'); t.def += encB(S, 'def'); t.dodge = Math.min(CAP.dodge, t.dodge + tb.dodge); t.crit = Math.min(CAP.crit, t.crit + tb.crit)
   return t
 }
 export const defCut = S => { const d = gearTotals(S).def; return d / (d + 60) }   // доля поглощаемого урона
@@ -294,6 +295,7 @@ function startFight(S, z, ambush) {
   if (z === 'winter') return startWinter(S, false)
   const Z = ZONES[z], m = Z.mons[rnd(0, Z.mons.length - 1)]
   S.fight = { zone: z, mon: { ...m, cur: m.hp }, shield: 0, frozen: 0, evade: 0, cd: {}, over: null, reward: '', loot: null, log: [m.e + ' ' + m.n + ' нападает!'] }
+  encApplySt(S, S.fight)
   if (ambush) { monsterTurn(S, S.fight); checkEnd(S, S.fight); next(S, 600, true) }
 }
 // удар героя: бонус силы заклинаний и шанс крита от снаряжения
@@ -508,13 +510,14 @@ function startBoss(S, slot) {
 function winFight(S, f) {
   if (f.dg) return dgWin(S, f)
   if (f.tw) return twWin(S, f)
-  const m = f.mon, pb = petBonus(S), g = petGold(pb, rnd(m.gold[0], m.gold[1])), got = [], rolls = S.luck ? 2 : 1, xp = Math.round(m.xp * (1 + talentBonus(S).xp + pb.xp / 100)), loot = { gold: g, xp, items: {}, gear: [], lost: 0 }
-  for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < (m.ev && id === 'relic' ? ch * WINTER.frost : ch) * (1 + pb.drop / 100)) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
+  const m = f.mon, pb = petBonus(S), g0 = petGold(pb, rnd(m.gold[0], m.gold[1])), bg = encB(S, 'gold'), g = bg ? Math.max(0, Math.round(g0 * (1 + bg / 100))) : g0, got = [], rolls = S.luck ? 2 : 1, xp = Math.round(m.xp * (1 + talentBonus(S).xp + pb.xp / 100 + encB(S, 'xp') / 100)), loot = { gold: g, xp, items: {}, gear: [], lost: 0 }
+  for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < Math.min(1, (m.ev && id === 'relic' ? ch * WINTER.frost : ch) * (m.elite ? ENC.eliteLoot : 1)) * (1 + pb.drop / 100)) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
   for (const [id, ch] of (m.boss ? m.gear : GEAR_DROPS[m.id]) || []) if (RNG() < ch * (rolls)) {
     const inst = newInst(S, id, m.boss ? 'boss' : 'drop')
     if (S.gear.length < gearCap(S)) { S.gear.push(inst); got.push(EQUIP[id].e + ' ' + EQUIP[id].n); loot.gear.push({ id, q: qOf(inst) }) }
     else { const v = gearValue(inst); addGold(S, v); got.push(EQUIP[id].n + ' (сумка полна, продано за ' + v + ' 🪙)'); loot.gear.push({ id, q: qOf(inst), sold: v }) }
   }
+  if (m.elite && RNG() < ENC.eliteGear && encOn()) { const pl = encGearPool(ZONES[f.zone] ? ZONES[f.zone].lvl : 1), inst = newGearInst(RNG, pl[rnd(0, pl.length - 1)], 'event', 1), gg = []; encGive(S, inst, gg); got.push(...gg); loot.gear.push({ id: inst.id, q: qOf(inst) }) }
   if (m.boss) {
     const gm = rnd(m.gems[0], m.gems[1]); S.gems += gm; loot.gems = gm; got.push(gm + '💎'); S.stats.bosses++
     if (m.title && has(COS_TITLES, m.title) && !S.titles.includes(m.title)) { S.titles.push(m.title); loot.title = m.title; got.push('титул «' + COS_TITLES[m.title].n + '»') }
@@ -523,6 +526,7 @@ function winFight(S, f) {
   if (m.ev) winterWin(S, m, loot, got)
   petEggDrop(S, m.ev ? (m.boss ? 'event' : 'hunt') : m.boss ? 'boss' : 'hunt', loot, got); petGain(S, xp)
   S.luck = false; addGold(S, g); gainXp(S, xp); S.stats.wins++; if (!m.ev) { const bk = m.boss ? 'boss_' + m.id : m.id; S.bes[bk] = (S.bes[bk] || 0) + 1 }
+  encTick(S)
   f.over = 'win'; f.loot = loot; f.reward = '+' + g + ' 🪙, +' + xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
 }
 function loseFight(S, f) {
@@ -534,6 +538,7 @@ function loseFight(S, f) {
     if (S.boss && !f.mon.ev) S.boss.res = 'lose'
     return
   }
+  encTick(S)
   const lost = Math.floor(S.gold * 0.1); S.gold -= lost; S.hp = Math.ceil(maxHp(S) * 0.3)
   f.over = 'lose'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost }; f.reward = 'Вы потеряли ' + lost + ' 🪙'
 }
@@ -859,7 +864,9 @@ const A = {
     const Z = ZONES[z]; if (S.fight) return err('Сначала закончите бой')
     if (S.lvl < Z.lvl) return err('Нужен уровень ' + Z.lvl)
     if (S.hp < 1) return err('Вы без сил — восстановитесь')
+    if (S.enc && S.enc.ev && encOn()) return err('Сначала завершите событие')
     if (!spend(S, 8)) return
+    if (encTry(S, z)) return
     startFight(S, z, false)
   },
   // босс текущего 4-часового окна (глобальное расписание, слот считается по времени сервера); одна попытка на слот
@@ -890,6 +897,8 @@ const A = {
     if (S.fight && !S.fight.over) return err('Сначала закончите бой')
     if (S.fight && (S.fight.boss || S.fight.tw)) return err('После босса быстрая охота недоступна')
     if (!huntReady(S, z)) return
+    if (S.enc && S.enc.ev && encOn()) return err('Сначала завершите событие')
+    if (S.enc && S.enc.safe > 0 && z !== 'winter') S.enc.safe--
     S.fight = null; spend(S, 8); startFight(S, z, false); autoFight(S, S.fight)
   },
   continueHunt(S, W, z) {
@@ -897,7 +906,9 @@ const A = {
     if (!S.fight || !S.fight.over) return err('Бой не окончен')
     if (S.fight.boss || S.fight.tw) return err('После босса охота из окна итога недоступна')
     if (!huntReady(S, z)) return
-    S.fight = null; spend(S, 8); startFight(S, z, false)
+    S.fight = null; spend(S, 8)
+    if (z !== 'winter' && encTry(S, z)) return
+    startFight(S, z, false)
   },
   attack(S) { return fightAct(S, f => { heroHit(S, f, rnd(3, 5) + S.lvl, 'Вы бьёте посохом', 'phys'); return true }) },
   cast(S, W, id, scroll) {
@@ -928,7 +939,7 @@ const A = {
     const f = S.fight; if (!f || f.over) return err('Бой не идёт')
     if (f.dg) return err('Из подземелья не сбежать')
     if (f.tw) return err('Из башни не сбежать: победите или погибните')
-    if (f.evade > 0 || RNG() < 0.7 + talentBonus(S).flee / 100) { f.over = 'flee'; if (f.boss && S.boss) S.boss.res = 'flee'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.log.push('🏃 Вы сбежали') }
+    if (f.evade > 0 || RNG() < 0.7 + talentBonus(S).flee / 100) { encTick(S); f.over = 'flee'; if (f.boss && S.boss) S.boss.res = 'flee'; f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0 }; f.log.push('🏃 Вы сбежали') }
     else { f.log.push('Не удалось сбежать!'); monsterTurn(S, f); checkEnd(S, f); next(S, 600, true) }
   },
   closeFight(S) { if (S.fight && S.fight.over) S.fight = null },
@@ -1974,5 +1985,320 @@ Object.assign(A, {
       else { const c = Math.round(PF.chg.gold * k); if (S.gold < c) return err('Не хватает золота'); S.gold -= c }
     }
     P.main = main; P.sub = subv; P.at = NOW; toast(PROF[main].e + ' Основная профессия: ' + PROF[main].n)
+  }
+})
+
+/* ---------- События охоты (данные — src/encounters.js) ----------
+   S.enc = { cnt, safe, n, ev, buffs, st, seen }: cnt — счётчик бросков, safe — сколько охот ещё без событий, ev — текущее событие,
+   buffs — баффы и проклятия на N боёв [{k, v, n}], st — статусы героя на старт следующего боя, seen — сколько раз встречено по видам.
+   Бросок шанса и все исходы считаются на сервере по хэшу (соль сервера, игрок, счётчик, время, метка): клиент их не знает и не выбирает. */
+const encOn = () => !(CTX && CTX.encounters === false)
+export const defaultEnc = () => ({ cnt: 0, safe: 0, n: 0, ev: null, buffs: [], st: [], seen: {} })
+const ENC_KINDS = new Set(Object.keys(BUFF_N)), ENC_ST = new Set(Object.keys(ST_N))
+const cleanOffer = (o, id) => {
+  const r = {}; if (!o || typeof o !== 'object') return r
+  if (id === 'trader') {
+    if (o.gear && typeof o.gear === 'object') { const g = cleanInst(o.gear.inst); if (g && Number.isFinite(o.gear.price)) r.gear = { inst: g, price: num(o.gear.price, 0, 1e9, 0) } }
+    if (o.egg && Number.isInteger(o.egg.r) && o.egg.r >= 0 && o.egg.r <= 4) r.egg = { r: o.egg.r, price: num(o.egg.price, 0, 1e9, 0) }
+  } else if (id === 'casket') { if (Number.isFinite(o.price)) r.price = num(o.price, 0, 1e9, 0) }
+  else if (id === 'sphinx') { if (Number.isInteger(o.q) && o.q >= 0 && o.q < RIDDLES.length && Array.isArray(o.a)) { const a = o.a.filter(x => typeof x === 'string').slice(0, 3); if (a.length === 3) { r.q = o.q; r.a = a } } }
+  else if (id === 'altar' || id === 'well') { if (Number.isFinite(o.price)) r.price = num(o.price, 0, 1e9, 0) }
+  return r
+}
+export function cleanEnc(e) {
+  const d = defaultEnc(); if (!e || typeof e !== 'object') return d
+  const r = { cnt: num(e.cnt, 0, 1e9, 0), safe: num(e.safe, 0, 99, 0), n: num(e.n, 0, 1e9, 0), ev: null, buffs: [], st: [], seen: {} }
+  if (Array.isArray(e.buffs)) for (const b of e.buffs.slice(0, 8)) if (b && ENC_KINDS.has(b.k) && Number.isFinite(b.v) && Number.isInteger(b.n) && b.n > 0) r.buffs.push({ k: b.k, v: Math.max(-90, Math.min(500, Math.round(b.v))), n: Math.min(b.n, 99) })
+  if (Array.isArray(e.st)) for (const k of e.st) if (ENC_ST.has(k) && !r.st.includes(k) && r.st.length < 3) r.st.push(k)
+  if (e.seen && typeof e.seen === 'object') for (const k of Object.keys(e.seen)) if (has(EVENTS, k) && Number.isInteger(e.seen[k]) && e.seen[k] > 0) r.seen[k] = Math.min(e.seen[k], 1e6)
+  const v = e.ev
+  if (v && typeof v === 'object' && has(EVENTS, v.id) && has(ZONES, v.z)) {
+    const res = v.res && typeof v.res === 'object' && typeof v.res.t === 'string' ? { t: v.res.t.slice(0, 300), g: (Array.isArray(v.res.g) ? v.res.g : []).filter(x => typeof x === 'string').slice(0, 8).map(x => x.slice(0, 60)) } : null
+    r.ev = { id: v.id, z: v.z, lv: ZONES[v.z].lvl, k: num(v.k, 0, 1e9, 0), off: cleanOffer(v.off, v.id), res }
+  }
+  return r
+}
+const encB = (S, k) => { let v = 0; for (const b of (S.enc && S.enc.buffs) || []) if (b.k === k) v += b.v; return v }
+// после боя: у баффов и проклятий уходит один бой
+function encTick(S) {
+  const E = S.enc; if (!E || !E.buffs.length) return
+  for (const b of E.buffs) b.n--
+  E.buffs = E.buffs.filter(b => b.n > 0)
+}
+// статусы героя на старте боя (после неудачного события)
+function encApplySt(S, f) {
+  const E = S.enc; if (!E || !E.st.length) return
+  const h = f.hs = f.hs || {}, m = f.mon, avg = (m.atk[0] + m.atk[1]) / 2, d = Math.max(1, Math.round(avg * ELEM.heroDot))
+  for (const k of E.st) {
+    if (k === 'burn') h.burn = { d, n: 3 }; else if (k === 'poison') h.poison = { d, n: 3, k: 1 }
+    else if (k === 'freeze') h.freeze = 3; else if (k === 'wet') h.wet = 3; else if (k === 'shock') h.shock = 1
+    f.log.push(ST_N[k][0] + ' Последствия события: ' + ST_N[k][1])
+  }
+  E.st = []
+}
+const encKey = (S, tag) => ((CTX && CTX.salt) || '') + '|' + ME + '|' + S.enc.cnt + '|' + NOW + '|' + tag
+// доля 0..1 для броска шанса события (экспорт для тестов)
+export const encRoll = (S, now, me, salt = '') => encRng(salt + '|' + me + '|' + S.enc.cnt + '|' + now + '|roll')()
+const encPick = (R, w) => { const t = w.reduce((a, b) => a + b, 0); let x = R() * t; for (let i = 0; i < w.length; i++) { if (x < w[i]) return i; x -= w[i] }; return w.length - 1 }
+// следующая охота: есть ли событие вместо боя
+function encTry(S, z) {
+  const E = S.enc; if (!E || !encOn() || S.lvl < ENC.lvl || !has(ZPOOL, z) || E.ev) return false
+  const roll = encRoll(S, NOW, ME, (CTX && CTX.salt) || '')
+  E.cnt++
+  if (E.safe > 0) { E.safe--; return false }
+  if (roll >= ENC.chance) return false
+  const R = encRng(encKey(S, 'pick')), pool = ZPOOL[z], ids = Object.keys(pool).filter(id => has(EVENTS, id) && !(id === 'stray' && !encPets(S)))
+  const id = ids[encPick(R, ids.map(k => pool[k]))], lv = ZONES[z].lvl, sc = encScale(lv)
+  const ev = { id, z, lv, k: E.cnt, off: {}, res: null }
+  if (id === 'trader') {
+    const pool2 = encGearPool(lv), gid = pool2[Math.floor(R() * pool2.length)], inst = newGearInst(R, gid, 'event', 1)
+    ev.off.gear = { inst, price: Math.max(1, Math.round(gearValue(inst) * ENC.traderDisc * 4)) }
+    if (encPets(S)) { const r = encPick(R, [0, 40, 40, 15, 5]); ev.off.egg = { r, price: Math.round(ENC.traderEgg * (r + 1) * sc ** 0.5) } }
+  } else if (id === 'sphinx') { const q = Math.floor(R() * RIDDLES.length), a = RIDDLES[q].slice(1); for (let i = 2; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] }; ev.off = { q, a } }
+  else if (id === 'altar') ev.off.price = Math.round(ENC.altarGold * sc)
+  else if (id === 'casket') ev.off.price = Math.round(ENC.casketGold * sc)
+  else if (id === 'well') ev.off.price = Math.round(ENC.wellGold * sc)
+  E.ev = ev; E.safe = ENC.safe; E.n++; E.seen[id] = (E.seen[id] || 0) + 1
+  toast(EVENTS[id].e + ' ' + EVENTS[id].n)
+  return true
+}
+const encPets = S => petsOn() && S.lvl >= PT.lvl
+// предметы, которые торговец и ларец могут предложить: обычное снаряжение рядом с уровнем зоны (не эксклюзивы)
+export function encGearPool(lv) {
+  const all = Object.keys(EQUIP).filter(k => { const q = EQUIP[k]; return !q.arena && !q.boss && !q.tower && !q.clicker && !q.ev && !q.pf })
+  const near = all.filter(k => EQUIP[k].lvl <= lv + 1 && EQUIP[k].lvl >= lv - 3)
+  return near.length ? near : all.filter(k => EQUIP[k].lvl <= lv)
+}
+// выдача снаряжения из события: при полной сумке продаётся
+function encGive(S, inst, g) {
+  const nm = (inst.q ? QUAL[inst.q].n + ' ' : '') + EQUIP[inst.id].n
+  if (S.gear.length < gearCap(S)) { S.gear.push(inst); g.push(EQUIP[inst.id].e + ' ' + nm) }
+  else { const v = gearValue(inst); addGold(S, v); g.push(nm + ' (сумка полна, продано за ' + v + ' 🪙)') }
+}
+function encBuff(S, g, k, v, n) {
+  const E = S.enc; E.buffs.push({ k, v, n }); if (E.buffs.length > 8) E.buffs.shift()
+  g.push(BUFF_N[k][0] + ' ' + (v > 0 ? '+' : '') + v + BUFF_N[k][2] + ' ' + BUFF_N[k][1] + ', ' + n + ' ' + (n === 1 ? 'бой' : 'боёв'))
+}
+const encCurse = (S, g, R, n = ENC.curseFights) => encBuff(S, g, R() < 0.5 ? 'sp' : 'gold', -ENC.curse, n)
+const encGold = (S, g, n) => { addGold(S, n); g.push('+' + n + ' 🪙') }
+const encXp = (S, g, n) => { gainXp(S, n); g.push('+' + n + ' ★') }
+function encHurt(S, g, frac) { const d = Math.min(Math.max(1, Math.round(maxHp(S) * frac)), Math.max(0, S.hp - 1)); if (d > 0) hurt(S, d); g.push('−' + d + ' ❤️') }
+const encStatus = (S, g, k) => { if (!S.enc.st.includes(k)) S.enc.st.push(k); g.push(ST_N[k][0] + ' ' + ST_N[k][1] + ' в следующем бою') }
+function encEgg(S, g, r) {
+  const P = S.pets; if (!P || !encPets(S)) return false
+  if (P.eggs.length >= PT.eggCap) { g.push('🥚 яйцо не поместилось: сумка яиц полна'); return false }
+  P.eggs.push({ r, el: '' }); g.push('🥚 яйцо (' + QUAL[r].n.toLowerCase() + ')'); return true
+}
+// золото события: по уровню зоны
+const encG = (lv, m = 1) => Math.max(1, Math.round(ENC.gold * encScale(lv) * m))
+const encX = (lv, m = 1) => Math.max(1, Math.round(ENC.xp * encScale(lv) * m))
+function encBuffRand(S, g, R, lv, fights = ENC.buffFights) {
+  const k = ['sp', 'def', 'xp', 'gold'][Math.floor(R() * 4)]
+  encBuff(S, g, k, k === 'sp' ? ENC.buffSp : k === 'xp' ? ENC.buffXp : k === 'gold' ? ENC.buffGold : Math.round(ENC.buffDef * encScale(lv)), fights)
+}
+function encMon(S, z, R) { const mons = ZONES[z].mons; return mons[Math.floor(R() * mons.length)] }
+function encFight(S, z, m, tag, opt = {}) {
+  S.fight = { zone: z, mon: { ...m, cur: m.hp }, shield: 0, frozen: 0, evade: 0, cd: {}, over: null, reward: '', loot: null, enc: { e: tag[0], n: tag[1] }, log: [m.e + ' ' + m.n + (opt.ambush ? ' нападает из засады!' : ' перед вами!')] }
+  encApplySt(S, S.fight)
+  if (opt.ambush) { monsterTurn(S, S.fight); checkEnd(S, S.fight); next(S, 600, true) }
+}
+const encEliteMon = (m) => ({ ...m, id: m.id, n: 'Свирепый ' + m.n.charAt(0).toLowerCase() + m.n.slice(1), hp: Math.round(m.hp * ENC.eliteHp), atk: [Math.max(1, Math.round(m.atk[0] * ENC.eliteAtk)), Math.max(1, Math.round(m.atk[1] * ENC.eliteAtk))], gold: [Math.round(m.gold[0] * ENC.eliteRew), Math.round(m.gold[1] * ENC.eliteRew)], xp: Math.round(m.xp * ENC.eliteRew), elite: true })
+const encEnd = (S, ev, t, g) => { ev.res = { t, g: g || [] }; return true }
+// исходы: функция(S, ev, выбор, R, g) -> текст | false (нельзя, уже вывели ошибку) | null (началась схватка)
+const ENC_OUT = {
+  trader(S, ev, i, R, g) {
+    const o = ev.off
+    if (i === 0 && o.gear) {
+      if (S.gold < o.gear.price) return err('Не хватает золота: нужно ' + o.gear.price + ' 🪙')
+      if (S.gear.length >= gearCap(S)) return err('Сумка снаряжения полна')
+      S.gold -= o.gear.price; encGive(S, o.gear.inst, g); return 'Торговец с поклоном вручает покупку.'
+    }
+    if (i === 1 && o.egg) {
+      if (S.gold < o.egg.price) return err('Не хватает золота: нужно ' + o.egg.price + ' 🪙')
+      if (S.pets.eggs.length >= PT.eggCap) return err('Сумка яиц полна')
+      S.gold -= o.egg.price; encEgg(S, g, o.egg.r); return 'Яйцо тёплое: оно скоро запросится в инкубатор.'
+    }
+    if (i === 2) {
+      const st = Object.keys(S.inv).filter(k => (has(HERBS, k) || has(MATS, k)) && S.inv[k] > 0).sort((a, b) => ITEMS[b].base * S.inv[b] - ITEMS[a].base * S.inv[a])
+      if (!st.length) return err('Нечего продать')
+      let left = ENC.sellN, sum = 0
+      for (const k of st) { if (left <= 0) break; const n = Math.min(left, S.inv[k]); take(S, k, n); left -= n; sum += Math.round(ITEMS[k].base * ENC.sellK * n) }
+      encGold(S, g, sum); return 'Торговец быстро пересчитывает товар и платит наличными.'
+    }
+    return err('Неверные данные')
+  },
+  chest(S, ev, i, R, g) {
+    const lv = ev.lv
+    if (i === 0) {
+      const r = R()
+      if (r < ENC.chestTrap) { encHurt(S, g, ENC.trapDmg); encStatus(S, g, ['burn', 'poison', 'shock'][Math.floor(R() * 3)]); return 'Замок щёлкнул, и из сундука вырвалось облако. Ловушка!' }
+      if (r < ENC.chestTrap + ENC.chestMimic) { encFight(S, ev.z, encEliteMon(encMon(S, ev.z, R)), ['🧰', 'Мимик'], { ambush: true }); return null }
+      encGold(S, g, encG(lv, ENC.chestMul)); if (R() < 0.6) { const k = ZONES[ev.z].gather[Math.floor(R() * ZONES[ev.z].gather.length)][0]; give(S, k, 2); g.push(ITEMS[k].e + '×2 ' + ITEMS[k].n) }
+      return 'Крышка поддалась. Внутри — припасы прежних путников.'
+    }
+    if (i === 1) {
+      if (!spend(S, ENC.pryEn)) return false
+      if (R() < ENC.pryFail) return 'Отмычка сломалась, замок так и не поддался.'
+      encGold(S, g, encG(lv, 1)); return 'Вы осторожно вскрыли замок. Добыча скромная, зато без сюрпризов.'
+    }
+    return err('Неверные данные')
+  },
+  trap(S, ev, i, R, g) {
+    const lv = ev.lv
+    if (i === 0) { if (!spend(S, ENC.trapEn)) return false; return 'Вы долго обходили механизм по краю. Потрачено время и силы.' }
+    if (i === 1) {
+      encHurt(S, g, ENC.trapDmg)
+      if (R() < ENC.trapCache) { encGold(S, g, encG(lv, 1.2)); return 'Вы пробежали сквозь ловушку, но под плитой нашёлся чей-то тайник.' }
+      return 'Вы прошли сквозь ловушку и отделались ссадинами.'
+    }
+    if (i === 2) {
+      const ch = Math.min(ENC.disarmMax, ENC.disarmBase + ENC.disarmPer * S.sk.spell.l)
+      if (R() * 100 < ch) { encGold(S, g, encG(lv, 0.8)); encXp(S, g, encX(lv, 0.5)); return 'Механизм обезврежен: внутри даже нашлись детали.' }
+      encHurt(S, g, ENC.trapDmg / 2); return 'Не вышло: механизм сработал, но вполсилы.'
+    }
+    return err('Неверные данные')
+  },
+  altar(S, ev, i, R, g) {
+    if (i === 0) {
+      if (S.gold < ev.off.price) return err('Не хватает золота: нужно ' + ev.off.price + ' 🪙')
+      S.gold -= ev.off.price; g.push('−' + ev.off.price + ' 🪙')
+      if (R() < 0.75) { encBuffRand(S, g, R, ev.lv); return 'Алтарь вспыхнул тёплым светом: дар принят.' }
+      encCurse(S, g, R); return 'Свет алтаря погас, а по плечам пробежал холод. Дар отвергнут.'
+    }
+    if (i === 1) {
+      const r = R()
+      if (r < ENC.prayBuff) { encBuffRand(S, g, R, ev.lv, 2); return 'Тихая молитва услышана.' }
+      if (r < ENC.prayBuff + ENC.prayCurse) { encCurse(S, g, R, 2); return 'Алтарь недоволен бедной молитвой.' }
+      return 'Ничего не произошло, но на душе спокойнее.'
+    }
+    return err('Неверные данные')
+  },
+  traveler(S, ev, i, R, g) {
+    const lv = ev.lv, pot = have(S, 'heal') > 0 ? 'heal' : have(S, 'hp_big') > 0 ? 'hp_big' : ''
+    if (i === 0) {
+      if (pot) { take(S, pot, 1); g.push('−1 ' + ITEMS[pot].e + ' ' + ITEMS[pot].n); encGold(S, g, encG(lv, ENC.travMul)); S.rep += ENC.travRep; g.push('+' + ENC.travRep + ' репутации'); if (R() < 0.3) { give(S, 'mana', 1); g.push('💙 Зелье маны') }; return 'Путник встал на ноги и щедро благодарит: он оказался торговым агентом.' }
+      encGold(S, g, encG(lv, 0.4)); S.rep += 1; g.push('+1 репутации'); return 'Вы перевязали раны, как смогли. Путник благодарит и дарит что есть.'
+    }
+    if (i === 1) {
+      encGold(S, g, encG(lv, ENC.robMul)); S.rep = Math.max(0, S.rep - ENC.travRep * 2); g.push('−' + ENC.travRep * 2 + ' репутации'); encBuff(S, g, 'gold', -ENC.curse, 3)
+      if (R() < ENC.robHit) { encHurt(S, g, ENC.robHp); return 'Путник оказался не так слаб и отбился. Дурная слава пойдёт впереди вас.' }
+      return 'Вы обобрали беднягу. Дурная слава пойдёт впереди вас.'
+    }
+    return err('Неверные данные')
+  },
+  sphinx(S, ev, i, R, g) {
+    const o = ev.off; if (!o.a || !int(i, 0, 2)) return err('Неверные данные')
+    if (o.a[i] === RIDDLES[o.q][1]) {
+      encGold(S, g, encG(ev.lv, ENC.riddleMul)); encXp(S, g, encX(ev.lv, 1.5))
+      if (R() < 0.2) encBuff(S, g, 'xp', ENC.buffXp, ENC.buffFights)
+      return 'Сфинкс склоняет голову: «Верно». Камень расступается.'
+    }
+    encHurt(S, g, ENC.riddleHp); return 'Сфинкс усмехается: «Неверно». Лапа оставила на вас синяк.'
+  },
+  spring(S, ev, i, R, g) {
+    if (i === 0) {
+      if (R() < ENC.springBad) { encHurt(S, g, ENC.springHp); encStatus(S, g, 'poison'); return 'Вода оказалась гнилой.' }
+      const h = Math.min(maxHp(S) - S.hp, Math.round(maxHp(S) * ENC.springHeal)), m = Math.min(maxMp(S) - S.mp, Math.round(maxMp(S) * ENC.springMp))
+      S.hp += h; S.mp += m; g.push('+' + h + ' ❤️', '+' + m + ' 🔷'); return 'Вода холодна и чиста. Силы возвращаются.'
+    }
+    if (i === 1) { give(S, 'heal', 1); g.push('🧪 Зелье лечения'); if (R() < 0.2) { give(S, 'mana', 1); g.push('💙 Зелье маны') }; return 'Вы набрали целебной воды во фляги.' }
+    return err('Неверные данные')
+  },
+  elite(S, ev, i, R, g) {
+    const m = encEliteMon(encMon(S, ev.z, R)), tag = ['👹', 'Свирепый зверь']
+    if (i === 0) { encFight(S, ev.z, m, tag); return null }
+    if (i === 1) {
+      if (R() < ENC.sneakOk) { encFight(S, ev.z, m, tag); S.fight.mon.cur = Math.max(1, Math.round(m.hp * (1 - ENC.sneakHp))); S.fight.log.push('🗡️ Вы нанесли первый удар из засады!') }
+      else encFight(S, ev.z, m, tag, { ambush: true })
+      return null
+    }
+    return err('Неверные данные')
+  },
+  stray(S, ev, i, R, g) {
+    const w = [50, 35, 12, 3, 0]
+    if (i === 0) {
+      const food = Object.keys(S.inv).filter(k => has(HERBS, k) && S.inv[k] > 0).sort((a, b) => ITEMS[a].base - ITEMS[b].base)[0]
+      if (!food) return err('Нужна трава для приманки')
+      take(S, food, 1); g.push('−1 ' + ITEMS[food].e + ' ' + ITEMS[food].n)
+      if (R() < ENC.strayFeed) { encEgg(S, g, encPick(R, w)); return 'Зверёк доверчиво подошёл, а потом оставил вам яйцо.' }
+      encXp(S, g, encX(ev.lv, 0.3)); return 'Зверёк съел приманку и убежал.'
+    }
+    if (i === 1) {
+      if (R() < ENC.strayCatch) { encEgg(S, g, encPick(R, w)); return 'Вам удалось схватить зверька. Он оставил на память яйцо и сбежал.' }
+      encHurt(S, g, ENC.strayHp); return 'Зверёк укусил вас и скрылся.'
+    }
+    return err('Неверные данные')
+  },
+  casket(S, ev, i, R, g) {
+    const lv = ev.lv, pool = encGearPool(lv), pick = () => pool[Math.floor(R() * pool.length)]
+    if (i === 0) {
+      if (R() < ENC.casketOk) { encGive(S, newGearInst(R, pick(), 'event', 1), g); return 'Замок поддался: внутри лежит реликвия.' }
+      encGold(S, g, encG(lv, 0.8)); return 'Замок заклинило, но удалось выломать дно и достать пару монет.'
+    }
+    if (i === 1) {
+      if (S.gold < ev.off.price) return err('Не хватает золота: нужно ' + ev.off.price + ' 🪙')
+      S.gold -= ev.off.price; g.push('−' + ev.off.price + ' 🪙')
+      const a = newGearInst(R, pick(), 'tower', 1), b = newGearInst(R, pick(), 'tower', 1); encGive(S, (b.q || 0) > (a.q || 0) ? b : a, g)
+      return 'Мастер вскрыл ларец без единой царапины и выбрал лучшее.'
+    }
+    return err('Неверные данные')
+  },
+  camp(S, ev, i, R, g) {
+    if (i === 0) {
+      if (R() < ENC.campAmbush) { encFight(S, ev.z, encMon(S, ev.z, R), ['🏕️', 'Засада'], { ambush: true }); return null }
+      const h = Math.min(maxHp(S) - S.hp, Math.round(maxHp(S) * ENC.campHeal)), m = Math.min(maxMp(S) - S.mp, Math.round(maxMp(S) * ENC.campHeal)); S.hp += h; S.mp += m; g.push('+' + h + ' ❤️', '+' + m + ' 🔷')
+      return 'Вы отдохнули у чужого костра.'
+    }
+    if (i === 1) {
+      if (!spend(S, ENC.campEn)) return false
+      const gat = ZONES[ev.z].gather, k = gat[Math.floor(R() * gat.length)]; const n = rnd2(R, k[1], k[2]) + 1; give(S, k[0], n); g.push(ITEMS[k[0]].e + '×' + n + ' ' + ITEMS[k[0]].n)
+      if (R() < 0.3) encGold(S, g, encG(ev.lv, 0.6))
+      if (R() < 0.12) { encHurt(S, g, ENC.campHurt); return 'В вещах была припрятана ловушка, но кое-что добыть удалось.' }
+      return 'Среди брошенных вещей нашлось полезное.'
+    }
+    return err('Неверные данные')
+  },
+  well(S, ev, i, R, g) {
+    if (i === 0) {
+      if (S.gold < ev.off.price) return err('Не хватает золота: нужно ' + ev.off.price + ' 🪙')
+      S.gold -= ev.off.price; g.push('−' + ev.off.price + ' 🪙')
+      const r = R()
+      if (r < ENC.wellXp) { encXp(S, g, encX(ev.lv, 2)); return 'Колодец отозвался эхом, и вы почувствовали прилив знаний.' }
+      if (r < ENC.wellXp + ENC.wellBuff) { encBuffRand(S, g, R, ev.lv); return 'Монета блеснула, и желание исполнилось.' }
+      if (r < 1 - ENC.wellNone) { encGold(S, g, Math.round(ev.off.price * 1.5)); return 'Из колодца выкатилась пригоршня старых монет.' }
+      return 'Колодец промолчал.'
+    }
+    if (i === 1) {
+      if (S.gems < 1) return err('Нужен 1 💎')
+      S.gems -= 1; g.push('−1 💎')
+      const r = R()
+      if (r < ENC.wellGemBuff) { encBuffRand(S, g, R, ev.lv, ENC.buffFights * 2); return 'Алмаз засиял на дне, желание сбылось надолго.' }
+      if (r < ENC.wellGemBuff + ENC.wellGemEgg) { if (encEgg(S, g, encPick(R, [0, 30, 45, 20, 5]))) return 'Из воды всплыло яйцо.'; encGold(S, g, encG(ev.lv, 3)); return 'Колодец вернул золото.' }
+      return 'Алмаз утонул без следа.'
+    }
+    return err('Неверные данные')
+  }
+}
+const rnd2 = (R, a, b) => a + Math.floor(R() * (b - a + 1))
+Object.assign(A, {
+  // выбор в событии: исход считает сервер
+  encChoose(S, W, i) {
+    const E = S.enc, ev = E && E.ev; if (!ev || ev.res) return err('Нет события')
+    if (!Number.isInteger(i) || i < 0 || i > 3) return err('Неверные данные')
+    const def = EVENTS[ev.id]; if (def.ch.length && (i >= def.ch.length || (def.ch[i].need && !ev.off[def.ch[i].need]))) return err('Недоступно')
+    const g = [], R = encRng(encKey(S, 'c' + ev.k + ':' + i)), t = ENC_OUT[ev.id](S, ev, i, R, g)
+    if (t === false) return
+    if (t === null) { E.ev = null; return }
+    encEnd(S, ev, t, g); clampVitals(S)
+  },
+  // закрыть событие; z — сразу продолжить охоту в зоне
+  encClose(S, W, z) {
+    const E = S.enc; if (!E || !E.ev) return err('Нет события')
+    E.ev = null
+    if (typeof z === 'string' && z) {
+      if (!has(ZONES, z)) return err('Неверные данные')
+      if (!huntReady(S, z)) return
+      spend(S, 8); if (!encTry(S, z)) startFight(S, z, false)
+    }
   }
 })

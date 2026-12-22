@@ -22,7 +22,7 @@ const toPick = () => { g.act('closeFight'); g.subs.hunt = 'tower'; g.subs.tower 
 </script>
 <template>
   <div v-if="f && f.over && !g.fightUi.busy" id="modal" class="center"><div class="box" style="text-align:center">
-    <div class="mut">{{ f.tw ? '🗼 Башня, этаж ' + f.tw.floor : f.boss ? '👑 Босс' : f.dg ? '🕳️ Подземелье, этап ' + (f.dg.stage + 1) + '/' + f.dg.total : zone ? zone.n : 'Бой' }} · {{ f.mon.n }}</div>
+    <div class="mut">{{ f.tw ? '🗼 Башня, этаж ' + f.tw.floor : f.enc ? f.enc.e + ' ' + f.enc.n : f.boss ? '👑 Босс' : f.dg ? '🕳️ Подземелье, этап ' + (f.dg.stage + 1) + '/' + f.dg.total : zone ? zone.n : 'Бой' }} · {{ f.mon.n }}</div>
     <h3 style="margin:6px 0 10px">{{ f.over === 'win' ? '🏆' : f.over === 'lose' ? '💀' : '🏃' }} {{ head[0] }}</h3>
     <template v-if="L">
       <div v-if="L.gold || L.xp || L.gems || L.tc || L.egg !== undefined || L.sf || L.capped || items.length || gear.length" class="loot">

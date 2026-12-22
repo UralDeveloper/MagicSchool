@@ -3,6 +3,7 @@
 // при первом обращении (до любых правок), поэтому параметр или всё можно сбросить. Шансы в API/настройках — в процентах (0–100),
 // в коде данных остаются долями (0.7). Пустые настройки = баланс идентичен коду.
 import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP, TW, TOWER_SHOP, ELEM, QR, QUAL, PT, PT_DROP, PET_SHOP, PETS, PET_STAT, PROF, PF, PB_N } from './data.js'
+import { ENC, ENC_NAMES } from './encounters.js'
 import { STEPS } from './guide.js'
 
 export class TuningError extends Error {}
@@ -167,6 +168,8 @@ function build() {
     for (const k of Object.keys(PF.cap)) fl.push(field('prof.cap.' + k, PF.cap, k, 'Предел бонуса: ' + PB_N[k][1].toLowerCase() + (k === 'rq' ? '' : ', %'), k === 'rq' ? 'num' : 'pct', 0, 100, { g: 'Пределы бонусов' }))
     ent('prof_rules', 'rules', 'shops', 'Профессии: опыт, бонусы, смена специализации', '⚒️', 'Профессии', fl)
   }
+  /* ---- события охоты ---- */
+  ent('enc_rules', 'rules', 'shops', 'События охоты: шанс, серия, исходы и награды', '🎲', 'События охоты', Object.keys(ENC_NAMES).map(k => { const [n, t] = ENC_NAMES[k]; return field('enc.' + k, ENC, k, n, t, 0, t === 'pct' ? 100 : 100000, { g: n.split(':')[0].split(',')[0] }) }))
   /* ---- зимнее событие: награды, пределы, кликер, улучшения, магазин ---- */
   const W = 'Зимнее событие'
   ent('winter_rules', 'rules', 'shops', 'Награды и пределы события', '❄️', W, [
