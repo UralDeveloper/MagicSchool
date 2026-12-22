@@ -21,9 +21,9 @@ export const HERBS = {
   star: { n: 'Звёздный гриб', e: '🍄', base: 150, grow: 150, seed: 60, lvl: 8 }
 }
 export const RECIPES = {
-  heal: { n: 'Зелье лечения', e: '🧪', base: 60, skill: 'potion', lvl: 1, time: 20, ing: { moon: 2, dew: 1 }, hp: 40 },
+  heal: { n: 'Зелье лечения', e: '🧪', base: 60, skill: 'potion', lvl: 1, time: 20, ing: { moon: 2, dew: 1 }, hp: 40, cure: 1 },
   mana: { n: 'Зелье маны', e: '💙', base: 110, skill: 'potion', lvl: 2, time: 30, ing: { dew: 2, fire: 1 }, mp: 30 },
-  hp_big: { n: 'Большое зелье лечения', e: '💖', base: 170, skill: 'potion', lvl: 4, time: 50, ing: { moon: 2, slime: 2 }, hp: 120 },
+  hp_big: { n: 'Большое зелье лечения', e: '💖', base: 170, skill: 'potion', lvl: 4, time: 50, ing: { moon: 2, slime: 2 }, hp: 120, cure: 1 },
   mp_big: { n: 'Большое зелье маны', e: '🔷', base: 240, skill: 'potion', lvl: 5, time: 60, ing: { dew: 2, crystal: 1 }, mp: 90 },
   energy: { n: 'Эликсир бодрости', e: '⚡', base: 230, skill: 'potion', lvl: 3, time: 45, ing: { sun: 2, fire: 1 }, use: 50 },
   luck: { n: 'Зелье удачи', e: '🍀', base: 420, skill: 'potion', lvl: 5, time: 70, ing: { storm: 2, sun: 1 }, luck: true },
@@ -50,14 +50,31 @@ export const MATS = {
 export const ITEMS = { ...HERBS, ...MATS, ...RECIPES }
 // kind: dmg | shield | evade; урон = dmg + per * уровень заклинаний; scroll — свиток, который кастует заклинание без маны и без требования уровня
 export const SPELLS = [
-  { id: 'spark', cd: 1, lvl: 1, n: 'Искра', e: '✨', mp: 3, kind: 'dmg', v: 8, per: 2, scroll: 's_spark', d: 'Удар магией' },
+  { id: 'spark', cd: 1, lvl: 1, n: 'Искра', e: '✨', mp: 3, kind: 'dmg', v: 8, per: 2, el: 'light', scroll: 's_spark', d: 'Удар магией' },
   { id: 'shield', cd: 2, lvl: 3, n: 'Щит', e: '🛡️', mp: 6, kind: 'shield', v: 12, per: 3, scroll: 's_shield', d: 'Поглощает урон' },
-  { id: 'frost', cd: 2, lvl: 5, n: 'Ледяная стрела', e: '❄️', mp: 10, kind: 'dmg', v: 12, per: 2.5, freeze: 1, scroll: 's_frost', d: 'Урон и заморозка на ход' },
-  { id: 'fireball', cd: 3, lvl: 8, n: 'Огненный шар', e: '🔥', mp: 16, kind: 'dmg', v: 28, per: 3, scroll: 's_fireball', d: 'Мощный урон' },
-  { id: 'meteor', cd: 3, lvl: 12, n: 'Метеор', e: '☄️', mp: 30, kind: 'dmg', v: 60, per: 4, scroll: 's_meteor', d: 'Разрушительный удар' },
+  { id: 'frost', cd: 2, lvl: 5, n: 'Ледяная стрела', e: '❄️', mp: 10, kind: 'dmg', v: 12, per: 2.5, freeze: 1, st: ['wet', 0.35, 3], scroll: 's_frost', d: 'Урон и заморозка на ход' },
+  { id: 'fireball', cd: 3, lvl: 8, n: 'Огненный шар', e: '🔥', mp: 16, kind: 'dmg', v: 28, per: 3, st: ['burn', 0.3, 3], scroll: 's_fireball', d: 'Мощный урон' },
+  { id: 'meteor', cd: 3, lvl: 12, n: 'Метеор', e: '☄️', mp: 30, kind: 'dmg', v: 60, per: 4, st: ['burn', 0.45, 3], scroll: 's_meteor', d: 'Разрушительный удар' },
   { id: 'step', cd: 3, lvl: 16, n: 'Пространственный шаг', e: '🌀', mp: 14, kind: 'evade', v: 2, per: 0, d: 'Уклон от двух атак' },
   ...FSPELLS   // факультетские заклинания (src/talents.js)
 ]
+// Стихии и статусы боя. Слабости/сопротивления монстров — el (проценты: +30 слабость, −30 сопротивление), статус монстра на героя — st: [вид, шанс, ходов].
+// Стихии: fire, ice, lightning, nature (яд и земля), light. У заклинания: el и st: [вид, шанс, ходов] (burn, poison, shock, wet; заморозка — freeze у заклинания)
+export const ELEM = { wetShock: 1.5, shatter: 0.6, spores: 0.5, melt: 0.3, shockSkip: 0.35, shockTurns: 2, heroDot: 0.25, poisonMax: 5, heroFreeze: 0.4, heroWetShock: 1.3 }
+const ELW = {   // [слабость, сопротивление]
+  wolf: ['fire', 'ice'], goblin: ['lightning', 'nature'], slime: ['fire', 'nature'], witch: ['light', 'ice'], skel: ['light', 'nature'], golem: ['ice', 'fire'],
+  ele: ['ice', 'fire'], drake: ['ice', 'fire'], wraith: ['light', 'nature'], sgolem: ['lightning', 'light'],
+  troll: ['fire', 'nature'], hydra: ['fire', 'nature'], lich: ['light', 'ice'], colossus: ['lightning', 'ice'], phoenix: ['ice', 'fire'], dragon: ['lightning', 'fire'], archon: ['nature', 'light'],
+  snow_spirit: ['fire', 'ice'], ice_wolf: ['fire', 'ice'], frost_guard: ['lightning', 'ice'], winter_king: ['fire', 'ice']
+}
+const ELS = { slime: ['wet', 0.3, 2], witch: ['poison', 0.3, 3], skel: ['freeze', 0.15, 1], ele: ['burn', 0.35, 3], drake: ['burn', 0.25, 3], wraith: ['freeze', 0.2, 1], sgolem: ['shock', 0.25, 1],
+  hydra: ['poison', 0.4, 3], lich: ['freeze', 0.25, 1], colossus: ['shock', 0.3, 1], phoenix: ['burn', 0.4, 3], dragon: ['burn', 0.3, 3], archon: ['shock', 0.3, 1],
+  snow_spirit: ['freeze', 0.2, 1], ice_wolf: ['wet', 0.3, 2], frost_guard: ['freeze', 0.25, 1], winter_king: ['freeze', 0.25, 1] }
+function setEl(m, id) {
+  const w = ELW[id]; if (!w) return
+  m.el = { fire: 0, ice: 0, lightning: 0, nature: 0, light: 0 }; m.el[w[0]] = 30; m.el[w[1]] = -30
+  if (ELS[id]) m.st = ELS[id].slice()
+}
 export const ZONES = {
   forest: { n: 'Тёмный лес', e: '🌲', lvl: 1, d: 'Старый лес у стен академии: волки и гоблины, дерево, шкуры и первые травы. Хорошее место для новичка.',
     mons: [
@@ -85,6 +102,7 @@ export const ZONES = {
       { id: 'sgolem', n: 'Звёздный страж', e: '🌟', hp: 480, atk: [38, 52], gold: [230, 360], xp: 420, loot: [['dust', .8, 1, 3], ['scale', .4, 1, 2], ['crystal', .5, 1, 3]] }],
     gather: [['dust', 1, 2], ['star', 1, 3], ['crystal', 2, 4]] }
 }
+for (const Z of Object.values(ZONES)) for (const m of Z.mons) setEl(m, m.id)
 export const BIZ = {
   stall: { n: 'Лавка зелий', e: '🏪', cost: 300, inc: 3, lvl: 2 },
   green: { n: 'Оранжерея', e: '🏡', cost: 1200, inc: 12, lvl: 3 },
@@ -338,11 +356,12 @@ export const BOSSES = {
     loot: [['dust', 1, 2, 4], ['star', .7, 2, 3], ['crystal', .8, 2, 4], ['scale', .5, 1, 2]], gear: [['staff_star', .15], ['robe_star', .15], ['amu_star', .15], ['ring_star', .15], ['amu_archon', .1]], gems: [2, 3], title: 'tb_archon' }
 }
 export const BOSS_IDS = Object.keys(BOSSES)
+for (const id of BOSS_IDS) setEl(BOSSES[id], id)
 export const bossOf = slot => BOSS_IDS[((slot % BOSS_IDS.length) + BOSS_IDS.length) % BOSS_IDS.length]
 // характеристики босса для героя уровня lvl: рост 11% здоровья и 8% урона за уровень выше 8-го (потолок — 40-й)
 export function bossStats(id, lvl) {
   const b = BOSSES[id], k = Math.min(40, Math.max(BOSS_LVL, lvl)) - BOSS_LVL, hpK = 1 + 0.11 * k, atkK = 1 + 0.08 * k, rwK = 1 + 0.1 * k
-  return { id, n: b.n, e: b.e, boss: true, hp: Math.round(b.hp * hpK), atk: [Math.round(b.atk[0] * atkK), Math.round(b.atk[1] * atkK)], gold: b.gold.map(v => Math.round(v * rwK)), xp: Math.round(b.xp * rwK), loot: b.loot, gear: b.gear, gems: b.gems, title: b.title || '',
+  return { id, n: b.n, e: b.e, boss: true, hp: Math.round(b.hp * hpK), atk: [Math.round(b.atk[0] * atkK), Math.round(b.atk[1] * atkK)], gold: b.gold.map(v => Math.round(v * rwK)), xp: Math.round(b.xp * rwK), loot: b.loot, gear: b.gear, gems: b.gems, title: b.title || '', el: b.el, st: b.st,
     mech: b.mech.map(m => m.t === 'armor' ? { ...m, v: Math.round(m.v * hpK) } : m) }
 }
 // краткое описание механик для карточки босса
@@ -403,9 +422,11 @@ export const WBOSS = {
   loot: [['relic', 1, 1, 1], ['crystal', .8, 2, 4], ['dust', .35, 1, 2], ['dew', .6, 2, 4]],
   gear: [['staff_frost', .03], ['ring_aurora', .03], ['robe_archmage', .02], ['amu_frostheart', .12]]
 }
+for (const m of WZONE.mons) setEl(m, m.id)
+setEl(WBOSS, WBOSS.id)
 export function winterBossStats(lvl) {
   const b = WBOSS, k = Math.max(0, Math.min(40, lvl) - 12), hpK = 1 + k * 380 / 4200, atkK = 1 + k * 14 / 180
-  return { id: b.id, n: b.n, e: b.e, boss: true, ev: true, hp: Math.round(b.hp * hpK), atk: [Math.round(b.atk[0] * atkK), Math.round(b.atk[1] * atkK)], gold: b.gold, xp: b.xp, loot: b.loot, gear: b.gear, gems: b.gems, title: '', mech: b.mech.map(m => ({ ...m })) }
+  return { id: b.id, n: b.n, e: b.e, boss: true, ev: true, hp: Math.round(b.hp * hpK), atk: [Math.round(b.atk[0] * atkK), Math.round(b.atk[1] * atkK)], gold: b.gold, xp: b.xp, loot: b.loot, gear: b.gear, gems: b.gems, title: '', el: b.el, st: b.st, mech: b.mech.map(m => ({ ...m })) }
 }
 // Кликер «Ледяное Сердце»: energy/regen, награда за клик, крит, окно серии (мс), курс конвертации, антиспам как у кристалла Луны
 export const WCLICK = { max: 120, regenMs: 300000, base: 3, crit: 0.05, critX: 3, critStep: 0.04, heartStep: 20, comboMs: 2000, rate: 20, glowHours: 8, perSec: 12, slack: 5, maxLvl: 5 }

@@ -1,5 +1,6 @@
 // Альманах: справочник «где взять». Всё строится из данных игры (data.js), ничего не дублируем вручную.
 import { WZONE, WBOSS, WINTER, WSHOP, HERBS, MATS, RECIPES, EQUIP, ZONES, GEAR_DROPS, ARENA_SHOP, ARENA, SLOTS, RARITY, GEM_SHOP, CLICKER_SHOP, ITEMS, BOSSES, BOSS_LVL, BOSS_IDS, TW, TOWER_SHOP } from './data.js'
+import { elText } from './elements.js'
 
 export const CATS = [['herb', 'Травы', 'herb'], ['mat', 'Материалы', 'inventory'], ['brew', 'Зелья и свитки', 'potions'], ['gear', 'Снаряжение', 'smithing']]
 
@@ -30,7 +31,7 @@ export const gearList = gd => (gd || []).filter(([id]) => EQUIP[id]).map(([id, p
 // сводка зоны: описание, монстры с дропом, добыча
 export function zoneInfo(zk) {
   const z = ZONES[zk]
-  return { d: z.d || '', lvl: z.lvl, mons: z.mons.map(m => ({ id: m.id, n: m.n, e: m.e, hp: m.hp, atk: rng(m.atk[0], m.atk[1]), gold: rng(m.gold[0], m.gold[1]), xp: m.xp, loot: lootList(m.loot), gear: gearList(GEAR_DROPS[m.id]) })), gather: z.gather.map(([id, a, b]) => ({ id, n: ITEMS[id].n, e: ITEMS[id].e, range: rng(a, b) })) }
+  return { d: z.d || '', lvl: z.lvl, mons: z.mons.map(m => ({ id: m.id, n: m.n, e: m.e, el: m.el, hp: m.hp, atk: rng(m.atk[0], m.atk[1]), gold: rng(m.gold[0], m.gold[1]), xp: m.xp, loot: lootList(m.loot), gear: gearList(GEAR_DROPS[m.id]) })), gather: z.gather.map(([id, a, b]) => ({ id, n: ITEMS[id].n, e: ITEMS[id].e, range: rng(a, b) })) }
 }
 // боссы: где падает предмет
 function bossRows(S, id, gear) {
@@ -50,7 +51,7 @@ function dropRows(S, id) {
     const parts = []
     for (const m of z.mons) {
       const l = lootList(m.loot.filter(x => x[0] === id))[0]
-      if (l) parts.push(m.n + ' ' + l.pct + ' (×' + l.range + ')')
+      if (l) parts.push(m.n + (elText(m) ? ' [' + elText(m) + ']' : '') + ' ' + l.pct + ' (×' + l.range + ')')
     }
     if (parts.length) rows.push({ ic: 'ui-attack', fb: '⚔️', text: 'Падает с монстров — ' + z.n + ': ' + parts.join(', '), lock: lvlLock(S, z.lvl), t: { tab: 'hunt', subs: { hunt: 'hunt' }, sel: 'hunt:' + zk, fb: 'zone:' + zk, text: 'охота в зоне «' + z.n + '»' } })
   }

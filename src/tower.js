@@ -55,7 +55,7 @@ export function towerMonster(n, ehp = 0) {
   if (isBossFloor(n)) {
     const id = BOSS_IDS[(n / TW_STEP - 1) % BOSS_IDS.length], b = BOSSES[id], hp = Math.round(b.hp * hpK * hpE)
     return { id, n: b.n, e: b.e, boss: true, tw: true, z: b.z, hp, atk: b.atk.map(a => Math.max(1, Math.round(a * atkK))), gold: b.gold.map(v => Math.round(v * rwK * 0.5)), xp: Math.round(b.xp * rwK * 0.5),
-      loot: b.loot, aff: [], mech: b.mech.map(m => m.t === 'armor' ? { ...m, v: Math.round(m.v * hpK) } : { ...m }) }
+      loot: b.loot, aff: [], el: b.el, st: b.st, mech: b.mech.map(m => m.t === 'armor' ? { ...m, v: Math.round(m.v * hpK) } : { ...m }) }
   }
   const z = zoneOf(n), mons = ZONES[z].mons, base = mons[Math.floor(r() * mons.length)]
   const x = r(), cnt = n < 5 ? (x < 0.5 ? 0 : 1) : x < 0.3 ? 0 : x < 0.8 ? 1 : 2
@@ -63,7 +63,7 @@ export function towerMonster(n, ehp = 0) {
   for (let i = 0; i < cnt; i++) aff.push(pool.splice(Math.floor(r() * pool.length), 1)[0])
   const hp = Math.max(1, Math.round(base.hp * hpK * hpE))
   return { id: base.id, n: base.n, e: base.e, boss: false, tw: true, z, hp, atk: base.atk.map(a => Math.max(1, Math.round(a * atkK))), gold: base.gold.map(v => Math.round(v * rwK)), xp: Math.round(base.xp * rwK),
-    loot: base.loot, aff, mech: aff.map(a => AFFIXES[a].mech(hp)) }
+    loot: base.loot, aff, el: base.el, st: base.st, mech: aff.map(a => AFFIXES[a].mech(hp)) }
 }
 // награда за веху этажа n (разово, при первом достижении): gems, items, title
 export function milestone(n) {

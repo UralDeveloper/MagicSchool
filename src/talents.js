@@ -119,10 +119,10 @@ export const FSPELLS = [
   { id: 'e_thorns', fac: 'earth', lvl: 10, cd: 3, n: 'Ядовитые шипы', e: '🌵', mp: 15, kind: 'dmg', v: 15, per: 2, el: 'poison', dot: ['poison', 25, 3], d: 'Урон и яд: 25% урона ещё 3 хода' },
   { id: 'e_roots', fac: 'earth', lvl: 18, cd: 4, n: 'Корни', e: '🌿', mp: 24, kind: 'dmg', v: 35, per: 2.5, el: 'earth', b: ['weak', 10, 2], d: 'Урон; враг опутан: его удары слабее на 10% 2 хода' },
   { id: 'e_quake', fac: 'earth', lvl: 30, cd: 5, n: 'Землетрясение', e: '🌋', mp: 42, kind: 'dmg', v: 80, per: 3.5, el: 'earth', b: ['vuln', 15, 2], d: 'Урон; враг получает на 15% больше урона 2 хода' },
-  { id: 'a_chain', fac: 'air', lvl: 4, cd: 2, n: 'Цепная молния', e: '⚡', mp: 8, kind: 'dmg', v: 12, per: 2, el: 'lightning', d: 'Удар молнией' },
+  { id: 'a_chain', fac: 'air', lvl: 4, cd: 2, n: 'Цепная молния', e: '⚡', mp: 8, kind: 'dmg', v: 12, per: 2, el: 'lightning', st: ['shock', 0.3, 2], d: 'Удар молнией' },
   { id: 'a_barrier', fac: 'air', lvl: 10, cd: 4, n: 'Воздушный барьер', e: '🌬️', mp: 14, kind: 'buff', v: 0, per: 0, b: ['dodge', 15, 2], d: '+15 п.п. уворота на 2 хода (общий предел 40)' },
   { id: 'a_haste', fac: 'air', lvl: 18, cd: 5, n: 'Ускорение', e: '⏩', mp: 20, kind: 'buff', v: 0, per: 0, haste: 1, d: 'Перезарядка остальных заклинаний −1 ход' },
-  { id: 'a_storm', fac: 'air', lvl: 30, cd: 5, n: 'Грозовой шторм', e: '🌩️', mp: 42, kind: 'dmg', v: 80, per: 3.5, el: 'lightning', critB: 10, d: 'Мощная молния, +10 п.п. шанса крита для удара' }
+  { id: 'a_storm', fac: 'air', lvl: 30, cd: 5, n: 'Грозовой шторм', e: '🌩️', mp: 42, kind: 'dmg', v: 80, per: 3.5, el: 'lightning', st: ['shock', 0.4, 2], critB: 10, d: 'Мощная молния, +10 п.п. шанса крита для удара' }
 ]
 // заклинание доступно герою: общее или своего факультета
 export const spellOk = (S, sp) => !sp.fac || sp.fac === S.fac

@@ -1,6 +1,7 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
 import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, GEM_SWAP, gemRate, LESSON_CD, NAME_COST, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats, WINTER, winterPhase, WZONE, WCLICK, winterCombo, WUP, WMILES, WSKINS, WSTORY, WDAILY, WWEEKLY, WACH, WSHOP, winterDaily, winterBossStats, TW, TW_STEP, TW_PICK, TOWER_SHOP } from '../data.js'
+import { ELEM } from '../data.js'
 import { MODS, AFFIXES, modFx, pickMods, towerMonster, isBossFloor, isPickFloor, startMax, milestone, floorCoins } from '../tower.js'
 import { ACH, achRank, achGold, achGems, besList, BES_GOLD } from '../achievements.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
@@ -270,6 +271,7 @@ function applyItem(S, id, f) {
   const r = RECIPES[id], msg = []
   if (r.use) { addEnergy(S, r.use); msg.push('⚡+' + r.use) }
   if (r.hp) { S.hp = Math.min(maxHp(S), S.hp + r.hp); msg.push('❤️+' + r.hp); if (f) fx('heal', 'hero', '+' + r.hp) }
+  if (r.cure && f && f.hs && Object.keys(f.hs).length) { f.hs = {}; msg.push('✨ статусы сняты') }
   if (r.mp) { S.mp = Math.min(maxMp(S), S.mp + r.mp); msg.push('🔷+' + r.mp) }
   if (r.luck) { S.luck = true; msg.push('🍀 удача на след. победу') }
   if (r.evade) { f.evade += r.evade; msg.push('👻 невидимость') }
@@ -282,10 +284,11 @@ function startFight(S, z, ambush) {
   if (ambush) { monsterTurn(S, S.fight); checkEnd(S, S.fight); next(S, 600, true) }
 }
 // удар героя: бонус силы заклинаний и шанс крита от снаряжения
-function heroHit(S, f, d, label, tone, cb = 0) {
+function heroHit(S, f, d, label, tone, cb = 0, el = '') {
   const bl = f.mon.mech && f.mon.mech.find(x => x.t === 'blind')
   if (bl && RNG() * 100 < bl.p) { f.log.push('🌫️ ' + f.mon.n + ' сбивает прицел: промах'); fx('dodge', 'mon', 'Промах'); return 0 }
-  const t = gearTotals(S), vu = f.b && f.b.vuln; d = Math.round(d * (1 + t.sp / 100) * (vu ? 1 + vu.p / 100 : 1) * (f.lights ? WINTER.lightsMult : 1) * (f.chill && f.chill.n > 0 ? f.chill.k : 1) * (f.tw ? f.tw.dmg : 1))
+  const t = gearTotals(S), vu = f.b && f.b.vuln; d = Math.round(d * (1 + t.sp / 100) * (vu ? 1 + vu.p / 100 : 1) * (f.lights ? WINTER.lightsMult : 1) * (f.chill && f.chill.n > 0 ? f.chill.k : 1) * (f.tw ? f.tw.dmg : 1) * (f.hs && f.hs.freeze > 0 ? 1 - ELEM.heroFreeze : 1))
+  d = elemMod(f, d, el)
   const cr = Math.min(CAP.crit, t.crit + cb + (f.tw ? f.tw.crit : 0))
   if (cr > 0 && RNG() < cr / 100) { d = Math.round(d * 1.5); label += ' (крит!)'; fx('crit', 'mon', 'Крит!') }
   const dd = hit(f, Math.max(1, d), label, tone), m = f.mon
@@ -307,13 +310,70 @@ function freezeMon(f, n) {
   if (immune(f)) { f.log.push('🧊 ' + f.mon.n + ' не боится холода'); fx('buff', 'mon', 'Иммунитет'); return false }
   f.frozen = n; f.log.push('❄️ Враг заморожен'); fx('freeze', 'mon', '❄️'); return true
 }
+/* ---------- стихии, статусы и комбо (данные — ELEM и el/st у монстров и заклинаний в data.js) ---------- */
+export const elKey = e => e === 'poison' || e === 'earth' ? 'nature' : e || ''
+export const ELN = { fire: 'огонь', ice: 'лёд', lightning: 'молния', nature: 'природа', light: 'свет' }
+// множитель стихии по монстру: +30% слабость, −30% сопротивление (проценты в m.el)
+export const elemMult = (m, el) => { const k = elKey(el); return k && m && m.el ? 1 + (m.el[k] || 0) / 100 : 1 }
+const combo = (f, txt) => { f.log.push('💥 Комбо: ' + txt); fx('crit', 'mon', 'Комбо: ' + txt); }
+// стихия и комбо удара героя: el — стихия заклинания, пустая = физический удар посохом
+function elemMod(f, d, el) {
+  const m = f.mon, k = elKey(el), pc = k && m.el ? m.el[k] || 0 : 0, st = f.st = f.st || {}
+  if (pc) { d = Math.round(d * (1 + pc / 100)); f.log.push(pc > 0 ? '🎯 Слабость: ' + ELN[k] + ' +' + pc + '%' : '🛡️ Сопротивление: ' + ELN[k] + ' ' + pc + '%'); fx('buff', 'mon', pc > 0 ? 'Слабость!' : 'Сопротивление') }
+  const icy = f.frozen > 0 || st.crust > 0
+  if (k === 'lightning' && st.wet > 0) { d = Math.round(d * ELEM.wetShock); st.wet = 0; st.shock = ELEM.shockTurns; combo(f, 'мокрый + молния ×' + ELEM.wetShock + ', шок') }
+  else if (icy && (!el || el === 'earth')) { d = Math.round(d * (1 + ELEM.shatter)); f.frozen = 0; st.crust = 0; combo(f, 'разбивание льда +' + Math.round(ELEM.shatter * 100) + '%') }
+  else if (icy && k === 'fire') { d = Math.round(d * (1 + ELEM.melt)); f.frozen = 0; st.crust = 0; st.wet = 2; combo(f, 'таяние, враг мокрый') }
+  else if (k === 'nature' && f.dots && f.dots.burn) { d = Math.round(d * (1 + ELEM.spores)); delete f.dots.burn; combo(f, 'взрыв спор +' + Math.round(ELEM.spores * 100) + '%') }
+  return d
+}
+// наложение статуса на монстра заклинанием: sp.st = [вид, шанс, ходов]; dd — нанесённый урон
+function spellStatus(S, f, sp, dd) {
+  const s = sp.st; if (!s || f.mon.cur <= 0 || RNG() >= s[1]) return
+  const st = f.st = f.st || {}, n = s[2]
+  if (s[0] === 'burn') { const k = talentBonus(S).k; f.dots = f.dots || {}; f.dots.burn = { d: Math.max(1, Math.round(dd * 0.25)), n: n + (k.k_ash ? 1 : 0) }; f.log.push('🔥 Цель горит: ' + n + ' хода'); fx('buff', 'mon', '🔥') }
+  else if (s[0] === 'poison') addPoison(f, Math.max(1, Math.round(dd * 0.25)), n)
+  else if (s[0] === 'shock') { st.shock = n; f.log.push('⚡ ' + f.mon.n + ' поражён шоком'); fx('buff', 'mon', '⚡') }
+  else if (s[0] === 'wet') { st.wet = n; f.log.push('💧 ' + f.mon.n + ' промок'); fx('buff', 'mon', '💧') }
+}
+// яд монстра растёт стаками: урон суммируется, пока не достигнут предел стаков
+function addPoison(f, d, n) {
+  f.dots = f.dots || {}; const ex = f.dots.poison, k = Math.min(ELEM.poisonMax, (ex ? ex.k || 1 : 0) + 1)
+  f.dots.poison = { d: ex && (ex.k || 1) >= ELEM.poisonMax ? ex.d : (ex ? ex.d : 0) + d, n, k }; f.log.push('☠️ Цель отравлена (×' + k + '): ' + n + ' хода'); fx('buff', 'mon', '☠️')
+}
+// статусы героя: горение/яд в начале хода врага
+function tickHero(S, f) {
+  const h = f.hs; if (!h) return
+  for (const kd of ['burn', 'poison']) {
+    const x = h[kd]; if (!x) continue
+    hurt(S, x.d); f.log.push((kd === 'burn' ? '🔥 Вы горите' : '☠️ Яд') + ': −' + x.d + ' ❤️'); fx('hit', 'hero', x.d)
+    if (--x.n <= 0) delete h[kd]; if (S.hp <= 0) return
+  }
+}
+// удар монстра может наложить статус на героя (шанс и вид — m.st)
+function monStatus(S, f) {
+  const m = f.mon, s = m.st; if (!s || RNG() >= s[1]) return
+  const h = f.hs = f.hs || {}, avg = (m.atk[0] + m.atk[1]) / 2, d = Math.max(1, Math.round(avg * ELEM.heroDot)), n = s[2]
+  if (s[0] === 'burn') { h.burn = { d, n }; f.log.push('🔥 ' + m.n + ' поджигает вас: ' + n + ' хода'); fx('buff', 'hero', '🔥') }
+  else if (s[0] === 'poison') { const ex = h.poison, k = Math.min(ELEM.poisonMax, (ex ? ex.k : 0) + 1); h.poison = { d: ex ? (k > ex.k ? ex.d + d : ex.d) : d, n, k }; f.log.push('☠️ Вы отравлены (×' + k + ')'); fx('buff', 'hero', '☠️') }
+  else if (s[0] === 'freeze') { h.freeze = n + 1; f.log.push('❄️ Вы замедлены холодом: ваш урон −' + Math.round(ELEM.heroFreeze * 100) + '%'); fx('buff', 'hero', '❄️') }
+  else if (s[0] === 'wet') { h.wet = n + 1; f.log.push('💧 Вы промокли'); fx('buff', 'hero', '💧') }
+  else if (s[0] === 'shock') {
+    if (h.wet > 0) { const x = Math.max(1, Math.round(avg * (ELEM.heroWetShock - 1))); h.wet = 0; hurt(S, x); f.log.push('💥 Комбо: мокрый + шок, −' + x + ' ❤️'); fx('hit', 'hero', x) }
+    h.shock = 1; f.log.push('⚡ Вы оглушены: пропустите следующий ход'); fx('buff', 'hero', '⚡')
+  }
+}
 function monsterTurn(S, f) {
   if (f.mon.cur <= 0) return
   if (f.bleed && f.bleed.n > 0) { const d = f.bleed.d; f.bleed.n--; hurt(S, d); f.log.push('🩸 Кровотечение холодом: −' + d + ' ❤️'); fx('hit', 'hero', d); if (S.hp <= 0) return }
-  if (f.frozen > 0) { f.frozen--; f.log.push('❄️ ' + f.mon.n + ' скован льдом'); fx('freeze', 'mon', '❄️'); return }
+  tickHero(S, f); if (S.hp <= 0) return
+  if (f.st) f.st.crust = 0
+  if (f.frozen > 0) { f.frozen--; if (f.frozen <= 0) (f.st = f.st || {}).crust = 1; f.log.push('❄️ ' + f.mon.n + ' скован льдом'); fx('freeze', 'mon', '❄️'); return }
+  if (f.st && f.st.shock > 0) { f.st.shock--; if (!f.mon.boss && RNG() < ELEM.shockSkip) { f.log.push('⚡ ' + f.mon.n + ' оглушён и пропускает ход'); fx('freeze', 'mon', '⚡'); return } }
   let mult = f.mon.boss || f.mon.tw ? bossBegin(S, f) : 1
   if (f.wind && !f.wd) { f.wd = 1; mult *= WINTER.windMult; f.log.push('🌬️ Ледяной ветер усиливает первый удар врага') }
   const dealt = monsterAttack(S, f, mult)
+  if (dealt > 0 && S.hp > 0) monStatus(S, f)
   if (f.mon.boss || f.mon.tw) bossAfter(S, f, dealt)
   else if (f.mon.ev) mobAfter(S, f, dealt)
 }
@@ -353,8 +413,8 @@ function spellFx(S, f, sp, dd = 0) {
   if (sp.b) { const [nm, p, n] = sp.b; f.b = f.b || {}; f.b[nm] = { p, n: n + (HERO_SIDE.includes(nm) ? 1 : 0) }; f.log.push(sp.e + ' ' + sp.n + ': ' + sp.d); fx('buff', 'hero', sp.e) }
   if (sp.dot && dd > 0) {
     const [kd, p, n] = sp.dot; f.dots = f.dots || {}
-    f.dots[kd] = { d: Math.max(1, Math.round(dd * p / 100)), n: n + (kd === 'burn' ? (k.k_ash ? 1 : 0) : (k.k_spore ? 1 : 0)) }
-    f.log.push((kd === 'burn' ? '🔥 Цель горит' : '☠️ Цель отравлена') + ': ' + f.dots[kd].n + ' хода')
+    if (kd === 'poison') addPoison(f, Math.max(1, Math.round(dd * p / 100)), n + (k.k_spore ? 1 : 0))
+    else { f.dots[kd] = { d: Math.max(1, Math.round(dd * p / 100)), n: n + (k.k_ash ? 1 : 0) }; f.log.push('🔥 Цель горит: ' + f.dots[kd].n + ' хода') }
   }
   if (sp.haste) { for (const c of Object.keys(f.cd || {})) if (c !== sp.id && --f.cd[c] <= 0) delete f.cd[c]; f.log.push('⏩ Заклинания перезаряжаются быстрее'); fx('buff', 'hero', '⏩') }
 }
@@ -369,8 +429,8 @@ function spellHit(S, f, sp) {
   { const ir = sp.freeze && f.mon.mech && f.mon.mech.find(x => x.t === 'iceRes'); if (ir) m *= 1 - ir.pct / 100 }
   if (el === 'fire' && k.k_flash) { if ((f.fc || 0) >= 3) { m += 0.2; f.fc = 0 } else f.fc = (f.fc || 0) + 1 }
   if (el === 'lightning' && k.k_storm) { f.lc = (f.lc || 0) + 1; if (f.lc % 3 === 0) m += 0.2 }
-  const dd = heroHit(S, f, Math.round((sp.v + sp.per * S.sk.spell.l) * m), sp.e + ' ' + sp.n, sp.id, sp.critB || 0)
-  spellFx(S, f, sp, dd)
+  const dd = heroHit(S, f, Math.round((sp.v + sp.per * S.sk.spell.l) * m), sp.e + ' ' + sp.n, sp.id, sp.critB || 0, elOf(sp))
+  spellFx(S, f, sp, dd); spellStatus(S, f, sp, dd)
 }
 // урон горения и яда по цели в начале хода врага
 function tickDots(S, f) {
@@ -385,6 +445,8 @@ function tickDots(S, f) {
 }
 // конец раунда: время баффов и Источник (+2 маны)
 function endRound(S, f) {
+  if (f.st && f.st.wet > 0) f.st.wet--
+  if (f.hs) for (const k of ['freeze', 'wet']) if (f.hs[k] > 0 && --f.hs[k] <= 0) delete f.hs[k]
   if (f.chill && --f.chill.n <= 0) delete f.chill
   if (f.b) for (const k of Object.keys(f.b)) if (--f.b[k].n <= 0) delete f.b[k]
   if (S.hp > 0 && talentBonus(S).k.k_spring) S.mp = Math.min(maxMp(S), S.mp + 2)
@@ -478,11 +540,12 @@ function autoFight(S, f) {
       for (const k of Object.keys(f.cd)) if (--f.cd[k] <= 0) delete f.cd[k]
       const sh = sp.find(x => x.kind === 'shield'), st = sp.find(x => x.kind === 'evade'), mh = maxHp(S)
       let act = false
-      if (sh && f.shield <= 0 && sc < 2 && S.mp >= sh.mp + (round === 1 ? 0 : minCost) && (round === 1 || S.hp < mh * 0.6)) { sc++; useMp(S, sh.mp); f.shield += Math.round(sh.v + sh.per * lv); S.stats.casts++; gainSkill(S, 'spell', SCHOOL.xpCast); f.log.push('🛡️ Щит: ' + f.shield); act = true }
+      if (f.hs && f.hs.shock > 0) { f.hs.shock = 0; f.log.push('⚡ Вы оглушены и пропускаете ход'); act = true }
+      else if (sh && f.shield <= 0 && sc < 2 && S.mp >= sh.mp + (round === 1 ? 0 : minCost) && (round === 1 || S.hp < mh * 0.6)) { sc++; useMp(S, sh.mp); f.shield += Math.round(sh.v + sh.per * lv); S.stats.casts++; gainSkill(S, 'spell', SCHOOL.xpCast); f.log.push('🛡️ Щит: ' + f.shield); act = true }
       else if (st && f.evade <= 0 && S.mp >= st.mp && S.hp < mh * 0.5) { useMp(S, st.mp); f.evade += st.v; S.stats.casts++; gainSkill(S, 'spell', SCHOOL.xpCast); f.log.push('🌀 Вы ускользаете от ударов'); act = true }
       if (!act) {
         let best = null, bs = -1
-        for (const x of sp) if (x.kind === 'dmg' && S.mp >= x.mp && !(f.cd[x.id] > 0)) { const c = x.v + x.per * lv + (x.freeze && f.frozen <= 0 && !thaw ? 10 : 0); if (c > bs) { bs = c; best = x } }
+        for (const x of sp) if (x.kind === 'dmg' && S.mp >= x.mp && !(f.cd[x.id] > 0)) { const c = (x.v + x.per * lv) * elemMult(f.mon, elOf(x)) + (x.freeze && f.frozen <= 0 && !thaw ? 10 : 0); if (c > bs) { bs = c; best = x } }
         if (best) {
           useMp(S, best.mp); if (best.cd) f.cd[best.id] = best.cd + 1
           spellHit(S, f, best)
@@ -500,7 +563,8 @@ function autoFight(S, f) {
 // ход боя: моё действие -> пауза -> ответ врага; результат отдаётся фазами для анимации
 function fightAct(S, fn) {
   const f = S.fight; if (!f || f.over) return err('Бой не идёт')
-  if (fn(f) === false) return false
+  if (f.hs && f.hs.shock > 0) { f.hs.shock = 0; f.log.push('⚡ Вы оглушены и пропускаете ход'); fx('freeze', 'hero', '⚡') }
+  else if (fn(f) === false) return false
   tickDots(S, f); reviveBoss(S, f)
   if (!f.cd) f.cd = {}
   for (const k of Object.keys(f.cd)) if (--f.cd[k] <= 0) delete f.cd[k]

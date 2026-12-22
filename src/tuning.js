@@ -2,7 +2,7 @@
 // Правки задаются путями вида 'monsters.wolf.hp' и применяются мутацией объектов data.js; значения по умолчанию снимаются один раз
 // при первом обращении (до любых правок), поэтому параметр или всё можно сбросить. Шансы в API/настройках — в процентах (0–100),
 // в коде данных остаются долями (0.7). Пустые настройки = баланс идентичен коду.
-import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP, TW, TOWER_SHOP } from './data.js'
+import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP, TW, TOWER_SHOP, ELEM } from './data.js'
 import { STEPS } from './guide.js'
 
 export class TuningError extends Error {}
@@ -30,6 +30,14 @@ function build() {
     pair(a, b); return { item: row[0], chance: c, min: a, max: b }
   })
   const gearRows = (base, rows) => (rows || []).map(row => ({ item: row[0], chance: field(base + '.' + row[0], row, 1, 'Шанс', 'pct', 0, 100) }))
+  const ELN = { fire: 'огонь', ice: 'лёд', lightning: 'молния', nature: 'природа', light: 'свет' }
+  // слабости/сопротивления (проценты: + слабость, − сопротивление) и статус монстра на героя
+  const elemFields = (p, m) => {
+    const o = []
+    if (m.el) for (const k of Object.keys(ELN)) o.push(field(`${p}.el.${k}`, m.el, k, 'Стихия «' + ELN[k] + '»: слабость +, сопротивление −, %', 'int', -90, 300, { g: 'Стихии' }))
+    if (m.st) o.push(field(`${p}.st.chance`, m.st, 1, 'Статус на героя (' + m.st[0] + '): шанс при ударе', 'pct', 0, 100, { g: 'Стихии' }), field(`${p}.st.turns`, m.st, 2, 'Статус на героя: ходов', 'int', 1, 10, { g: 'Стихии' }))
+    return o
+  }
   const rng = (base, arr, l1, l2, min, max, g) => { const a = field(base + '.0', arr, 0, l1, 'int', min, max, { g }), b = field(base + '.1', arr, 1, l2, 'int', min, max, { g }); pair(a, b); return [a, b] }
 
   /* ---- зоны и монстры ---- */
@@ -41,7 +49,7 @@ function build() {
     ent(zk, 'zone', 'monsters', Z.n, Z.e, 'Зоны', [field(`zones.${zk}.lvl`, Z, 'lvl', 'Мин. уровень', 'int', 1, 200)], { desc: Z.d, gather, mons: Z.mons.map(m => m.id) })
     for (const m of Z.mons) {
       const p = 'monsters.' + m.id
-      const fl = [field(p + '.hp', m, 'hp', 'Здоровье', 'int', 1, 1e7, { g: 'Бой' }), ...rng(p + '.atk', m.atk, 'Урон от', 'Урон до', 0, 1e6, 'Бой'), field(p + '.xp', m, 'xp', 'Опыт', 'int', 0, 1e7, { g: 'Награда' }), ...rng(p + '.gold', m.gold, 'Золото от', 'Золото до', 0, 1e7, 'Награда')]
+      const fl = [...elemFields(p, m), field(p + '.hp', m, 'hp', 'Здоровье', 'int', 1, 1e7, { g: 'Бой' }), ...rng(p + '.atk', m.atk, 'Урон от', 'Урон до', 0, 1e6, 'Бой'), field(p + '.xp', m, 'xp', 'Опыт', 'int', 0, 1e7, { g: 'Награда' }), ...rng(p + '.gold', m.gold, 'Золото от', 'Золото до', 0, 1e7, 'Награда')]
       ent(m.id, 'monster', 'monsters', m.n, m.e, Z.n, fl, { zone: zk, drops: lootRows(p + '.loot', m.loot), gearDrops: gearRows(p + '.gear', GEAR_DROPS[m.id]) })
     }
   }
@@ -49,7 +57,7 @@ function build() {
   const MECH = { every: ['Каждые N ходов', 'int', 1, 50], mult: ['Множитель', 'num', 1, 20], pct: ['Процент', 'num', 0, 100], v: ['Величина', 'int', 1, 1e6], below: ['Порог здоровья, %', 'num', 1, 100] }
   for (const [id, B] of [...Object.entries(BOSSES), ['winter_king', WBOSS]]) {
     const p = 'bosses.' + id
-    const fl = [field(p + '.hp', B, 'hp', 'Здоровье', 'int', 1, 1e7, { g: 'Бой' }), ...rng(p + '.atk', B.atk, 'Урон от', 'Урон до', 0, 1e6, 'Бой'), field(p + '.xp', B, 'xp', 'Опыт', 'int', 0, 1e7, { g: 'Награда' }),
+    const fl = [...elemFields(p, B), field(p + '.hp', B, 'hp', 'Здоровье', 'int', 1, 1e7, { g: 'Бой' }), ...rng(p + '.atk', B.atk, 'Урон от', 'Урон до', 0, 1e6, 'Бой'), field(p + '.xp', B, 'xp', 'Опыт', 'int', 0, 1e7, { g: 'Награда' }),
       ...rng(p + '.gold', B.gold, 'Золото от', 'Золото до', 0, 1e7, 'Награда'), ...rng(p + '.gems', B.gems, 'Алмазы от', 'Алмазы до', 0, 1e4, 'Награда')]
     const MN = { charge: 'Зарядка', heal: 'Самолечение', mirror: 'Зеркало', armor: 'Барьер', enrage: 'Ярость', drain: 'Кража жизни', rebirth: 'Воскрешение', freezeImmune: 'Иммунитет к заморозке' }
     for (const m of B.mech) for (const [k, spec] of Object.entries(MECH)) if (typeof m[k] === 'number') fl.push(field(`${p}.mech.${m.t}.${k}`, m, k, (MN[m.t] || m.t) + ': ' + spec[0].toLowerCase(), spec[1], spec[2], spec[3], { g: 'Механики' }))
@@ -98,6 +106,12 @@ function build() {
     const p = 'arenashop.' + id
     ent(id, 'shop', 'shops', (RECIPES[o.item] || MATS[o.item] || { n: o.item }).n + ' ×' + o.qty, (RECIPES[o.item] || MATS[o.item] || {}).e || '🎟️', 'Магазин арены', [field(p + '.tok', o, 'tok', 'Цена, жетоны', 'int', 0, 1e6), field(p + '.qty', o, 'qty', 'Количество', 'int', 1, 999)])
   }
+  ent('elem_rules', 'rules', 'shops', 'Стихии, статусы и комбо в бою', '🔥', 'Бой', [
+    field('elem.wetShock', ELEM, 'wetShock', 'Комбо «мокрый + молния»: множитель урона', 'num', 1, 10, { g: 'Комбо' }), field('elem.shatter', ELEM, 'shatter', 'Комбо «разбивание льда»: прибавка урона, %', 'pct', 0, 1000, { g: 'Комбо' }),
+    field('elem.spores', ELEM, 'spores', 'Комбо «взрыв спор»: прибавка урона, %', 'pct', 0, 1000, { g: 'Комбо' }), field('elem.melt', ELEM, 'melt', 'Комбо «таяние»: прибавка урона, %', 'pct', 0, 1000, { g: 'Комбо' }),
+    field('elem.shockSkip', ELEM, 'shockSkip', 'Шок: шанс, что враг пропустит ход, %', 'pct', 0, 100, { g: 'Статусы' }), field('elem.shockTurns', ELEM, 'shockTurns', 'Шок от комбо: ходов', 'int', 1, 10, { g: 'Статусы' }),
+    field('elem.poisonMax', ELEM, 'poisonMax', 'Яд: предел стаков', 'int', 1, 20, { g: 'Статусы' }), field('elem.heroDot', ELEM, 'heroDot', 'Горение/яд героя: доля среднего удара врага, %', 'pct', 0, 500, { g: 'Статусы' }),
+    field('elem.heroFreeze', ELEM, 'heroFreeze', 'Заморозка героя: потеря урона, %', 'pct', 0, 95, { g: 'Статусы' }), field('elem.heroWetShock', ELEM, 'heroWetShock', 'Мокрый герой + шок: множитель урона врага', 'num', 1, 10, { g: 'Статусы' })])
   /* ---- Башня: правила, награды и магазин монет ---- */
   const TWG = 'Башня'
   ent('tower_rules', 'rules', 'shops', 'Башня: забеги, рост врагов и награды', '🗼', TWG, [
