@@ -2,12 +2,21 @@
 import { gearCap } from '../engine/engine'
 import { computed } from 'vue'
 import { useGame } from '../store'
-import { SLOTS, STAT, RARITY, EQUIP, GEAR_MAX_UP, ITEMS, gearStats, upCost, gearValue } from '../data'
+import { SLOTS, STAT, RARITY, EQUIP, GEAR_MAX_UP, ITEMS, gearStats, gearBase, upCost, gearValue, qOf, modsOf, modValue, qualName, qualColor } from '../data'
 const g = useGame(), S = g.S
 const cap = computed(() => gearCap(g.S))
 const T = computed(() => g.gearTotals)
 const line = inst => Object.entries(gearStats(inst)).map(([k, v]) => STAT[k].e + '+' + v + STAT[k].s).join(' ')
-const col = inst => RARITY[EQUIP[inst.id].rarity].c
+const col = inst => qualColor(inst)
+const modLine = inst => modsOf(inst).map(([k, v]) => STAT[k].e + '+' + modValue(inst, v) + STAT[k].s + ' ' + STAT[k].n)
+const baseLine = inst => Object.entries(gearBase(inst)).map(([k, v]) => STAT[k].e + '+' + v + STAT[k].s).join(' ')
+// сравнение с надетым в том же слоте: [{k, d}]
+const diff = inst => {
+  const cur = S.equip[EQUIP[inst.id].slot]; if (!cur || cur === inst) return []
+  const a = gearStats(inst), b = gearStats(cur), o = []
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = (a[k] || 0) - (b[k] || 0); if (d) o.push({ k, d }) }
+  return o
+}
 const title = inst => EQUIP[inst.id].n + (inst.up ? ' +' + inst.up : '')
 const cost = inst => upCost(inst)
 const matOf = inst => Object.entries(cost(inst).mat)[0]
@@ -41,8 +50,11 @@ const sell = i => { g.act('sellGear', i); sel.value = null }
   <div v-if="cur" class="card" :style="{ borderColor: col(cur.inst) }">
     <div class="row"><GI :n="'gear-' + cur.inst.id" :s="48" :fb="EQUIP[cur.inst.id].e" />
       <div class="col"><b :style="{ color: col(cur.inst) }">{{ title(cur.inst) }}</b>
-        <div class="mut">{{ RARITY[EQUIP[cur.inst.id].rarity].n }} · {{ SLOTS[EQUIP[cur.inst.id].slot].n }} · ур. {{ EQUIP[cur.inst.id].lvl }}</div>
-        <div>{{ line(cur.inst) }}</div></div></div>
+        <div class="mut"><span :style="{ color: col(cur.inst) }">{{ qualName(cur.inst) }}</span> · {{ SLOTS[EQUIP[cur.inst.id].slot].n }} · ур. {{ EQUIP[cur.inst.id].lvl }}</div>
+        <div>{{ baseLine(cur.inst) }}</div>
+        <div v-for="(t, i) in modLine(cur.inst)" :key="i" class="gst" :style="{ color: col(cur.inst) }">◆ {{ t }}</div></div></div>
+    <div v-if="!cur.eq && diff(cur.inst).length" class="mut" style="margin:4px 0">Сравнение с надетым:
+      <span v-for="x in diff(cur.inst)" :key="x.k" :style="{ color: x.d > 0 ? '#5fd08a' : '#ff6b6b', marginRight: '8px' }">{{ STAT[x.k].e }}{{ x.d > 0 ? '+' : '' }}{{ x.d }}{{ STAT[x.k].s }}</span></div>
     <div v-if="cur.inst.up < GEAR_MAX_UP" class="mut" style="margin:6px 0">Улучшение до +{{ cur.inst.up + 1 }}: {{ cost(cur.inst).gold }} <Icon name="pouch" :size="14" /> + <GI :n="matOf(cur.inst)[0]" :s="18" :fb="ITEMS[matOf(cur.inst)[0]].e" />{{ g.have(matOf(cur.inst)[0]) }}/{{ matOf(cur.inst)[1] }}</div>
     <div v-else class="mut" style="margin:6px 0">Максимальное улучшение</div>
     <div class="row">
@@ -54,10 +66,10 @@ const sell = i => { g.act('sellGear', i); sel.value = null }
     <div v-if="!cur.eq && lock(cur.inst)" class="mut" style="margin-top:4px">Нужен уровень героя {{ EQUIP[cur.inst.id].lvl }}</div>
   </div>
   <div class="card"><h3>Сумка ({{ S.gear.length }}/{{ cap }})</h3>
-    <div v-for="(it, i) in S.gear" :key="i" class="item" :class="{ lock: lock(it) }" @click="sel = 'b:' + i">
+    <div v-for="(it, i) in S.gear" :key="i" class="item" :class="{ lock: lock(it) }" :style="qOf(it) ? { borderLeft: '3px solid ' + col(it) } : null" @click="sel = 'b:' + i">
       <GI :n="'gear-' + it.id" :s="34" :fb="EQUIP[it.id].e" />
       <div class="col"><span :style="{ color: col(it) }">{{ title(it) }}</span><div class="gst">{{ line(it) }}</div></div>
-      <span class="tag">{{ lock(it) ? '🔒 ' : '' }}ур. {{ EQUIP[it.id].lvl }}</span>
+      <span v-if="qOf(it)" class="tag" :style="{ color: col(it) }">{{ qualName(it) }}</span><span class="tag">{{ lock(it) ? '🔒 ' : '' }}ур. {{ EQUIP[it.id].lvl }}</span>
     </div>
     <div v-if="!S.gear.length" class="mut">Пусто. Снаряжение создаётся в «Ремесло → Снаряжение» и изредка выпадает с монстров.</div>
   </div>

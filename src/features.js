@@ -5,7 +5,7 @@ export const FEATURES = {
 }
 // действие движка -> функция, без которой оно отклоняется
 export const ACTION_FEATURE = {
-  craftGear: 'gear', equip: 'gear', unequip: 'gear', upgradeGear: 'gear', sellGear: 'gear',
+  craftGear: 'gear', equip: 'gear', unequip: 'gear', upgradeGear: 'gear', reforgeGear: 'gear', enchantGear: 'gear', sellGear: 'gear',
   arenaFind: 'arena', arenaFight: 'arena', arenaBuy: 'arena',
   buyGem: 'gemshop', gemsToGold: 'gemshop',
   click: 'clicker', clickBuy: 'clicker',

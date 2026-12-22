@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useGame } from '../store'
-import { ITEMS, EQUIP, ZONES, COS_TITLES, WZONE } from '../data'
+import { ITEMS, EQUIP, ZONES, COS_TITLES, WZONE, QUAL } from '../data'
 import Icon from './Icon.vue'
 import Rich from './Rich.vue'
 const g = useGame()
@@ -33,7 +33,7 @@ const toPick = () => { g.act('closeFight'); g.subs.hunt = 'tower'; g.subs.tower 
         <div v-if="L.gems" class="li"><Icon name="diamond" :size="40" /><b>+{{ L.gems }}</b><span class="mut">алмазы</span></div>
         <div v-if="ttl" class="li"><span style="font-size:34px;line-height:40px">🏷️</span><b>{{ ttl }}</b><span class="mut">новый титул</span></div>
         <div v-for="[id, n] in items" :key="id" class="li"><GI :n="id" :s="40" :fb="ITEMS[id] ? ITEMS[id].e : '📦'" /><b>×{{ n }}</b><span class="mut">{{ ITEMS[id] ? ITEMS[id].n : id }}</span></div>
-        <div v-for="(x, i) in gear" :key="'g' + i" class="li"><GI :n="'gear-' + x.id" :s="40" :fb="EQUIP[x.id].e" /><b>{{ EQUIP[x.id].n }}</b><span class="mut">{{ x.sold ? 'сумка полна: +' + x.sold + ' 🪙' : 'снаряжение' }}</span></div>
+        <div v-for="(x, i) in gear" :key="'g' + i" class="li"><GI :n="'gear-' + x.id" :s="40" :fb="EQUIP[x.id].e" /><b :style="x.q ? { color: QUAL[x.q].c } : null">{{ x.q ? QUAL[x.q].n + ' ' : '' }}{{ EQUIP[x.id].n }}</b><span class="mut">{{ x.sold ? 'сумка полна: +' + x.sold + ' 🪙' : 'снаряжение' }}</span></div>
       </div>
       <div v-else-if="f.over === 'win'" class="mut" style="margin-bottom:10px">Добычи нет</div>
       <div v-if="L.lost" class="mut" style="margin-bottom:10px"><Icon name="pouch" :size="20" style="vertical-align:-5px" /> Потеряно: <b>{{ L.lost }}</b></div>

@@ -1,5 +1,5 @@
 // Альманах: справочник «где взять». Всё строится из данных игры (data.js), ничего не дублируем вручную.
-import { WZONE, WBOSS, WINTER, WSHOP, HERBS, MATS, RECIPES, EQUIP, ZONES, GEAR_DROPS, ARENA_SHOP, ARENA, SLOTS, RARITY, GEM_SHOP, CLICKER_SHOP, ITEMS, BOSSES, BOSS_LVL, BOSS_IDS, TW, TOWER_SHOP } from './data.js'
+import { WZONE, WBOSS, WINTER, WSHOP, HERBS, MATS, RECIPES, EQUIP, ZONES, GEAR_DROPS, ARENA_SHOP, ARENA, SLOTS, RARITY, GEM_SHOP, CLICKER_SHOP, ITEMS, BOSSES, BOSS_LVL, BOSS_IDS, TW, TOWER_SHOP, QR, QUAL } from './data.js'
 import { elText } from './elements.js'
 
 export const CATS = [['herb', 'Травы', 'herb'], ['mat', 'Материалы', 'inventory'], ['brew', 'Зелья и свитки', 'potions'], ['gear', 'Снаряжение', 'smithing']]
@@ -95,6 +95,12 @@ const gemRows = id => Object.entries(GEM_SHOP).filter(([, o]) => o.g.items && o.
 const clickerRows = id => Object.entries(CLICKER_SHOP).filter(([, o]) => o.g.items && o.g.items[id]).map(([k, o]) => ({ ic: 'crystal', fb: '🔮', text: 'Магазин кликера (бывает не каждую неделю): ×' + o.g.items[id] + ' за ' + o.sh + ' осколков', lock: null, t: { tab: 'clicker', sel: 'crystal', text: 'тапайте и смотрите магазин недели' } }))
 const auction = name => ({ ic: 'ui-auction', fb: '🔨', text: 'Покупается на аукционе у других игроков', lock: null, t: { tab: 'market', subs: { market: 'auc' }, sel: 'auction', text: 'ищите «' + name + '» среди торгов' } })
 
+// шансы редкости экземпляра по источнику (в процентах)
+const SRC_N = { craft: 'Крафт (растёт с мастерством)', drop: 'Дроп с монстров', boss: 'Босс', arena: 'Магазин арены', tower: 'Магазин башни', clicker: 'Магазин кликера' }
+export function rarityNote(src) {
+  const w = QR.w[src] || QR.w.drop, t = w.reduce((a, b) => a + b, 0) || 1
+  return 'Редкость (' + SRC_N[src] + '): ' + w.map((x, i) => x > 0 ? QUAL[i].n.toLowerCase() + ' ' + (Math.round(x / t * 1000) / 10) + '%' : '').filter(Boolean).join(', ')
+}
 export function sources(g, e) {
   const S = g.S, id = e.id, rows = []
   if (e.cat === 'herb') {
@@ -130,8 +136,8 @@ export function uses(e) {
     for (const it of Object.values(EQUIP)) if (!it.arena && !it.clicker && !it.boss && !it.tower && it.mat[e.id]) out.push(it.n)
   } else if (e.cat === 'gear' || e.cat === 'brew') {
     const src = e.cat === 'gear' ? EQUIP[e.id].mat : RECIPES[e.id].ing
-    if (e.cat === 'gear' && (EQUIP[e.id].arena || EQUIP[e.id].clicker || EQUIP[e.id].boss || EQUIP[e.id].tower)) return ''
-    return 'Нужно: ' + Object.entries(src).map(([i, n]) => ((HERBS[i] || MATS[i]).n) + ' ×' + n).join(', ')
+    if (e.cat === 'gear' && (EQUIP[e.id].arena || EQUIP[e.id].clicker || EQUIP[e.id].boss || EQUIP[e.id].tower)) return rarityNote(EQUIP[e.id].arena ? 'arena' : EQUIP[e.id].boss ? 'boss' : EQUIP[e.id].tower ? 'tower' : 'clicker')
+    return 'Нужно: ' + Object.entries(src).map(([i, n]) => ((HERBS[i] || MATS[i]).n) + ' ×' + n).join(', ') + (e.cat === 'gear' ? '. ' + rarityNote('craft') : '')
   }
   return out.length ? 'Нужно для: ' + out.slice(0, 8).join(', ') + (out.length > 8 ? ' и ещё ' + (out.length - 8) : '') : ''
 }

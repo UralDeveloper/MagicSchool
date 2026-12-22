@@ -147,7 +147,10 @@ export const STAT = {
   mp: { n: 'Мана', s: '', e: '🔷' },
   def: { n: 'Защита', s: '', e: '🛡️' },
   dodge: { n: 'Уворот', s: '%', e: '💨' },
-  crit: { n: 'Крит', s: '%', e: '💥' }
+  crit: { n: 'Крит', s: '%', e: '💥' },
+  ed_fire: { n: 'Урон огнём', s: '%', e: '🔥' }, ed_ice: { n: 'Урон льдом', s: '%', e: '❄️' }, ed_lightning: { n: 'Урон молнией', s: '%', e: '⚡' }, ed_nature: { n: 'Урон природой', s: '%', e: '🌿' }, ed_light: { n: 'Урон светом', s: '%', e: '✨' },
+  sc_burn: { n: 'Шанс поджога', s: '%', e: '🔥' }, sc_poison: { n: 'Шанс яда', s: '%', e: '☠️' }, sc_shock: { n: 'Шанс шока', s: '%', e: '⚡' }, sc_wet: { n: 'Шанс намочить', s: '%', e: '💧' },
+  er_fire: { n: 'Стойкость к огню', s: '%', e: '🛡️' }, er_ice: { n: 'Стойкость ко льду', s: '%', e: '🧊' }, er_lightning: { n: 'Стойкость к молнии', s: '%', e: '🔰' }, er_nature: { n: 'Стойкость к яду', s: '%', e: '🍃' }
 }
 export const RARITY = {
   common: { n: 'Обычный', m: 1, c: '#c9c3d6' },
@@ -197,12 +200,72 @@ export const GEAR_DROPS = {
   ele: [['amu_ember', .04], ['ring_ember', .03]], drake: [['robe_scale', .04], ['staff_scale', .03], ['ring_scale', .03]],
   wraith: [['robe_star', .02], ['ring_star', .02]], sgolem: [['staff_star', .02], ['amu_star', .02]]
 }
-// статы экземпляра {id, up}: база × редкость × (1 + 12% за уровень улучшения)
+// качество экземпляра: q = 0..4 (нет поля = обычное), случайные моды m = [[ключ, значение]]
+export const QUAL = [
+  { id: 'common', n: 'Обычное', c: '#c9c3d6' }, { id: 'uncommon', n: 'Необычное', c: '#5fd08a' }, { id: 'rare', n: 'Редкое', c: '#5aa9ff' },
+  { id: 'epic', n: 'Эпическое', c: '#b46bff' }, { id: 'legendary', n: 'Легендарное', c: '#ffb23a' }
+]
+// настройки качества (всё в tuning): w — веса шанса по источнику (обычное..легендарное), mods — число модов при создании, maxMods — предел с зачарованием,
+// price — множитель цены продажи, qv — множитель значений модов; mastK — рост веса высоких качеств за уровень мастерства (крафт); lvlK — рост значений с уровнем предмета
+export const QR = {
+  w: { craft: [60, 28, 9, 2.5, 0.5], drop: [70, 22, 6, 1.6, 0.4], boss: [0, 0, 60, 30, 10], arena: [0, 0, 70, 24, 6], tower: [0, 0, 65, 28, 7], clicker: [0, 0, 75, 20, 5], event: [0, 0, 70, 24, 6] },
+  mods: [0, 1, 2, 3, 4], maxMods: [1, 2, 3, 4, 5], price: [1, 1.15, 1.4, 1.9, 2.8], qv: [1, 1, 1.1, 1.2, 1.35],
+  mastK: 0.06, lvlK: 0.07, vmin: 0.75, vmax: 1.25,
+  reforgeGold: 0.25, reforgeMat: 1, pinK: 1.5, enchGold: 0.4, enchMat: 1
+}
+// пул модов: база значения на 1 уровне предмета
+export const MODP = {
+  sp: 2, hp: 8, mp: 6, def: 1.5, dodge: 1, crit: 1,
+  ed_fire: 5, ed_ice: 5, ed_lightning: 5, ed_nature: 5, ed_light: 5,
+  sc_burn: 6, sc_poison: 6, sc_shock: 6, sc_wet: 6,
+  er_fire: 6, er_ice: 6, er_lightning: 6, er_nature: 6
+}
+export const MOD_KEYS = Object.keys(MODP)
+export const MOD_MAX = 6
+export const qOf = inst => (inst && Number.isInteger(inst.q) && inst.q > 0 ? Math.min(4, inst.q) : 0)
+export const modsOf = inst => (inst && Array.isArray(inst.m) ? inst.m : [])
+export const qualName = inst => QUAL[qOf(inst)].n
+export const qualColor = inst => QUAL[qOf(inst)].c
+// какое качество выпадает: src — источник, mastery — мастерство крафта (только для крафта); rng() -> [0,1)
+export function rollQuality(rng, src, mastery = 1) {
+  const w = (QR.w[src] || QR.w.drop).map((x, i) => i > 0 && src === 'craft' ? x * (1 + QR.mastK * Math.max(0, mastery - 1)) : x)
+  const t = w.reduce((a, b) => a + b, 0); if (t <= 0) return 0
+  let r = rng() * t; for (let i = 0; i < w.length; i++) { if (r < w[i]) return i; r -= w[i] }
+  return w.length - 1
+}
+// один мод: не из занятых ключей
+export function rollMod(rng, it, q, taken = []) {
+  const pool = MOD_KEYS.filter(k => !taken.includes(k)); if (!pool.length) return null
+  const k = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))]
+  const v = MODP[k] * (1 + QR.lvlK * (it.lvl - 1)) * QR.qv[q] * (QR.vmin + rng() * (QR.vmax - QR.vmin))
+  return [k, Math.max(1, Math.round(v))]
+}
+export function rollMods(rng, it, q, keep = []) {
+  const m = keep.map(x => [x[0], x[1]]), n = Math.max(QR.mods[q], m.length)
+  while (m.length < n) { const x = rollMod(rng, it, q, m.map(y => y[0])); if (!x) break; m.push(x) }
+  return m
+}
+// новый экземпляр с качеством и модами
+export function newGearInst(rng, id, src, mastery = 1) {
+  const it = EQUIP[id], q = rollQuality(rng, src, mastery), inst = { id, up: 0 }
+  if (q > 0) { inst.q = q; const m = rollMods(rng, it, q); if (m.length) inst.m = m }
+  return inst
+}
+// статы экземпляра {id, up, q, m}: база × редкость предмета × (1 + 12% за уровень улучшения) + моды (тоже растут с улучшением)
 export function gearStats(inst) {
+  const it = EQUIP[inst.id], out = {}, up = 1 + 0.12 * inst.up, m = RARITY[it.rarity].m * up
+  for (const [k, v] of Object.entries(it.st)) out[k] = Math.max(1, Math.round(v * m))
+  for (const [k, v] of modsOf(inst)) out[k] = (out[k] || 0) + Math.max(1, Math.round(v * up))
+  return out
+}
+// только базовые статы (без модов)
+export function gearBase(inst) {
   const it = EQUIP[inst.id], out = {}, m = RARITY[it.rarity].m * (1 + 0.12 * inst.up)
   for (const [k, v] of Object.entries(it.st)) out[k] = Math.max(1, Math.round(v * m))
   return out
 }
+// действующее значение одного мода
+export const modValue = (inst, v) => Math.max(1, Math.round(v * (1 + 0.12 * inst.up)))
 // золото и материалы на следующее улучшение (up -> up+1)
 export function upCost(inst) {
   const it = EQUIP[inst.id], [k, n] = Object.entries(it.mat)[0], t = inst.up + 1
@@ -211,8 +274,19 @@ export function upCost(inst) {
 export function gearValue(inst) {
   const it = EQUIP[inst.id]
   let v = it.gold; for (const [k, n] of Object.entries(it.mat)) v += MATS[k].base * n
-  return Math.round(v * 0.45 * (1 + 0.4 * inst.up))
+  return Math.round(v * 0.45 * (1 + 0.4 * inst.up) * QR.price[qOf(inst)])
 }
+// перековка: золото и материал; pin — закреплён один мод (дороже)
+export function reforgeCost(inst, pin = false) {
+  const it = EQUIP[inst.id], q = qOf(inst), n = Math.max(1, Math.ceil(Object.values(it.mat)[0] / 2))
+  return { gold: Math.round(it.gold * QR.reforgeGold * (1 + q) * (pin ? QR.pinK : 1)), mat: { crystal: Math.max(1, Math.round(n * QR.reforgeMat * (1 + q / 2))) } }
+}
+// зачарование: +1 мод, до maxMods[q]
+export function enchantCost(inst) {
+  const it = EQUIP[inst.id], k = modsOf(inst).length + 1
+  return { gold: Math.round(it.gold * QR.enchGold * k), mat: { dust: Math.max(1, Math.round(QR.enchMat * k)) } }
+}
+export const canEnchant = inst => modsOf(inst).length < QR.maxMods[qOf(inst)] && modsOf(inst).length < MOD_MAX
 
 /* ---------- арена (PvP) ---------- */
 // lvl — доступ; tk/tkMs — билеты и их восстановление; day — боёв в сутки с одним соперником; K — шаг рейтинга; weak — разница, с которой победа не даёт кубков

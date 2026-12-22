@@ -2,7 +2,7 @@
 // Правки задаются путями вида 'monsters.wolf.hp' и применяются мутацией объектов data.js; значения по умолчанию снимаются один раз
 // при первом обращении (до любых правок), поэтому параметр или всё можно сбросить. Шансы в API/настройках — в процентах (0–100),
 // в коде данных остаются долями (0.7). Пустые настройки = баланс идентичен коду.
-import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP, TW, TOWER_SHOP, ELEM } from './data.js'
+import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP, TW, TOWER_SHOP, ELEM, QR, QUAL } from './data.js'
 import { STEPS } from './guide.js'
 
 export class TuningError extends Error {}
@@ -105,6 +105,19 @@ function build() {
   for (const [id, o] of Object.entries(ARENA_SHOP)) {
     const p = 'arenashop.' + id
     ent(id, 'shop', 'shops', (RECIPES[o.item] || MATS[o.item] || { n: o.item }).n + ' ×' + o.qty, (RECIPES[o.item] || MATS[o.item] || {}).e || '🎟️', 'Магазин арены', [field(p + '.tok', o, 'tok', 'Цена, жетоны', 'int', 0, 1e6), field(p + '.qty', o, 'qty', 'Количество', 'int', 1, 999)])
+  }
+  /* ---- качество и редкость экземпляров снаряжения ---- */
+  {
+    const QN = QUAL.map(x => x.n.toLowerCase()), SRC = { craft: 'Крафт', drop: 'Дроп с монстров', boss: 'Боссы', arena: 'Магазин арены', tower: 'Магазин башни', clicker: 'Магазин кликера и алмазов', event: 'Событие' }, fl = []
+    for (const [src, arr] of Object.entries(QR.w)) arr.forEach((_, i) => fl.push(field(`rarity.w.${src}.${i}`, arr, i, `Вес «${QN[i]}»: ${SRC[src] || src}`, 'num', 0, 1e4, { g: 'Шансы: ' + (SRC[src] || src) })))
+    QUAL.forEach((q, i) => fl.push(field('rarity.mods.' + i, QR.mods, i, `Модов при создании: ${QN[i]}`, 'int', 0, 6, { g: 'Моды' }), field('rarity.maxMods.' + i, QR.maxMods, i, `Предел модов с зачарованием: ${QN[i]}`, 'int', 0, 6, { g: 'Моды' }),
+      field('rarity.price.' + i, QR.price, i, `Множитель цены продажи: ${QN[i]}`, 'num', 0.1, 100, { g: 'Экономика' }), field('rarity.qv.' + i, QR.qv, i, `Множитель значений модов: ${QN[i]}`, 'num', 0.1, 10, { g: 'Моды' })))
+    fl.push(field('rarity.mastK', QR, 'mastK', 'Крафт: рост веса высоких редкостей за уровень мастерства', 'num', 0, 10, { g: 'Шансы: Крафт' }), field('rarity.lvlK', QR, 'lvlK', 'Рост значений модов за уровень предмета', 'num', 0, 10, { g: 'Моды' }),
+      field('rarity.vmin', QR, 'vmin', 'Разброс значения мода: минимум', 'num', 0.1, 5, { g: 'Моды' }), field('rarity.vmax', QR, 'vmax', 'Разброс значения мода: максимум', 'num', 0.1, 5, { g: 'Моды' }),
+      field('rarity.reforgeGold', QR, 'reforgeGold', 'Перековка: доля цены крафта в золоте (× редкость)', 'num', 0, 100, { g: 'Перековка' }), field('rarity.reforgeMat', QR, 'reforgeMat', 'Перековка: множитель кристаллов', 'num', 0, 100, { g: 'Перековка' }),
+      field('rarity.pinK', QR, 'pinK', 'Перековка: наценка за закрепление мода', 'num', 1, 100, { g: 'Перековка' }), field('rarity.enchGold', QR, 'enchGold', 'Зачарование: доля цены крафта в золоте (× номер мода)', 'num', 0, 100, { g: 'Зачарование' }),
+      field('rarity.enchMat', QR, 'enchMat', 'Зачарование: множитель звёздной пыли', 'num', 0, 100, { g: 'Зачарование' }))
+    ent('rarity_rules', 'rules', 'shops', 'Качество и редкость предметов: шансы, моды, перековка', '💎', 'Снаряжение', fl)
   }
   ent('elem_rules', 'rules', 'shops', 'Стихии, статусы и комбо в бою', '🔥', 'Бой', [
     field('elem.wetShock', ELEM, 'wetShock', 'Комбо «мокрый + молния»: множитель урона', 'num', 1, 10, { g: 'Комбо' }), field('elem.shatter', ELEM, 'shatter', 'Комбо «разбивание льда»: прибавка урона, %', 'pct', 0, 1000, { g: 'Комбо' }),
