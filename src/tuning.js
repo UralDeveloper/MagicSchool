@@ -6,6 +6,7 @@ import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHO
 import { ENC, ENC_NAMES } from './encounters.js'
 import { RAID, RAID_TH, RAID_PERS } from './raid.js'
 import { STEPS } from './guide.js'
+import { AC, AC_BONUS } from './ach.js'
 
 export class TuningError extends Error {}
 
@@ -149,6 +150,14 @@ function build() {
   ent('raid_rewards', 'rules', 'shops', 'Рейды: награды за пороги и по вкладу', '🏆', 'Рейды', [
     ...RAID_TH.flatMap(t => [field('raid.th' + t.p + '.gold', t, 'gold', 'Порог ' + t.p + '%: золото', 'int', 0, 1e7, { g: 'Порог ' + t.p + '%' }), field('raid.th' + t.p + '.gems', t, 'gems', 'Порог ' + t.p + '%: алмазы', 'int', 0, 1e5, { g: 'Порог ' + t.p + '%' })]),
     ...Object.entries(RAID_PERS).flatMap(([k, t]) => [field('raid.pers.' + k + '.gold', t, 'gold', t.n + ': золото', 'int', 0, 1e7, { g: t.n }), field('raid.pers.' + k + '.gems', t, 'gems', t.n + ': алмазы', 'int', 0, 1e5, { g: t.n })])])
+  /* ---- достижения и коллекции ---- */
+  ent('ach_rules', 'rules', 'shops', 'Достижения: награды за ступени, очки, коллекции', '🏅', 'Достижения', [
+    ...AC.tiers.flatMap((n, i) => [field('ach.gold.' + i, AC.gold, i, n + ': золото', 'int', 0, 1e7, { g: n }), field('ach.gems.' + i, AC.gems, i, n + ': алмазы', 'int', 0, 1e5, { g: n }), field('ach.pts.' + i, AC.pts, i, n + ': очки достижений', 'int', 0, 100, { g: n })]),
+    field('ach.half.gold', AC.half, 'gold', 'Коллекция 50%: золото', 'int', 0, 1e7, { g: 'Коллекции' }), field('ach.half.gems', AC.half, 'gems', 'Коллекция 50%: алмазы', 'int', 0, 1e5, { g: 'Коллекции' }),
+    field('ach.full.gold', AC.full, 'gold', 'Коллекция 100%: золото', 'int', 0, 1e7, { g: 'Коллекции' }), field('ach.full.gems', AC.full, 'gems', 'Коллекция 100%: алмазы', 'int', 0, 1e5, { g: 'Коллекции' }),
+    field('ach.cap', AC, 'cap', 'Предел бонуса каждого вида (золото, опыт, добыча), %', 'int', 0, 100, { g: 'Бонусы' }),
+    field('ach.weak', AC, 'weak', 'Бестиарий: убийств до слабости', 'int', 0, 1e4, { g: 'Бестиарий' }), field('ach.res', AC, 'res', 'Бестиарий: убийств до сопротивления', 'int', 0, 1e4, { g: 'Бестиарий' }),
+    ...AC_BONUS.map((b, i) => field('ach.bonus.' + i + '.pts', b, 'pts', 'Очков для бонуса ' + (i + 1) + ' (+' + b.v + '% ' + ({ gold: 'золото', xp: 'опыт', drop: 'добыча' })[b.k] + ')', 'int', 0, 1e4, { g: 'Бонусы' }))])
   const PG = 'Питомцы'
   ent('pets_rules', 'rules', 'shops', 'Питомцы: рост, инкубатор, скрещивание', '🐾', PG, [
     field('pets.lvl', PT, 'lvl', 'Мин. уровень героя', 'int', 1, 200, { g: 'Доступ' }), field('pets.maxLv', PT, 'maxLv', 'Предел уровня питомца', 'int', 1, 200, { g: 'Рост' }),

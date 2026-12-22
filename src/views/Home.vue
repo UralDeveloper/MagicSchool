@@ -7,6 +7,7 @@ import { Q_DONE } from '../quests.js'
 import { useQuestGroups } from '../questsView.js'
 import { CHANGELOG, VERSION } from '../changelog.js'
 import { dh, fmt } from '../utils'
+import { achReady } from '../ach'
 import Icon from '../components/Icon.vue'
 import Avatar from '../components/Avatar.vue'
 import GI from '../components/GI.vue'
@@ -48,6 +49,7 @@ const craftTxt = computed(() => {
   return a.length ? a.join(' · ') : 'Ничего не созрело'
 })
 const craftHot = computed(() => plotsReady.value + labReady.value + ordersReady.value > 0)
+const achN = computed(() => g.on('ach') ? achReady(S) : 0)
 const biz = computed(() => g.bizPending)
 const news = computed(() => CHANGELOG.filter(c => !c.feature || g.on(c.feature)).slice(0, 1))
 function go(tab, subs) { if (subs) for (const [k, v] of Object.entries(subs)) g.subs[k] = v; g.tab = tab }
@@ -76,6 +78,7 @@ function go(tab, subs) { if (subs) for (const [k, v] of Object.entries(subs)) g.
     <button v-if="g.on('clicker')" class="hcard" @click="g.tab = 'clicker'"><Icon name="crystal" :size="30" /><b>Кристалл</b><span><Icon name="energy" :size="13" /> {{ Math.floor(g.ckEnergy) }}</span><span class="mut">Осколки: {{ fmt(g.ckShards) }}</span></button>
     <button v-if="q" class="hcard" :class="{ hot: q.some(x => x.ready) }" @click="go('school')"><Icon name="quests" :size="30" /><b>Задания</b><span v-for="x in q" :key="x.title">{{ x.title }}: {{ x.n }}/{{ Q_DONE }}<template v-if="x.ready"> (+{{ x.ready }})</template></span></button>
     <button class="hcard" :class="{ hot: craftHot }" @click="go('craft', { craft: plotsReady ? 'garden' : labReady ? 'lab' : ordersReady ? 'orders' : 'garden' })"><Icon name="craft" :size="30" /><b>Ремесло</b><span>{{ craftTxt }}</span></button>
+    <button v-if="achN > 0" class="hcard hot" @click="g.tab = 'me'; g.modal = { type: 'ach' }"><Icon name="quests" :size="30" /><b>Достижения</b><span>Наград к получению: {{ achN }}</span></button>
     <button v-if="biz > 0" class="hcard hot" @click="g.tab = 'biz'"><Icon name="business" :size="30" /><b>Бизнес</b><span>Доход ждёт: {{ fmt(biz) }}</span></button>
     <button v-if="!dailyDone" class="hcard hot" @click="g.tab = 'me'"><Icon name="gift" :size="30" /><b>Бонус дня</b><span>Можно забрать</span><span class="mut">Серия: {{ S.streak }} дн.</span></button>
   </div>

@@ -6,6 +6,7 @@ import { ENC, EVENTS, RIDDLES, ZPOOL, BUFF_N, ST_N, encScale, encRng } from '../
 import { PT, PT_DROP, PET_SHOP, PETS, petNeed, petStat, petPower, eggMs, speedCost, breedCost } from '../data.js'
 import { RAID, RAID_TH, RAID_PERS, RAID_BOSSES, RAID_IDS, raidTier, raidMonster, raidHp, raidNext, raidDay } from '../raid.js'
 import { MODS, AFFIXES, modFx, pickMods, towerMonster, isBossFloor, isPickFloor, startMax, milestone, floorCoins } from '../tower.js'
+import { ACHS, AC, COLS, colEntries, colHas, colStage, colTaken, colReward, achTier, achTaken, achReward, achBonus, defaultAc } from '../ach.js'
 import { ACH, achRank, achGold, achGems, besList, BES_GOLD } from '../achievements.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
 import { Q_DONE, dailyList, weeklyList, dailyReward, dailyBonus, weeklyReward, weeklyBonus, dayOfQ, weekOfQ } from '../quests.js'
@@ -14,7 +15,7 @@ import { talentBonus, talBlock, talRank, talSpent, resetCost, facCost, facReadyA
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k)
 const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max
-let NOW = Date.now(), RNG = Math.random, OUT = null, ME = null, CTX = null, WRL = null
+let CS = null, NOW = Date.now(), RNG = Math.random, OUT = null, ME = null, CTX = null, WRL = null
 const rnd = (a, b) => a + Math.floor(RNG() * (b - a + 1))
 const uid = () => NOW.toString(36) + Math.floor(RNG() * 1e9).toString(36)
 
@@ -26,7 +27,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, nameN: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf(), enc: defaultEnc()
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf(), enc: defaultEnc(), ac: defaultAc()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -47,7 +48,7 @@ export function migrate(raw, now = Date.now()) {
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 200); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); S.ev = cleanEv(S.ev, now); cleanAch(S); S.dg = cleanDg(S, now)
-  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now); S.prof = cleanProf(raw && raw.prof, S); S.enc = cleanEnc(raw && raw.enc)
+  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now); S.prof = cleanProf(raw && raw.prof, S); S.enc = cleanEnc(raw && raw.enc); S.ac = cleanAc(raw && raw.ac, S)
   S.q = cleanQuests(raw && raw.q, S.stats, now)
   S.nameN = Number.isInteger(S.nameN) && S.nameN > 0 ? Math.min(S.nameN, 9999) : 0
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
@@ -83,7 +84,11 @@ const cleanInst = g => {
 const gearRef = (S, w) => typeof w === 'string' ? (has(SLOTS, w) ? S.equip[w] : null) : int(w, 0, S.gear.length - 1) ? S.gear[w] : null
 const QUALN = ['Обычный', 'Необычный', 'Редкий', 'Эпический', 'Легендарный']
 const mastery = S => Math.max(S.sk.spell.l, S.sk.potion.l, S.sk.herb.l)
-const newInst = (S, id, src) => newGearInst(RNG, id, src, src === 'craft' ? mastery(S) + profB(S, PSLOT[EQUIP[id].slot], 'rq') : 1)
+const newInst = (S, id, src) => {
+  const g = newGearInst(RNG, id, src, src === 'craft' ? mastery(S) + profB(S, PSLOT[EQUIP[id].slot], 'rq') : 1)
+  if (src === 'craft') { if (qOf(g) >= 2) acc(S, 'craftR'); if (qOf(g) >= 3) acc(S, 'craftE') }
+  return g
+}
 /* ---------- Башня: S.tower = {best, run, week, wbest, coins, claimed, runsToday, day} ---------- */
 export const defaultTower = now => ({ best: 0, run: null, week: weekOf(now), wbest: 0, coins: 0, claimed: [], runsToday: 0, day: Math.floor(now / 864e5) })
 function cleanTower(t, S, now) {
@@ -334,11 +339,11 @@ export const elKey = e => e === 'poison' || e === 'earth' ? 'nature' : e || ''
 export const ELN = { fire: 'огонь', ice: 'лёд', lightning: 'молния', nature: 'природа', light: 'свет' }
 // множитель стихии по монстру: +30% слабость, −30% сопротивление (проценты в m.el)
 export const elemMult = (m, el) => { const k = elKey(el); return k && m && m.el ? 1 + (m.el[k] || 0) / 100 : 1 }
-const combo = (f, txt) => { f.log.push('💥 Комбо: ' + txt); fx('crit', 'mon', 'Комбо: ' + txt); }
+const combo = (f, txt) => { acc(CS, 'combo'); f.log.push('💥 Комбо: ' + txt); fx('crit', 'mon', 'Комбо: ' + txt); }
 // стихия и комбо удара героя: el — стихия заклинания, пустая = физический удар посохом
 function elemMod(f, d, el) {
   const m = f.mon, k = elKey(el), pc = k && m.el ? m.el[k] || 0 : 0, st = f.st = f.st || {}
-  if (pc) { d = Math.round(d * (1 + pc / 100)); f.log.push(pc > 0 ? '🎯 Слабость: ' + ELN[k] + ' +' + pc + '%' : '🛡️ Сопротивление: ' + ELN[k] + ' ' + pc + '%'); fx('buff', 'mon', pc > 0 ? 'Слабость!' : 'Сопротивление') }
+  if (pc) { if (pc > 0) acc(CS, 'weak'); d = Math.round(d * (1 + pc / 100)); f.log.push(pc > 0 ? '🎯 Слабость: ' + ELN[k] + ' +' + pc + '%' : '🛡️ Сопротивление: ' + ELN[k] + ' ' + pc + '%'); fx('buff', 'mon', pc > 0 ? 'Слабость!' : 'Сопротивление') }
   const icy = f.frozen > 0 || st.crust > 0
   if (k === 'lightning' && st.wet > 0) { d = Math.round(d * ELEM.wetShock); st.wet = 0; st.shock = ELEM.shockTurns; combo(f, 'мокрый + молния ×' + ELEM.wetShock + ', шок') }
   else if (icy && (!el || el === 'earth')) { d = Math.round(d * (1 + ELEM.shatter)); f.frozen = 0; st.crust = 0; combo(f, 'разбивание льда +' + Math.round(ELEM.shatter * 100) + '%') }
@@ -349,7 +354,7 @@ function elemMod(f, d, el) {
 // наложение статуса на монстра заклинанием: sp.st = [вид, шанс, ходов]; dd — нанесённый урон
 function spellStatus(S, f, sp, dd) {
   const s = sp.st; if (!s || f.mon.cur <= 0 || RNG() >= s[1] + (gearTotals(S)['sc_' + s[0]] || 0) / 100) return
-  const st = f.st = f.st || {}, n = s[2]
+  const st = f.st = f.st || {}, n = s[2]; acc(S, 'stM')
   if (s[0] === 'burn') { const k = talentBonus(S).k; f.dots = f.dots || {}; f.dots.burn = { d: Math.max(1, Math.round(dd * 0.25)), n: n + (k.k_ash ? 1 : 0) }; f.log.push('🔥 Цель горит: ' + n + ' хода'); fx('buff', 'mon', '🔥') }
   else if (s[0] === 'poison') addPoison(f, Math.max(1, Math.round(dd * 0.25)), n)
   else if (s[0] === 'shock') { st.shock = n; f.log.push('⚡ ' + f.mon.n + ' поражён шоком'); fx('buff', 'mon', '⚡') }
@@ -372,7 +377,7 @@ function tickHero(S, f) {
 // удар монстра может наложить статус на героя (шанс и вид — m.st)
 function monStatus(S, f) {
   const m = f.mon, s = m.st; if (!s || RNG() >= s[1] * (1 - Math.min(75, (gearTotals(S)['er_' + ({ burn: 'fire', poison: 'nature', freeze: 'ice', wet: 'ice', shock: 'lightning' })[s[0]]] || 0) + petBonus(S).res) / 100)) return
-  const h = f.hs = f.hs || {}, avg = (m.atk[0] + m.atk[1]) / 2, d = Math.max(1, Math.round(avg * ELEM.heroDot)), n = s[2]
+  acc(S, 'stH'); const h = f.hs = f.hs || {}, avg = (m.atk[0] + m.atk[1]) / 2, d = Math.max(1, Math.round(avg * ELEM.heroDot)), n = s[2]
   if (s[0] === 'burn') { h.burn = { d, n }; f.log.push('🔥 ' + m.n + ' поджигает вас: ' + n + ' хода'); fx('buff', 'hero', '🔥') }
   else if (s[0] === 'poison') { const ex = h.poison, k = Math.min(ELEM.poisonMax, (ex ? ex.k : 0) + 1); h.poison = { d: ex ? (k > ex.k ? ex.d + d : ex.d) : d, n, k }; f.log.push('☠️ Вы отравлены (×' + k + ')'); fx('buff', 'hero', '☠️') }
   else if (s[0] === 'freeze') { h.freeze = n + 1; f.log.push('❄️ Вы замедлены холодом: ваш урон −' + Math.round(ELEM.heroFreeze * 100) + '%'); fx('buff', 'hero', '❄️') }
@@ -514,7 +519,7 @@ function startBoss(S, slot) {
 function winFight(S, f) {
   if (f.dg) return dgWin(S, f)
   if (f.tw) return twWin(S, f)
-  const m = f.mon, pb = petBonus(S), g0 = petGold(pb, rnd(m.gold[0], m.gold[1])), bg = encB(S, 'gold'), g = bg ? Math.max(0, Math.round(g0 * (1 + bg / 100))) : g0, got = [], rolls = S.luck ? 2 : 1, xp = Math.round(m.xp * (1 + talentBonus(S).xp + pb.xp / 100 + encB(S, 'xp') / 100)), loot = { gold: g, xp, items: {}, gear: [], lost: 0 }
+  const m = f.mon, pb = petBonusAll(S), g0 = petGold(pb, rnd(m.gold[0], m.gold[1])), bg = encB(S, 'gold'), g = bg ? Math.max(0, Math.round(g0 * (1 + bg / 100))) : g0, got = [], rolls = S.luck ? 2 : 1, xp = Math.round(m.xp * (1 + talentBonus(S).xp + pb.xp / 100 + encB(S, 'xp') / 100)), loot = { gold: g, xp, items: {}, gear: [], lost: 0 }
   for (let k = 0; k < rolls; k++) for (const [id, ch, a, b] of m.loot) if (RNG() < Math.min(1, (m.ev && id === 'relic' ? ch * WINTER.frost : ch) * (m.elite ? ENC.eliteLoot : 1)) * (1 + pb.drop / 100)) { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n); loot.items[id] = (loot.items[id] || 0) + n }
   for (const [id, ch] of (m.boss ? m.gear : GEAR_DROPS[m.id]) || []) if (RNG() < ch * (rolls)) {
     const inst = newInst(S, id, m.boss ? 'boss' : 'drop')
@@ -529,7 +534,7 @@ function winFight(S, f) {
   }
   if (m.ev) winterWin(S, m, loot, got)
   petEggDrop(S, m.ev ? (m.boss ? 'event' : 'hunt') : m.boss ? 'boss' : 'hunt', loot, got); petGain(S, xp)
-  S.luck = false; addGold(S, g); gainXp(S, xp); S.stats.wins++; if (!m.ev) { const bk = m.boss ? 'boss_' + m.id : m.id; S.bes[bk] = (S.bes[bk] || 0) + 1 }
+  S.luck = false; addGold(S, g); gainXp(S, xp); S.stats.wins++; acc(S, 'kills'); if (m.boss) acc(S, 'bossK'); if (m.elite) acc(S, 'elite'); if (!m.ev) { const bk = m.boss ? 'boss_' + m.id : m.id; S.bes[bk] = (S.bes[bk] || 0) + 1 }
   encTick(S)
   f.over = 'win'; f.loot = loot; f.reward = '+' + g + ' 🪙, +' + xp + ' опыта' + (got.length ? ', ' + got.join(' ') : '')
 }
@@ -777,10 +782,10 @@ const A = {
     if (S.name) return err('Герой уже создан')
     if (!has(FAC, fac) || typeof name !== 'string') return err('Неверные данные')
     const n = name.replace(/[\u0000-\u001f<>&"]/g, '').trim().slice(0, 16) || 'Волшебник'
-    Object.assign(S, newState(n, fac, NOW), { ach: S.ach || {}, bes: S.bes || {}, ev: S.ev || defaultEv(NOW) }); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
+    Object.assign(S, newState(n, fac, NOW), { ach: S.ach || {}, bes: S.bes || {}, ac: S.ac || defaultAc(), ev: S.ev || defaultEv(NOW) }); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
   },
   ackNews(S, W, id) { if (typeof id !== 'string') return err('Неверные данные'); S.guide.news = S.guide.news.filter(x => x !== id) },
-  reset(S) { const { ach, bes, ev } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW), { ach, bes, ev }) },
+  reset(S) { const { ach, bes, ev, ac } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW), { ach, bes, ev, ac }) },
   lesson(S, W, k, t) {
     if (!has(SK, k) || !has(LESSONS, t)) return err('Неверные данные')
     const c = LESSONS[t], l = S.sk[k].l, ck = k + '_' + t
@@ -1082,7 +1087,7 @@ const A = {
     const it = EQUIP[g.id], q = qOf(g), keep = hasPin ? [modsOf(g)[pin]] : [], cnt = modsOf(g).length
     const m = keep.map(x => [x[0], x[1]])
     while (m.length < cnt) { const x = rollMod(RNG, it, q, m.map(y => y[0])); if (!x) break; m.push(modUp(S, x)) }
-    S.gold -= c.gold; take(S, k, n); g.m = m; clampVitals(S); addProf(S, 'ench', PF.xp.reforge)
+    S.gold -= c.gold; take(S, k, n); g.m = m; clampVitals(S); addProf(S, 'ench', PF.xp.reforge); acc(S, 'mods')
     toast(it.e + ' ' + it.n + ': моды перекованы')
   },
   enchantGear(S, W, w) {
@@ -1092,7 +1097,7 @@ const A = {
     if (S.gold < c.gold) return err('Не хватает золота')
     if (have(S, k) < n) return err('Не хватает материалов')
     const it = EQUIP[g.id], added = rollMod(RNG, it, qOf(g), modsOf(g).map(y => y[0])); if (!added) return err('Нет подходящих модов')
-    S.gold -= c.gold; take(S, k, n); g.m = [...modsOf(g), modUp(S, added)]; clampVitals(S); addProf(S, 'ench', PF.xp.enchant)
+    S.gold -= c.gold; take(S, k, n); g.m = [...modsOf(g), modUp(S, added)]; clampVitals(S); addProf(S, 'ench', PF.xp.enchant); acc(S, 'mods')
     toast(it.e + ' ' + it.n + ': добавлен мод')
   },
   sellGear(S, W, i) {
@@ -1127,7 +1132,7 @@ const A = {
     const cups0 = R.cups; let dc = duelCups(cups0, opp.cups, win); if (opp.bot && dc > 0) { dc = Math.min(dc, Math.max(0, ARENA.botCups - (R.bc || 0))); R.bc = (R.bc || 0) + dc }
     const rw = duelRewards(R.cups, opp, win)
     R.cups = Math.max(0, R.cups + dc); R.best = Math.max(R.best, R.cups); win ? R.w++ : R.l++
-    addGold(S, rw.gold); S.arenaTokens += rw.tok; gainXp(S, rw.xp); S.stats.duels++; if (win) S.stats.wins++
+    addGold(S, rw.gold); S.arenaTokens += rw.tok; gainXp(S, rw.xp); S.stats.duels++; if (win) { S.stats.wins++; acc(S, 'arW') }
     winterDuel(S, win)
     const l0 = leagueIdx(cups0), l1 = leagueIdx(R.cups)
     fx('result', 'arena', { win, dc, cups: R.cups, gold: rw.gold, tok: rw.tok, xp: rw.xp, weak: rw.weak, used: me.used.length, league: l1, up: l1 > l0 ? 1 : l1 < l0 ? -1 : 0 })
@@ -1214,7 +1219,7 @@ const A = {
 
 // Выполнить действие игрока. ctx: { now, rng?, me, players(id)->S|null, touch(id) }
 export function act(S, W, name, args, ctx) {
-  NOW = ctx.now; RNG = ctx.rng || Math.random; ME = ctx.me; CTX = ctx; WRL = W
+  CS = S; NOW = ctx.now; RNG = ctx.rng || Math.random; ME = ctx.me; CTX = ctx; WRL = W
   OUT = { toasts: [], phases: [], failed: false }
   OUT.cur = { events: [], wait: 0 }; OUT.phases.push(OUT.cur)
   try {
@@ -1224,7 +1229,7 @@ export function act(S, W, name, args, ctx) {
       if (S.name) { regenAll(S, NOW); tickOrders(S, NOW, RNG) }
       A[name](S, W, ...args)
       questSync(S, NOW); winterSync(S, NOW)
-      checkGuide(S); checkAch(S)
+      checkGuide(S); checkAch(S); acSync(S)
       snapArena(S, W, ME)
     }
   } catch (e) { OUT.failed = true; OUT.toasts.push('Ошибка действия'); console.error('act', name, e) }
@@ -1439,10 +1444,10 @@ function twBegin(S) {
 }
 function twWin(S, f) {
   const m = f.mon, T = S.tower, R = T.run, N = f.tw.floor, boss = isBossFloor(N)
-  const pb = petBonus(S), g = petGold(pb, rnd(m.gold[0], m.gold[1])), xp = Math.round(m.xp * (1 + talentBonus(S).xp + pb.xp / 100)), loot = { gold: g, xp, items: {}, gear: [], lost: 0, floor: N }
+  const pb = petBonusAll(S), g = petGold(pb, rnd(m.gold[0], m.gold[1])), xp = Math.round(m.xp * (1 + talentBonus(S).xp + pb.xp / 100)), loot = { gold: g, xp, items: {}, gear: [], lost: 0, floor: N }
   const lk = TW.lootK * (boss ? 2 : 1)
   for (const [id, ch, a, b] of m.loot) if (RNG() < ch * lk * (1 + pb.drop / 100)) { const n = rnd(a, b); give(S, id, n); loot.items[id] = (loot.items[id] || 0) + n }
-  addGold(S, g); gainXp(S, xp); S.stats.wins++; petGain(S, xp); if (boss) petEggDrop(S, 'tower', loot)
+  addGold(S, g); gainXp(S, xp); S.stats.wins++; acc(S, 'kills'); acc(S, 'twK'); if (boss) acc(S, 'bossK'); petGain(S, xp); if (boss) petEggDrop(S, 'tower', loot)
   const tc = Math.max(1, Math.round(floorCoins(N) * (1 + f.tw.coin / 100))); R.pc += tc; loot.tc = tc
   if (N > T.best) {
     const ms = milestone(N)
@@ -1901,7 +1906,7 @@ Object.assign(A, {
     const P = S.pets; if (!int(i, 0, P.inc.length - 1)) return err('Нет такого яйца')
     const e = P.inc[i]; if (e.at > NOW) return err('Ещё не вылупилось')
     if (P.own.length >= PT.ownCap) return err('Слишком много питомцев')
-    P.inc.splice(i, 1); const s = petSpecies(e), p = { u: P.n++, s, lv: 1, xp: 0 }; P.own.push(p)
+    P.inc.splice(i, 1); const s = petSpecies(e), p = { u: P.n++, s, lv: 1, xp: 0 }; P.own.push(p); acc(S, 'hatch')
     if (!P.act.length) P.act.push(p.u)
     toast('🐣 Вылупился питомец: ' + PETS[s].e + ' ' + PETS[s].n)
   },
@@ -1955,7 +1960,7 @@ Object.assign(A, {
     S.gold -= c; let r = Math.max(ra, rb)
     if (r < 4 && RNG() < PT.up + (ra === rb ? PT.upSame : 0)) r++
     const el = PETS[(RNG() < 0.5 ? A1 : B1).s].el
-    P.own = P.own.filter(x => x.u !== a && x.u !== b); P.act = P.act.filter(x => x !== a && x !== b); P.eggs.push({ r, el }); toast('🥚 Получено яйцо: ' + ['обычное', 'необычное', 'редкое', 'эпическое', 'легендарное'][r])
+    P.own = P.own.filter(x => x.u !== a && x.u !== b); P.act = P.act.filter(x => x !== a && x !== b); P.eggs.push({ r, el }); acc(S, 'breed'); toast('🥚 Получено яйцо: ' + ['обычное', 'необычное', 'редкое', 'эпическое', 'легендарное'][r])
   }
 })
 
@@ -2322,7 +2327,7 @@ Object.assign(A, {
     const g = [], R = encRng(encKey(S, 'c' + ev.k + ':' + i)), t = ENC_OUT[ev.id](S, ev, i, R, g)
     if (t === false) return
     if (t === null) { E.ev = null; return }
-    encEnd(S, ev, t, g); clampVitals(S)
+    encEnd(S, ev, t, g); clampVitals(S); acc(S, 'enc')
   },
   // закрыть событие; z — сразу продолжить охоту в зоне
   encClose(S, W, z) {
@@ -2432,7 +2437,7 @@ function raidEnd(S, f) {
   const d = Math.max(0, Math.min(Math.floor(r.d), RAID.capFight)), R = WRL && WRL.raid
   f.loot = { gold: 0, xp: 0, items: {}, gear: [], lost: 0, rd: d }
   if (R && R.id === r.id && raidLive(WRL)) {
-    const rec = raidRec(R, ME, S); rec.d += d; R.dmg += d; R.v++
+    const rec = raidRec(R, ME, S); rec.d += d; R.dmg += d; R.v++; acc(S, 'rdD', d); acc(S, 'rdF')
     f.loot.rt = rec.d; f.reward = 'Нанесено урона: ' + d + '. Ваш вклад: ' + rec.d
   } else f.reward = 'Рейд уже завершился: урон не засчитан'
   if (S.hp <= 0) S.hp = Math.ceil(maxHp(S) * 0.3)
@@ -2474,3 +2479,76 @@ export function raidStop(W, ctx) {
   return raidSummary(W, ctx)
 }
 export function raidReset(W, ctx) { NOW = ctx.now; delete W.raid; return raidSummary(W, ctx) }
+
+/* ---------- Достижения и коллекции (данные — src/ach.js, числа — AC; tuning ach.*) ----------
+   S.ac = { c: счётчики, k: взятые ступени, n: объявленные ступени, it: получено хоть раз, cc/cn: рубежи коллекций }. Не сбрасывается новым героем.
+   Счётчики растут от действий (acc), коллекции и ступени пересчитываются после каждого действия (acSync); награды — вручную (achClaim/colClaim). */
+const AC_KEYS = ['kills', 'bossK', 'elite', 'combo', 'weak', 'stM', 'stH', 'twK', 'rdD', 'rdF', 'hatch', 'breed', 'craftR', 'craftE', 'mods', 'enc', 'arW']
+const acc = (S, k, n = 1) => { if (S && S.ac && n > 0) S.ac.c[k] = Math.min(1e12, (S.ac.c[k] || 0) + Math.floor(n)) }
+const achOn = () => !(CTX && CTX.ach === false)
+// бонусы питомцев плюс постоянные бонусы достижений и коллекций (золото, опыт, шанс добычи)
+function petBonusAll(S) {
+  const t = petBonus(S); if (!achOn()) return t
+  const b = achBonus(S); t.gold += b.gold; t.xp += b.xp; t.drop += b.drop
+  return t
+}
+const AC_IT = new Set(); for (const c of COLS) if (!['mon', 'bos', 'ttl'].includes(c.id)) for (const e of colEntries(c.id)) AC_IT.add(e.id)
+function cleanAc(r, S) {
+  const d = defaultAc(), had = r && typeof r === 'object'
+  if (!had) {   // старое сохранение: счётчики по уже накопленному
+    const bes = Object.entries(S.bes || {}), P = S.pets, gears = [...(S.gear || []), ...Object.values(S.equip || {})].filter(Boolean)
+    d.c.kills = bes.reduce((a, [, v]) => a + v, 0); d.c.bossK = bes.filter(([k]) => k.startsWith('boss_')).reduce((a, [, v]) => a + v, 0)
+    d.c.arW = (S.arena && S.arena.w) || 0; d.c.twK = (S.tower && S.tower.best) || 0; d.c.hatch = P ? P.own.length : 0
+    d.c.enc = (S.enc && Number.isInteger(S.enc.n) ? S.enc.n : 0); d.c.craftR = gears.filter(g => qOf(g) >= 2).length; d.c.craftE = gears.filter(g => qOf(g) >= 3).length
+    for (const k of Object.keys(d.c)) d.c[k] = num(d.c[k], 0, 1e12, 0)
+    return d
+  }
+  for (const k of AC_KEYS) d.c[k] = num(r.c && r.c[k], 0, 1e12, 0)
+  for (const a of ACHS) { const k = num(r.k && r.k[a.id], 0, 3, 0), n = num(r.n && r.n[a.id], 0, 3, 0); if (k) d.k[a.id] = k; if (n) d.n[a.id] = n }
+  for (const c of COLS) { const k = num(r.cc && r.cc[c.id], 0, 2, 0), n = num(r.cn && r.cn[c.id], 0, 2, 0); if (k) d.cc[c.id] = k; if (n) d.cn[c.id] = n }
+  if (r.it && typeof r.it === 'object') for (const k of Object.keys(r.it)) if (AC_IT.has(k) && r.it[k]) d.it[k] = 1
+  return d
+}
+// отметить полученное и объявить достигнутые ступени и рубежи (награды не выдаёт)
+function acSync(S) {
+  if (!S.name || !S.ac) return
+  const A = S.ac
+  for (const id of Object.keys(S.inv)) if (has(ITEMS, id)) A.it[id] = 1
+  for (const g of [...S.gear, ...Object.values(S.equip)]) if (g && has(EQUIP, g.id)) A.it['g' + qOf(g) + EQUIP[g.id].slot] = 1
+  if (S.pets) for (const p of S.pets.own) A.it['p_' + p.s] = 1
+  if (!achOn()) return
+  const msgs = []
+  for (const a of ACHS) { const r = achTier(S, a), had = A.n[a.id] || 0; for (let t = had; t < r; t++) msgs.push(a.e + ' ' + a.n + ': ' + AC.tiers[t]); if (r > had) A.n[a.id] = r }
+  for (const c of COLS) { const r = colStage(S, c), had = A.cn[c.id] || 0; for (let t = had; t < r; t++) msgs.push(c.e + ' Коллекция «' + c.n + '»: ' + (t ? 'собрана' : 'половина')); if (r > had) A.cn[c.id] = r }
+  if (msgs.length > 3) toast('🏅 Новых достижений: ' + msgs.length + '. Награды — в «Профиль → Достижения»')
+  else for (const t of msgs) toast('🏅 ' + t + '. Заберите награду в Профиле')
+}
+// выдача набора наград одним тостом; false — не хватило места под яйцо
+function acPay(S, rw, sum) {
+  S.gold += rw.gold || 0; S.gems += rw.gems || 0; sum.gold += rw.gold || 0; sum.gems += rw.gems || 0
+  if (rw.title && has(COS_TITLES, rw.title) && !S.titles.includes(rw.title)) { S.titles.push(rw.title); sum.titles++ }
+  if (rw.egg >= 0 && S.pets) { S.pets.eggs.push({ r: rw.egg, el: '' }); sum.eggs++ }
+}
+const acEggRoom = (S, rw, sum) => rw.egg < 0 || !S.pets || S.pets.eggs.length + sum.eggs < PT.eggCap
+const acSumTxt = sum => '🎁 Получено: ' + [sum.gold ? '+' + sum.gold + ' 🪙' : '', sum.gems ? '+' + sum.gems + ' 💎' : '', sum.eggs ? sum.eggs + ' 🥚' : '', sum.titles ? 'титулов: ' + sum.titles : ''].filter(Boolean).join(' ')
+Object.assign(A, {
+  // забрать награды достижений: id линии или 'all'
+  achClaim(S, W, id) {
+    const list = id === 'all' ? ACHS : ACHS.filter(a => a.id === id); if (!list.length || typeof id !== 'string') return err('Неверные данные')
+    const sum = { gold: 0, gems: 0, eggs: 0, titles: 0 }; let blocked = false, n = 0
+    for (const a of list) for (let t = achTaken(S, a); t < achTier(S, a); t++) {
+      const rw = achReward(a, t); if (!acEggRoom(S, rw, sum)) { blocked = true; break }
+      acPay(S, rw, sum); S.ac.k[a.id] = t + 1; n++
+    }
+    if (!n) return err(blocked ? 'Сумка яиц полна: освободите место' : 'Нет наград к получению')
+    toast(acSumTxt(sum) + (blocked ? ' (часть ждёт места под яйцо)' : ''))
+  },
+  // забрать награды коллекций: id коллекции или 'all'
+  colClaim(S, W, id) {
+    const list = id === 'all' ? COLS : COLS.filter(c => c.id === id); if (!list.length || typeof id !== 'string') return err('Неверные данные')
+    const sum = { gold: 0, gems: 0, eggs: 0, titles: 0 }; let n = 0
+    for (const c of list) for (let t = colTaken(S, c); t < colStage(S, c); t++) { acPay(S, { ...colReward(t + 1), egg: -1 }, sum); S.ac.cc[c.id] = t + 1; n++ }
+    if (!n) return err('Нет наград к получению')
+    toast(acSumTxt(sum))
+  }
+})

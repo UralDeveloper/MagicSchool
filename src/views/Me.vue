@@ -12,7 +12,9 @@ import Rating from '../components/Rating.vue'
 import HeroGear from '../components/HeroGear.vue'
 import Pets from '../components/Pets.vue'
 import { talLeft } from '../talents'
+import { achReady } from '../ach'
 const g = useGame(), S = g.S
+const achReadyN = computed(() => g.on('ach') ? achReady(S) : 0)
 const meTabs = computed(() => [['prof', 'Профиль', 'chest'], ...(g.on('gear') ? [['hero', 'Герой', 'jewelry']] : []), ...(g.on('pets') ? [['pets', 'Питомцы', 'gift']] : [])])
 const sub = computed({ get: () => (meTabs.value.some(t => t[0] === g.subs.me) ? g.subs.me : 'prof'), set: v => g.subs.me = v })
 const done = computed(() => S.daily === new Date().toDateString())
@@ -33,7 +35,7 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
   <Pets v-else-if="sub === 'pets'" />
   <template v-else>
   <div v-if="g.on('changelog')" class="card row sp"><div><h3><Icon name="scroll" :size="24" /> Обновления <i v-if="newCl" class="gdot" style="position:static;display:inline-block;margin-left:4px"></i></h3><div class="mut">Версия {{ VERSION }} · что нового вышло</div></div><button class="btn y" @click="g.modal = { type: 'changelog' }">Открыть</button></div>
-  <div class="card row sp"><div><h3><Icon name="quests" :size="24" /> Достижения</h3><div class="mut">Ранги, награды и бестиарий монстров</div></div><button class="btn y" @click="g.modal = { type: 'ach' }">Открыть</button></div>
+  <div class="card row sp"><div><h3><Icon name="quests" :size="24" /> Достижения <i v-if="achReadyN" class="gdot" style="position:static;display:inline-block;margin-left:4px"></i></h3><div class="mut">Достижения, коллекции, ранги и бестиарий<span v-if="achReadyN"> · наград: {{ achReadyN }}</span></div></div><button class="btn y" @click="g.modal = { type: 'ach' }">Открыть</button></div>
   <div v-if="g.on('almanac')" class="card row sp"><div><h3><Icon name="book" :size="24" /> Альманах</h3><div class="mut">Где добыть травы, материалы, зелья и снаряжение</div></div><button class="btn y" @click="g.modal = { type: 'almanac' }">Открыть</button></div>
   <div class="card row sp"><div><h3><Icon name="book" :size="24" /> Таланты</h3><div class="mut">Очков: {{ talLeft(S) }} · факультетские ветки, смена факультета</div></div><button class="btn y" @click="g.modal = { type: 'talents' }">Открыть</button></div>
   <div class="card row sp"><div><h3><Icon name="gift" :size="24" /> Ежедневный бонус</h3><div class="mut">Серия: {{ S.streak }} дн.</div></div><button class="btn y" :disabled="done" @click="g.act('daily')">{{ done ? 'Получено' : 'Забрать' }}</button></div>

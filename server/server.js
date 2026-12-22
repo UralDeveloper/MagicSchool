@@ -73,7 +73,7 @@ const admin = createAdmin({ db, E, getPlayer, persist, touch, getW: () => W, cac
 const ENC_SALT = process.env.MAGIC_ENC_SALT || Math.random().toString(36).slice(2) + Date.now().toString(36)   // секрет сервера для событий охоты
 const qAct = db.prepare("SELECT COUNT(*) AS n FROM players WHERE save IS NOT NULL AND name <> '' AND level >= ? AND updated > ?")
 const raidN = () => qAct.get(RAID.lvl, Date.now() - RAID.activeDays * 864e5).n   // активные игроки для общего пула здоровья
-const ctxFor = me => { const now = Date.now(); return { now, rng: Math.random, me, players: getPlayer, touch, winter: me == null ? true : admin.avail('winter', me, now), pets: me == null ? true : admin.avail('pets', me, now), prof: me == null ? true : admin.avail('prof', me, now), encounters: me == null ? true : admin.avail('encounters', me, now), salt: ENC_SALT, raidc: admin.raidCfg(), raidN, evc: admin.evCtx(me, now) } }
+const ctxFor = me => { const now = Date.now(); return { now, rng: Math.random, me, players: getPlayer, touch, winter: me == null ? true : admin.avail('winter', me, now), pets: me == null ? true : admin.avail('pets', me, now), prof: me == null ? true : admin.avail('prof', me, now), encounters: me == null ? true : admin.avail('encounters', me, now), ach: me == null ? true : admin.avail('ach', me, now), salt: ENC_SALT, raidc: admin.raidCfg(), raidN, evc: admin.evCtx(me, now) } }
 setInterval(() => { try { E.worldTick(W, ctxFor(null)); for (const id of [...dirty]) persist(id); qw.set.run(JSON.stringify(W)) } catch (e) { console.error('tick', e) } }, 1000)
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { for (const id of cache.keys()) persist(id); qw.set.run(JSON.stringify(W)) } catch {} process.exit(0) })
 
