@@ -45,7 +45,16 @@ export const MATS = {
   ember: { n: 'Вулканический уголь', e: '🌋', base: 150 },
   scale: { n: 'Драконья чешуя', e: '🐲', base: 300 },
   dust: { n: 'Звёздная пыль', e: '✨', base: 400 },
-  relic: { n: 'Осколок зимнего реликта', e: '🧊', base: 220 }   // зимнее событие: дроп монстров двора и босса, товар магазина события
+  relic: { n: 'Осколок зимнего реликта', e: '🧊', base: 220 },   // зимнее событие: дроп монстров двора и босса, товар магазина события
+  // компоненты профессий (Ремесло → Профессии): pc = { prof, pl — уровень профессии, ing — состав, gold }; торгуются на аукционе как обычные материалы
+  flux: { n: 'Плавильный катализатор', e: '🔥', base: 220, pc: { prof: 'alch', pl: 2, ing: { fire: 2, ember: 1 }, gold: 60 } },
+  temper: { n: 'Закалочный эликсир', e: '💧', base: 520, pc: { prof: 'alch', pl: 5, ing: { storm: 2, crystal: 1 }, gold: 150 } },
+  arcane: { n: 'Арканная эссенция', e: '🌀', base: 1100, pc: { prof: 'alch', pl: 8, ing: { star: 2, dust: 1, nectar: 1 }, gold: 400 } },
+  extract: { n: 'Лунный экстракт', e: '🧴', base: 160, pc: { prof: 'herb', pl: 2, ing: { moon: 3, dew: 2 }, gold: 30 } },
+  nectar: { n: 'Звёздный нектар', e: '🍯', base: 650, pc: { prof: 'herb', pl: 6, ing: { star: 2, sun: 2 }, gold: 200 } },
+  blank_ring: { n: 'Заготовка кольца', e: '⭕', base: 380, pc: { prof: 'smith', pl: 3, ing: { ore: 3, flux: 1 }, gold: 90 } },
+  blank_amu: { n: 'Оправа амулета', e: '🔱', base: 700, pc: { prof: 'smith', pl: 5, ing: { ore: 2, crystal: 1, temper: 1 }, gold: 180 } },
+  rune: { n: 'Руна силы', e: '🔣', base: 900, pc: { prof: 'ench', pl: 4, ing: { crystal: 2, blank_ring: 1, extract: 1 }, gold: 250 } }
 }
 export const ITEMS = { ...HERBS, ...MATS, ...RECIPES }
 // kind: dmg | shield | evade; урон = dmg + per * уровень заклинаний; scroll — свиток, который кастует заклинание без маны и без требования уровня
@@ -184,6 +193,11 @@ export const EQUIP = {
   ring_scale: { slot: 'ring', n: 'Кольцо чешуи', e: '🐲', rarity: 'epic', lvl: 8, st: { dodge: 3, crit: 2 }, mat: { scale: 2, ore: 2 }, gold: 500 },
   ring_ember: { slot: 'ring', n: 'Кольцо пламени', e: '🔥', rarity: 'epic', lvl: 10, st: { sp: 6, crit: 2 }, mat: { ember: 3, scale: 1 }, gold: 800 },
   ring_star: { slot: 'ring', n: 'Кольцо звёздных дорог', e: '✨', rarity: 'legendary', lvl: 12, st: { dodge: 3, crit: 3, sp: 5 }, mat: { dust: 4 }, gold: 2000 },
+  // снаряжение профессий: нужен уровень профессии (pf) и компоненты другой профессии (flux, temper, blank_*, rune, arcane)
+  staff_forge: { slot: 'weapon', n: 'Посох горна', e: '🔨', rarity: 'epic', lvl: 6, st: { sp: 11, crit: 3 }, mat: { ore: 4, flux: 2 }, gold: 420, pf: ['smith', 4] },
+  robe_temper: { slot: 'robe', n: 'Закалённая мантия', e: '🧿', rarity: 'epic', lvl: 9, st: { hp: 26, def: 7 }, mat: { scale: 2, temper: 2, hide: 3 }, gold: 700, pf: ['smith', 7] },
+  amu_rune: { slot: 'amulet', n: 'Рунный амулет', e: '🔯', rarity: 'epic', lvl: 8, st: { sp: 8, mp: 14 }, mat: { crystal: 3, blank_amu: 1, rune: 1 }, gold: 600, pf: ['ench', 5] },
+  ring_arcane: { slot: 'ring', n: 'Кольцо арканума', e: '💠', rarity: 'legendary', lvl: 11, st: { sp: 6, crit: 3, dodge: 3 }, mat: { dust: 2, blank_ring: 1, arcane: 1 }, gold: 1800, pf: ['ench', 8] },
   // снаряжение арены: покупается за жетоны (tok), не крафтится; mat/gold — только для расчёта улучшения и цены продажи
   staff_duel: { slot: 'weapon', n: 'Посох дуэлянта', e: '⚔️', rarity: 'epic', lvl: 8, st: { sp: 14, crit: 4 }, mat: { scale: 2 }, gold: 700, arena: true, tok: 120 },
   staff_champ: { slot: 'weapon', n: 'Посох чемпиона', e: '🏆', rarity: 'legendary', lvl: 12, st: { sp: 14, crit: 4, mp: 12 }, mat: { dust: 3 }, gold: 2200, arena: true, tok: 380 },
@@ -650,3 +664,30 @@ export const eggMs = r => PT.hatchH[r] * 36e5
 export const speedCost = ms => Math.max(1, Math.ceil(ms / 36e5 * PT.speedGem))
 // цена скрещивания в золоте
 export const breedCost = (ra, rb) => PT.breedGold * Math.pow(1 + Math.max(ra, rb), 2)
+
+/* ---------- Профессии и специализации (Ремесло → Профессии) ----------
+   S.prof = { p:{alch,smith,ench,herb:{l,xp}}, main, sub, at, n }. Опыт — от крафта, посадки, сбора, улучшения, перековки.
+   Бонусы работают только у выбранных профессий (основная ×mainMul, второстепенная ×subMul); рецепты открываются от уровня в любой профессии. */
+export const PROF = {
+  alch: { n: 'Алхимик', e: '⚗️', gi: 'potions', d: 'Зелья и свитки; катализаторы и эликсиры для кузнецов' },
+  smith: { n: 'Кузнец', e: '⚒️', gi: 'smithing', d: 'Оружие и мантии; заготовки для зачарователей' },
+  ench: { n: 'Зачарователь', e: '🔮', gi: 'jewelry', d: 'Амулеты и кольца, перековка и зачарование' },
+  herb: { n: 'Травник', e: '🌿', gi: 'herb', d: 'Сад и сбор; экстракты и нектар для алхимиков и зачарователей' }
+}
+export const PF = {
+  lvl: 3, max: 20, xpBase: 40, xpPer: 25, mainMul: 2, subMul: 1,
+  xp: { brew: 10, brewLvl: 4, gear: 14, gearLvl: 3, up: 8, reforge: 18, enchant: 22, plant: 4, harvest: 8, gather: 5, comp: 12, compLvl: 4 },
+  chg: { gold: 1500, gems: 25, hours: 48, subK: 0.5 },
+  // бонус за каждый уровень профессии выше первого (до ×mul); dbl — двойной выход, sv — экономия материалов, rq — «уровни мастерства» при крафте (шанс редкости),
+  // up — скидка на улучшение, rf — скидка на перековку и зачарование, mq — шанс усиленного мода (+30%), grow — ускорение роста трав
+  per: { alch: { dbl: 0.015, sv: 0.01 }, smith: { dbl: 0.01, sv: 0.012, rq: 0.5, up: 0.015 }, ench: { dbl: 0.01, rq: 0.5, rf: 0.015, mq: 0.02 }, herb: { dbl: 0.02, sv: 0.008, grow: 0.015 } },
+  cap: { dbl: 0.5, sv: 0.4, rq: 10, up: 0.5, rf: 0.5, mq: 0.5, grow: 0.5 }
+}
+export const PB_N = { dbl: ['✌️', 'Двойной выход', '%'], sv: ['♻️', 'Экономия материалов', '%'], rq: ['💎', 'Шанс редкости при крафте (мастерство)', ''], up: ['🔨', 'Скидка на улучшение', '%'], rf: ['🔁', 'Скидка на перековку и зачарование', '%'], mq: ['✨', 'Шанс усиленного мода', '%'], grow: ['⏩', 'Рост трав быстрее', '%'] }
+// слот снаряжения -> профессия, которая его создаёт
+export const PSLOT = { weapon: 'smith', robe: 'smith', amulet: 'ench', ring: 'ench' }
+export const profNeed = l => PF.xpBase + l * PF.xpPer
+// множитель роли профессии при выбранной специализации
+export const profMul = (P, id) => P && P.main === id ? PF.mainMul : P && P.sub === id ? PF.subMul : 0
+// бонус key профессии id при уровне l и роли mul
+export const profBonus = (id, key, l, mul) => Math.min(PF.cap[key], ((PF.per[id] || {})[key] || 0) * Math.max(0, l - 1) * mul)

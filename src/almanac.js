@@ -1,5 +1,5 @@
 // Альманах: справочник «где взять». Всё строится из данных игры (data.js), ничего не дублируем вручную.
-import { WZONE, WBOSS, WINTER, WSHOP, HERBS, MATS, RECIPES, EQUIP, ZONES, GEAR_DROPS, ARENA_SHOP, ARENA, SLOTS, RARITY, GEM_SHOP, CLICKER_SHOP, ITEMS, BOSSES, BOSS_LVL, BOSS_IDS, TW, TOWER_SHOP, petAbText, PETS, PT, PT_DROP, PET_SHOP, PET_STAT, QR, QUAL } from './data.js'
+import { WZONE, WBOSS, WINTER, WSHOP, HERBS, MATS, RECIPES, EQUIP, ZONES, GEAR_DROPS, ARENA_SHOP, ARENA, SLOTS, RARITY, GEM_SHOP, CLICKER_SHOP, ITEMS, BOSSES, BOSS_LVL, BOSS_IDS, TW, TOWER_SHOP, petAbText, PETS, PT, PT_DROP, PET_SHOP, PET_STAT, QR, QUAL, PROF, PF } from './data.js'
 import { elText } from './elements.js'
 
 export const CATS = [['herb', 'Травы', 'herb'], ['mat', 'Материалы', 'inventory'], ['brew', 'Зелья и свитки', 'potions'], ['gear', 'Снаряжение', 'smithing'], ['pet', 'Питомцы', 'gift']]
@@ -103,6 +103,9 @@ export function rarityNote(src) {
   const w = QR.w[src] || QR.w.drop, t = w.reduce((a, b) => a + b, 0) || 1
   return 'Редкость (' + SRC_N[src] + '): ' + w.map((x, i) => x > 0 ? QUAL[i].n.toLowerCase() + ' ' + (Math.round(x / t * 1000) / 10) + '%' : '').filter(Boolean).join(', ')
 }
+// профессии: где создаётся компонент или снаряжение с требованием профессии
+const profLock = (S, pid, pl) => S.lvl < PF.lvl ? 'откроется на ' + PF.lvl + ' уровне' : (S.prof && S.prof.p[pid] ? S.prof.p[pid].l : 1) >= pl ? null : 'нужна профессия «' + PROF[pid].n + '» ' + pl + ' ур.'
+const profCompRows = (S, id) => { const c = MATS[id].pc; return c ? [{ ic: PROF[c.prof].gi, fb: PROF[c.prof].e, text: 'Создаётся: Ремесло → Профессии → ' + PROF[c.prof].n + ' (ур. ' + c.pl + '), ' + c.gold + ' зол. + ' + Object.entries(c.ing).map(([i, n]) => ITEMS[i].n + ' ×' + n).join(', '), lock: profLock(S, c.prof, c.pl), t: { tab: 'craft', subs: { craft: 'prof' }, sel: 'profcomp:' + id, fb: 'prof', text: 'создать «' + MATS[id].n + '»' } }] : [] }
 const petT = (sel, text, sub) => ({ tab: 'me', subs: { me: 'pets', pets: sub }, sel, fb: 'pets', text })
 const petLock = S => S.lvl >= PT.lvl ? null : 'откроется на ' + PT.lvl + ' уровне'
 const eggRows = (S, r) => {
@@ -127,7 +130,7 @@ export function sources(g, e) {
     rows.push({ ic: 'market', fb: '🛒', text: 'Покупается на рынке (~' + Math.round(g.price(id) * 1.35) + ' зол.)', lock: null, t: { tab: 'market', subs: { market: 'shop' }, sel: 'buyherb:' + id, text: 'купить «' + h.n + '»' } })
     rows.push(auction(h.n))
   } else if (e.cat === 'mat') {
-    rows.push(...dropRows(S, id), ...gatherRows(S, id), ...bossRows(S, id), ...winterRows(S, id), ...arenaItemRows(S, id), ...towerItemRows(S, id), ...gemRows(id), ...clickerRows(id), auction(MATS[id].n))
+    rows.push(...profCompRows(S, id), ...dropRows(S, id), ...gatherRows(S, id), ...bossRows(S, id), ...winterRows(S, id), ...arenaItemRows(S, id), ...towerItemRows(S, id), ...gemRows(id), ...clickerRows(id), auction(MATS[id].n))
   } else if (e.cat === 'brew') {
     const r = RECIPES[id]
     rows.push({ ic: r.skill === 'spell' ? 'book' : 'potions', fb: '🧪', text: 'Создаётся в Ремесле → Лаборатория (' + (r.skill === 'spell' ? 'заклинания' : 'зельеварение') + ' ' + r.lvl + ')', lock: S.sk[r.skill].l >= r.lvl ? null : 'откроется при навыке ' + r.lvl, t: { tab: 'craft', subs: { craft: 'lab' }, sel: 'recipe:' + id, text: 'создать «' + r.n + '»' } })
@@ -139,7 +142,7 @@ export function sources(g, e) {
     else if (it.tower) rows.push({ ic: 'ui-attack', fb: '🗼', text: 'Магазин башни: ' + it.tc + ' монет башни (монеты дают за этажи и боссов башни)', lock: lvlLock(S, TW.lvl), t: towerShopT('tower:' + id, 'купить «' + it.n + '»') })
     else if (it.clicker) rows.push({ ic: 'crystal', fb: '🔮', text: 'Магазин кликера «Кристалл»: ' + Object.values(CLICKER_SHOP).find(o => o.g.gear === id).sh + ' осколков (в наборе недели не каждую неделю)', lock: null, t: { tab: 'clicker', sel: 'crystal', text: 'тапайте и смотрите магазин недели' } })
     else if (it.arena) rows.push({ ic: 'ui-token', fb: '🪙', text: 'Магазин арены: ' + it.tok + ' жетонов', lock: lvlLock(S, ARENA.lvl), t: arenaShopT('arenashop:' + id, 'купить «' + it.n + '»') })
-    else rows.push({ ic: 'smithing', fb: '🔨', text: 'Создаётся в Ремесле → Снаряжение (ур. ' + it.lvl + ', ' + it.gold + ' зол.)', lock: lvlLock(S, it.lvl), t: { tab: 'craft', subs: { craft: 'gear' }, sel: 'craftgear:' + id, text: 'создать «' + it.n + '»' } })
+    else rows.push({ ic: 'smithing', fb: '🔨', text: 'Создаётся в Ремесле → Снаряжение (ур. ' + it.lvl + ', ' + it.gold + ' зол.' + (it.pf ? ', профессия «' + PROF[it.pf[0]].n + '» ' + it.pf[1] + ' ур.' : '') + ')', lock: lvlLock(S, it.lvl) || (it.pf ? profLock(S, it.pf[0], it.pf[1]) : null), t: { tab: 'craft', subs: { craft: 'gear' }, sel: 'craftgear:' + id, text: 'создать «' + it.n + '»' } })
     if (!it.ev) rows.push(...gearDropRows(S, id), ...bossRows(S, id, true))
   }
   return rows
@@ -151,6 +154,7 @@ export function uses(e) {
   if (e.cat === 'pet') { if (e.id.startsWith('egg_')) return 'Время вылупления: ' + PT.hatchH[Number(e.id[4])] + ' ч'; const sp = PETS[e.id]; return 'Пассив: ' + Object.entries(sp.p).map(([k, v]) => PET_STAT[k][0] + PET_STAT[k][1] + ' +' + v + PET_STAT[k][2]).join(', ') + '. Умение: ' + petAbText(e.id) + '.' }
   if (e.cat === 'herb' || e.cat === 'mat') {
     for (const r of Object.values(RECIPES)) if (r.ing[e.id]) out.push(r.n)
+    for (const m of Object.values(MATS)) if (m.pc && m.pc.ing[e.id]) out.push(m.n)
     for (const it of Object.values(EQUIP)) if (!it.arena && !it.clicker && !it.boss && !it.tower && it.mat[e.id]) out.push(it.n)
   } else if (e.cat === 'gear' || e.cat === 'brew') {
     const src = e.cat === 'gear' ? EQUIP[e.id].mat : RECIPES[e.id].ing

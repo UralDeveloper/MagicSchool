@@ -63,7 +63,7 @@ try {
   await adm('POST', '/player/' + b + '/unban'); ok((await game(b, 'GET', '/api/state')).status === 200, 'разбан')
   // флаги
   r = await game(a, 'GET', '/api/state')
-  ok(Object.values(r.features).every(v => v === true) && Object.keys(r.features).length === 10, 'по умолчанию все 10 функций включены')
+  ok(Object.values(r.features).every(v => v === true) && Object.keys(r.features).length === 11, 'по умолчанию все 11 функций включены')
   r = await game(a, 'POST', '/api/act', { name: 'click', args: [1] }); ok(r.ok !== false || !String(r.toasts).includes('недоступно'), 'click по умолчанию работает')
   const soon = Date.now() + 2500
   ok((await adm('POST', '/features', { features: { clicker: { enabled: false, releaseAt: soon, announce: true }, arena: { enabled: false }, bosses: { enabled: false }, gemshop: { enabled: false }, gear: { enabled: false } } })).ok, 'флаги заданы')

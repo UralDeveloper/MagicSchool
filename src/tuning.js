@@ -2,7 +2,7 @@
 // Правки задаются путями вида 'monsters.wolf.hp' и применяются мутацией объектов data.js; значения по умолчанию снимаются один раз
 // при первом обращении (до любых правок), поэтому параметр или всё можно сбросить. Шансы в API/настройках — в процентах (0–100),
 // в коде данных остаются долями (0.7). Пустые настройки = баланс идентичен коду.
-import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP, TW, TOWER_SHOP, ELEM, QR, QUAL, PT, PT_DROP, PET_SHOP, PETS, PET_STAT } from './data.js'
+import { HERBS, MATS, RECIPES, SPELLS, ZONES, EQUIP, GEAR_DROPS, BOSSES, GEM_SHOP, CLICKER_SHOP, ARENA_SHOP, STAT, RARITY, SLOTS, SK, FAC, LESSONS, LESSON_CD, REGEN, SCHOOL, DAY_LIM, WZONE, WBOSS, WINTER, WCLICK, WUP, WSHOP, TW, TOWER_SHOP, ELEM, QR, QUAL, PT, PT_DROP, PET_SHOP, PETS, PET_STAT, PROF, PF, PB_N } from './data.js'
 import { STEPS } from './guide.js'
 
 export class TuningError extends Error {}
@@ -74,6 +74,8 @@ function build() {
         field(p + '.use', it, 'use', 'Восстановление энергии', 'int', 0, 1e5, { g: 'Эффект' }), field(p + '.evade', it, 'evade', 'Уклонений', 'int', 0, 100, { g: 'Эффект' }))
       for (const k of Object.keys(it.ing || {})) fl.push(field(`${p}.ing.${k}`, it.ing, k, 'Ингредиент: ' + ((HERBS[k] || MATS[k] || {}).n || k), 'int', 1, 99, { g: 'Рецепт' }))
     }
+    if (it.pc) fl.push(field(p + '.pc.pl', it.pc, 'pl', 'Уровень профессии «' + PROF[it.pc.prof].n + '»', 'int', 1, 100, { g: 'Профессия' }), field(p + '.pc.gold', it.pc, 'gold', 'Золото на создание', 'int', 0, 1e7, { g: 'Профессия' }),
+      ...Object.keys(it.pc.ing).map(k => field(`${p}.pc.ing.${k}`, it.pc.ing, k, 'Компонент: ' + ((HERBS[k] || MATS[k] || {}).n || k), 'int', 1, 99, { g: 'Профессия' })))
     const sub = kind === 'recipe' ? (it.skill === 'spell' ? 'scroll' : 'potion') : kind
     ent(id, 'item', 'items', it.n, it.e, grp || (sub === 'scroll' ? 'Свитки' : 'Зелья'), fl, { sub })
   }
@@ -152,6 +154,19 @@ function build() {
   for (const [id, o] of Object.entries(PET_SHOP)) ent(id, 'shop', 'shops', 'Яйцо: ' + QUAL[o.r].n.toLowerCase(), '🥚', 'Магазин яиц', [o.gems !== undefined ? field('petshop.' + id + '.gems', o, 'gems', 'Цена, алмазы', 'int', 0, 1e6) : field('petshop.' + id + '.tc', o, 'tc', 'Цена, монеты башни', 'int', 0, 1e6)])
   for (const [id, o] of Object.entries(PETS)) ent(id, 'pet', 'items', o.n, o.e, 'Питомцы: ' + QUAL[o.r].n.toLowerCase(), [...Object.keys(o.p).map(k => field('pets.' + id + '.p.' + k, o.p, k, PET_STAT[k][1], 'num', 0, 1000, { g: 'Пассив' })),
     field('pets.' + id + '.ab.v', o.ab, 'v', 'Умение: сила', 'num', 0, 1e5, { g: 'Умение' }), field('pets.' + id + '.ab.per', o.ab, 'per', 'Умение: прирост за уровень', 'num', 0, 1e4, { g: 'Умение' }), field('pets.' + id + '.ab.cd', o.ab, 'cd', 'Умение: раз в N ходов', 'int', 1, 20, { g: 'Умение' })])
+  /* ---- профессии: опыт, смена специализации, бонусы ---- */
+  {
+    const XN = { brew: 'варка', brewLvl: 'варка: за уровень рецепта', gear: 'крафт снаряжения', gearLvl: 'крафт: за уровень предмета', up: 'улучшение', reforge: 'перековка', enchant: 'зачарование', plant: 'посадка', harvest: 'сбор урожая', gather: 'добыча', comp: 'компонент', compLvl: 'компонент: за уровень профессии' }
+    const fl = [field('prof.lvl', PF, 'lvl', 'Мин. уровень героя', 'int', 1, 200, { g: 'Доступ' }), field('prof.max', PF, 'max', 'Предел уровня профессии', 'int', 2, 100, { g: 'Рост' }),
+      field('prof.xpBase', PF, 'xpBase', 'Опыт до уровня: база', 'int', 1, 1e6, { g: 'Рост' }), field('prof.xpPer', PF, 'xpPer', 'Опыт до уровня: за уровень', 'int', 0, 1e6, { g: 'Рост' }),
+      field('prof.mainMul', PF, 'mainMul', 'Основная профессия: множитель бонусов', 'num', 0, 10, { g: 'Специализация' }), field('prof.subMul', PF, 'subMul', 'Второстепенная: множитель бонусов', 'num', 0, 10, { g: 'Специализация' }),
+      field('prof.chg.gold', PF.chg, 'gold', 'Смена основной: золото', 'int', 0, 1e8, { g: 'Специализация' }), field('prof.chg.gems', PF.chg, 'gems', 'Смена основной: алмазы', 'int', 0, 1e5, { g: 'Специализация' }),
+      field('prof.chg.hours', PF.chg, 'hours', 'Смена: кулдаун, ч', 'num', 0, 720, { g: 'Специализация' }), field('prof.chg.subK', PF.chg, 'subK', 'Смена только второстепенной: доля цены', 'num', 0, 1, { g: 'Специализация' }),
+      ...Object.keys(PF.xp).map(k => field('prof.xp.' + k, PF.xp, k, 'Опыт: ' + XN[k], 'int', 0, 1e5, { g: 'Опыт' }))]
+    for (const [id, o] of Object.entries(PF.per)) for (const k of Object.keys(o)) fl.push(field(`prof.per.${id}.${k}`, o, k, PROF[id].n + ': ' + PB_N[k][1].toLowerCase() + ' за уровень' + (k === 'rq' ? '' : ', %'), k === 'rq' ? 'num' : 'pct', 0, k === 'rq' ? 10 : 100, { g: 'Бонусы: ' + PROF[id].n }))
+    for (const k of Object.keys(PF.cap)) fl.push(field('prof.cap.' + k, PF.cap, k, 'Предел бонуса: ' + PB_N[k][1].toLowerCase() + (k === 'rq' ? '' : ', %'), k === 'rq' ? 'num' : 'pct', 0, 100, { g: 'Пределы бонусов' }))
+    ent('prof_rules', 'rules', 'shops', 'Профессии: опыт, бонусы, смена специализации', '⚒️', 'Профессии', fl)
+  }
   /* ---- зимнее событие: награды, пределы, кликер, улучшения, магазин ---- */
   const W = 'Зимнее событие'
   ent('winter_rules', 'rules', 'shops', 'Награды и пределы события', '❄️', W, [

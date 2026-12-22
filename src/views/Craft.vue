@@ -1,20 +1,21 @@
 <script setup>
-import { gearCap } from '../engine/engine'
+import { gearCap, profLv, profB, discCost } from '../engine/engine'
 import { computed, ref } from 'vue'
 import { fmt } from '../utils'
 import { CATS, entries, sources } from '../almanac.js'
 // клик по ингредиенту: переходим к ближайшему доступному месту, где его добыть (как из Альманаха)
 const fetchIng = id => { const e = CATS.flatMap(c => entries(c[0])).find(x => x.id === id && (x.cat === 'herb' || x.cat === 'mat')); if (!e) return; const rows = sources(g, e).filter(r => r.t), r = rows.find(r => !r.lock) || rows[0]; if (r) g.goTo(r.t) }
 import { useGame } from '../store'
-import { HERBS, RECIPES, ITEMS, SK, EQUIP, SLOTS, STAT, RARITY, QR, gearStats, SCHOOL, qOf, modsOf, modValue, qualName, qualColor, reforgeCost, enchantCost, canEnchant } from '../data'
+import { HERBS, RECIPES, ITEMS, SK, EQUIP, SLOTS, STAT, RARITY, QR, gearStats, SCHOOL, qOf, modsOf, modValue, qualName, qualColor, reforgeCost, enchantCost, canEnchant, PROF } from '../data'
+import Prof from '../components/Prof.vue'
 import { tm } from '../utils'
 const g = useGame(), S = g.S
 const cap = computed(() => gearCap(g.S))
 const openR = ref(''), tog = k => openR.value = openR.value === k ? '' : k
-const sub = computed({ get: () => (g.subs.craft === 'gear' && !g.on('gear') ? 'garden' : g.subs.craft) || 'garden', set: v => g.subs.craft = v })
+const sub = computed({ get: () => ((g.subs.craft === 'gear' && !g.on('gear')) || (g.subs.craft === 'prof' && !g.on('prof')) ? 'garden' : g.subs.craft) || 'garden', set: v => g.subs.craft = v })
 const slots = computed(() => 1 + Math.floor(S.sk.potion.l / 3))
 const plotCost = computed(() => Math.floor(100 * Math.pow(2.5, S.plots.length - 2)))
-const canGear = it => S.lvl >= it.lvl && S.gold >= it.gold && S.gear.length < cap.value && Object.entries(it.mat).every(([i, n]) => g.have(i) >= n)
+const canGear = it => S.lvl >= it.lvl && (!it.pf || profLv(S, it.pf[0]) >= it.pf[1]) && S.gold >= it.gold && S.gear.length < cap.value && Object.entries(it.mat).every(([i, n]) => g.have(i) >= n)
 const gline = it => Object.entries(gearStats({ id: it.id, up: 0 })).map(([k, v]) => STAT[k].e + '+' + v + STAT[k].s).join(' ')
 // мастерская: перековка и зачарование (надетые и сумка)
 const smSel = computed({ get: () => g.subs.smithSel || null, set: v => { g.subs.smithSel = v; pin.value = -1 } })
@@ -22,6 +23,7 @@ const pin = ref(-1)
 const owned = computed(() => [...Object.entries(S.equip).filter(([, v]) => v).map(([k, v]) => ({ key: 's:' + k, ref: k, inst: v, eq: true })), ...S.gear.map((v, i) => ({ key: 'b:' + i, ref: i, inst: v, eq: false }))])
 const smCur = computed(() => owned.value.find(o => o.key === smSel.value) || null)
 const matLine = c => Object.entries(c.mat).map(([k, n]) => ({ k, n }))
+const rfC = c => discCost(c, profB(S, 'ench', 'rf'))
 const okCost = c => S.gold >= c.gold && Object.entries(c.mat).every(([k, n]) => g.have(k) >= n)
 const modTxt = (inst, m) => STAT[m[0]].e + '+' + modValue(inst, m[1]) + STAT[m[0]].s + ' ' + STAT[m[0]].n
 const gearList = Object.entries(EQUIP).filter(([, it]) => !it.arena && !it.clicker && !it.boss && !it.tower).map(([id, it]) => ({ id, ...it })).sort((a, b) => a.lvl - b.lvl)
@@ -30,7 +32,7 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
 <template>
   <Banner title="Мастерская" sub="Травы, зелья и заказы" icon="craft" />
   <div class="tabs">
-    <button v-for="n in [['garden', 'Сад', 'herb'], ['lab', 'Лаборатория', 'potions'], ['gear', 'Снаряжение', 'smithing'], ['orders', 'Заказы', 'quests']].filter(x => x[0] !== 'gear' || g.on('gear'))" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><Icon :name="n[2]" :size="22" /> {{ n[1] }}</button>
+    <button v-for="n in [['garden', 'Сад', 'herb'], ['lab', 'Лаборатория', 'potions'], ['gear', 'Снаряжение', 'smithing'], ['prof', 'Профессии', 'jewelry'], ['orders', 'Заказы', 'quests']].filter(x => (x[0] !== 'gear' || g.on('gear')) && (x[0] !== 'prof' || g.on('prof')))" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><Icon :name="n[2]" :size="22" /> {{ n[1] }}</button>
   </div>
 
   <template v-if="sub === 'garden'">
@@ -81,11 +83,13 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
     </div>
   </template>
 
+  <Prof v-else-if="sub === 'prof'" />
+
   <template v-else-if="sub === 'gear'">
     <div class="mut" style="margin-bottom:8px">Создаётся мгновенно из материалов с охоты. Надевать и улучшать — в «Профиль → Герой». В сумке {{ S.gear.length }}/{{ cap }}.</div>
     <div v-for="it in gearList" :key="it.id" class="card" :class="{ lock: S.lvl < it.lvl }" :data-hint="'craftgear:' + it.id">
       <div class="row" style="cursor:pointer" @click="tog('g' + it.id)"><GI :n="'gear-' + it.id" :s="44" :fb="it.e" />
-        <div class="col"><b :style="{ color: RARITY[it.rarity].c }">{{ it.n }}</b> <span class="tag">{{ SLOTS[it.slot].n }} · ур. {{ it.lvl }}</span>
+        <div class="col"><b :style="{ color: RARITY[it.rarity].c }">{{ it.n }}</b> <span class="tag">{{ SLOTS[it.slot].n }} · ур. {{ it.lvl }}</span><span v-if="it.pf" class="tag" :style="profLv(S, it.pf[0]) < it.pf[1] ? { color: '#ff7a7a' } : {}">{{ PROF[it.pf[0]].n }} {{ it.pf[1] }}</span>
           <div class="gst">{{ gline(it) }}</div>
           <div class="mut"><span v-for="(n, i) in it.mat" :key="i" style="margin-right:8px"><GI :n="i" :s="18" :fb="ITEMS[i].e" />{{ g.have(i) }}/{{ n }}</span>· {{ it.gold }}<Icon name="pouch" :size="14" /></div>
         </div>
@@ -111,8 +115,8 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
         <div v-if="!modsOf(smCur.inst).length" class="mut">Модов нет. Зачарование добавит первый.</div>
         <div v-else class="mut">Нажмите на мод, чтобы закрепить его при перековке.</div>
         <div class="row" style="margin-top:6px">
-          <button class="btn s col" :disabled="!modsOf(smCur.inst).length || !okCost(reforgeCost(smCur.inst, pin >= 0)) || !!S.fight" @click="g.act('reforgeGear', smCur.ref, pin >= 0 ? pin : -1); pin = -1">Перековать {{ reforgeCost(smCur.inst, pin >= 0).gold }}<Icon name="pouch" :size="14" /> + <template v-for="x in matLine(reforgeCost(smCur.inst, pin >= 0))" :key="x.k"><GI :n="x.k" :s="16" :fb="ITEMS[x.k].e" />{{ g.have(x.k) }}/{{ x.n }}</template></button>
-          <button class="btn s col" :disabled="!canEnchant(smCur.inst) || !okCost(enchantCost(smCur.inst)) || !!S.fight" @click="g.act('enchantGear', smCur.ref)">Зачаровать {{ enchantCost(smCur.inst).gold }}<Icon name="pouch" :size="14" /> + <template v-for="x in matLine(enchantCost(smCur.inst))" :key="x.k"><GI :n="x.k" :s="16" :fb="ITEMS[x.k].e" />{{ g.have(x.k) }}/{{ x.n }}</template></button>
+          <button class="btn s col" :disabled="!modsOf(smCur.inst).length || !okCost(rfC(reforgeCost(smCur.inst, pin >= 0))) || !!S.fight" @click="g.act('reforgeGear', smCur.ref, pin >= 0 ? pin : -1); pin = -1">Перековать {{ rfC(reforgeCost(smCur.inst, pin >= 0)).gold }}<Icon name="pouch" :size="14" /> + <template v-for="x in matLine(rfC(reforgeCost(smCur.inst, pin >= 0)))" :key="x.k"><GI :n="x.k" :s="16" :fb="ITEMS[x.k].e" />{{ g.have(x.k) }}/{{ x.n }}</template></button>
+          <button class="btn s col" :disabled="!canEnchant(smCur.inst) || !okCost(rfC(enchantCost(smCur.inst))) || !!S.fight" @click="g.act('enchantGear', smCur.ref)">Зачаровать {{ rfC(enchantCost(smCur.inst)).gold }}<Icon name="pouch" :size="14" /> + <template v-for="x in matLine(rfC(enchantCost(smCur.inst)))" :key="x.k"><GI :n="x.k" :s="16" :fb="ITEMS[x.k].e" />{{ g.have(x.k) }}/{{ x.n }}</template></button>
         </div>
         <div v-if="!canEnchant(smCur.inst)" class="mut" style="margin-top:4px">Для этой редкости достигнут предел модов ({{ QR.maxMods[qOf(smCur.inst)] }}).</div>
       </div>

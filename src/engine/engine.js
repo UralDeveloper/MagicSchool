@@ -1,6 +1,6 @@
 // Игровой движок Lunaris Academy: чистая логика без Vue и браузера.
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
-import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, newGearInst, rollMod, QR, MODP, MOD_MAX, qOf, modsOf, reforgeCost, enchantCost, canEnchant, GEM_SWAP, gemRate, LESSON_CD, NAME_COST, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats, WINTER, winterPhase, WZONE, WCLICK, winterCombo, WUP, WMILES, WSKINS, WSTORY, WDAILY, WWEEKLY, WACH, WSHOP, winterDaily, winterBossStats, TW, TW_STEP, TW_PICK, TOWER_SHOP } from '../data.js'
+import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, newGearInst, rollMod, QR, MODP, MOD_MAX, qOf, modsOf, reforgeCost, enchantCost, canEnchant, GEM_SWAP, gemRate, LESSON_CD, NAME_COST, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats, WINTER, winterPhase, WZONE, WCLICK, winterCombo, WUP, WMILES, WSKINS, WSTORY, WDAILY, WWEEKLY, WACH, WSHOP, winterDaily, winterBossStats, TW, TW_STEP, TW_PICK, TOWER_SHOP, PROF, PF, PSLOT, profNeed, profMul, profBonus } from '../data.js'
 import { ELEM } from '../data.js'
 import { PT, PT_DROP, PET_SHOP, PETS, petNeed, petStat, petPower, eggMs, speedCost, breedCost } from '../data.js'
 import { MODS, AFFIXES, modFx, pickMods, towerMonster, isBossFloor, isPickFloor, startMax, milestone, floorCoins } from '../tower.js'
@@ -24,7 +24,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, nameN: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now)
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -45,7 +45,7 @@ export function migrate(raw, now = Date.now()) {
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 200); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); S.ev = cleanEv(S.ev, now); cleanAch(S); S.dg = cleanDg(S, now)
-  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now)
+  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now); S.prof = cleanProf(raw && raw.prof, S)
   S.q = cleanQuests(raw && raw.q, S.stats, now)
   S.nameN = Number.isInteger(S.nameN) && S.nameN > 0 ? Math.min(S.nameN, 9999) : 0
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
@@ -81,7 +81,7 @@ const cleanInst = g => {
 const gearRef = (S, w) => typeof w === 'string' ? (has(SLOTS, w) ? S.equip[w] : null) : int(w, 0, S.gear.length - 1) ? S.gear[w] : null
 const QUALN = ['Обычный', 'Необычный', 'Редкий', 'Эпический', 'Легендарный']
 const mastery = S => Math.max(S.sk.spell.l, S.sk.potion.l, S.sk.herb.l)
-const newInst = (S, id, src) => newGearInst(RNG, id, src, src === 'craft' ? mastery(S) : 1)
+const newInst = (S, id, src) => newGearInst(RNG, id, src, src === 'craft' ? mastery(S) + profB(S, PSLOT[EQUIP[id].slot], 'rq') : 1)
 /* ---------- Башня: S.tower = {best, run, week, wbest, coins, claimed, runsToday, day} ---------- */
 export const defaultTower = now => ({ best: 0, run: null, week: weekOf(now), wbest: 0, coins: 0, claimed: [], runsToday: 0, day: Math.floor(now / 864e5) })
 function cleanTower(t, S, now) {
@@ -794,13 +794,13 @@ const A = {
     const H = HERBS[h]; if (H.lvl > S.sk.herb.l) return err('Нужен уровень травничества ' + H.lvl)
     if (S.gold < H.seed) return err('Не хватает золота')
     if (!spend(S, 2)) return; S.gold -= H.seed
-    const t = H.grow * 1000 * Math.pow(0.97, S.sk.herb.l) * (S.fac === 'earth' ? 1 - FAC.earth.grow : 1)
-    S.plots[i] = { h, ready: NOW + t, t }; S.stats.planted++
+    const t = H.grow * 1000 * Math.pow(0.97, S.sk.herb.l) * (S.fac === 'earth' ? 1 - FAC.earth.grow : 1) * (1 - profB(S, 'herb', 'grow'))
+    S.plots[i] = { h, ready: NOW + t, t }; S.stats.planted++; addProf(S, 'herb', PF.xp.plant)
   },
   harvest(S, W, i) {
     if (!int(i, 0, S.plots.length - 1)) return err('Неверные данные')
     const p = S.plots[i]; if (!p || p.ready > NOW) return err('Ещё не созрело')
-    const n = rnd(2, 3) + Math.floor(S.sk.herb.l / 4); give(S, p.h, n); S.plots[i] = null; S.stats.harvested++; evAdd(S, 'harvest', 1)
+    let n = rnd(2, 3) + Math.floor(S.sk.herb.l / 4); if (chance(profB(S, 'herb', 'dbl'))) n *= 2; give(S, p.h, n); addProf(S, 'herb', PF.xp.harvest + HERBS[p.h].lvl); S.plots[i] = null; S.stats.harvested++; evAdd(S, 'harvest', 1)
     gainSkill(S, 'herb', Math.round((SCHOOL.xpHarvest + HERBS[p.h].lvl * SCHOOL.xpHarvestLvl) * (S.fac === 'earth' ? 1 + FAC.earth.herbXp : 1))); toast(HERBS[p.h].e + ' +' + n)
   },
   buyPlot(S) {
@@ -822,15 +822,15 @@ const A = {
     if (S.queue.length >= 1 + Math.floor(S.sk.potion.l / 3)) return err('Все котлы заняты')
     for (const [k, n] of Object.entries(r.ing)) if (have(S, k) < n) return err('Не хватает ингредиентов')
     if (!spend(S, 5)) return
-    for (const [k, n] of Object.entries(r.ing)) take(S, k, n)
+    for (const [k, n] of Object.entries(matUse(S, 'alch', r.ing))) take(S, k, n)
     S.queue.push({ r: id, ready: NOW + r.time * 1000 * Math.pow(0.97, sl.l) * (1 - talentBonus(S).craft) })
   },
   collect(S, W, i) {
     if (!int(i, 0, S.queue.length - 1)) return err('Неверные данные')
     const q = S.queue[i]; if (q.ready > NOW) return err('Ещё варится')
-    const r = RECIPES[q.r], bonus = RNG() < 0.1 + S.sk[r.skill].l * 0.01 ? 2 : 1
+    const r = RECIPES[q.r], bonus = RNG() < 0.1 + S.sk[r.skill].l * 0.01 + profB(S, 'alch', 'dbl') ? 2 : 1
     give(S, q.r, bonus); S.queue.splice(i, 1); S.stats.crafted += bonus; if (r.skill === 'potion') evAdd(S, 'brew', bonus)
-    gainSkill(S, r.skill, SCHOOL.xpBrew + r.lvl * SCHOOL.xpBrewLvl); toast(r.e + ' ' + r.n + (bonus > 1 ? ' ×2 (удача!)' : ''))
+    gainSkill(S, r.skill, SCHOOL.xpBrew + r.lvl * SCHOOL.xpBrewLvl); addProf(S, 'alch', PF.xp.brew + r.lvl * PF.xp.brewLvl); toast(r.e + ' ' + r.n + (bonus > 1 ? ' ×2 (удача!)' : ''))
   },
   deliver(S, W, i) {
     if (!int(i, 0, S.orders.length - 1)) return err('Неверные данные')
@@ -881,7 +881,7 @@ const A = {
     if (r < 0.2) { toast('⚠️ Засада!'); return startFight(S, z, true) }
     if (r < 0.75) {
       const got = []; Z.gather.slice().sort(() => RNG() - .5).slice(0, rnd(1, 2)).forEach(([id, a, b]) => { const n = rnd(a, b); give(S, id, n); got.push(ITEMS[id].e + '×' + n) })
-      gainSkill(S, 'herb', SCHOOL.xpGather); toast('⛏️ Добыто: ' + got.join(' '))
+      gainSkill(S, 'herb', SCHOOL.xpGather); addProf(S, 'herb', PF.xp.gather); toast('⛏️ Добыто: ' + got.join(' '))
     } else { const g = rnd(5, 15) * Z.lvl; addGold(S, g); toast('Нашли немного золота: +' + g + ' 🪙') }
   },
   // быстрая охота: автобой; можно запускать и из итогового окна прошлого боя (оно закрывается)
@@ -995,11 +995,12 @@ const A = {
     if (it.boss) return err('Это снаряжение выпадает только с боссов')
     if (it.tower) return err('Это снаряжение продаётся в магазине башни')
     if (S.lvl < it.lvl) return err('Нужен уровень героя ' + it.lvl)
+    if (it.pf && profLv(S, it.pf[0]) < it.pf[1]) return err('Нужна профессия «' + PROF[it.pf[0]].n + '» ' + it.pf[1] + ' ур.')
     if (S.gear.length >= gearCap(S)) return err('Сумка снаряжения полна')
     for (const [k, n] of Object.entries(it.mat)) if (have(S, k) < n) return err('Не хватает материалов')
     if (S.gold < it.gold) return err('Не хватает золота')
-    for (const [k, n] of Object.entries(it.mat)) take(S, k, n)
-    S.gold -= it.gold; const inst = newInst(S, id, 'craft'); S.gear.push(inst); S.stats.gcrafted++; toast(it.e + ' ' + (qOf(inst) ? QUALN[qOf(inst)] + ' ' : '') + it.n + ' создан')
+    for (const [k, n] of Object.entries(matUse(S, PSLOT[it.slot], it.mat))) take(S, k, n)
+    S.gold -= it.gold; const inst = newInst(S, id, 'craft'); S.gear.push(inst); S.stats.gcrafted++; addProf(S, PSLOT[it.slot], PF.xp.gear + it.lvl * PF.xp.gearLvl); toast(it.e + ' ' + (qOf(inst) ? QUALN[qOf(inst)] + ' ' : '') + it.n + ' создан')
   },
   equip(S, W, i) {
     if (S.fight) return err('Нельзя менять снаряжение в бою')
@@ -1019,10 +1020,10 @@ const A = {
     const g = gearRef(S, w)
     if (!g) return err('Неверные данные')
     if (g.up >= GEAR_MAX_UP) return err('Максимальное улучшение')
-    const c = upCost(g), [k, n] = Object.entries(c.mat)[0]
+    const c = discCost(upCost(g), profB(S, 'smith', 'up')), [k, n] = Object.entries(c.mat)[0]
     if (S.gold < c.gold) return err('Не хватает золота')
     if (have(S, k) < n) return err('Не хватает материалов')
-    S.gold -= c.gold; take(S, k, n); g.up++; clampVitals(S)
+    S.gold -= c.gold; take(S, k, n); g.up++; addProf(S, 'smith', PF.xp.up); clampVitals(S)
     toast(EQUIP[g.id].e + ' ' + EQUIP[g.id].n + ' +' + g.up)
   },
   // перековка: новые моды той же редкости за золото и кристаллы; pin — номер закреплённого мода (остаётся как есть)
@@ -1031,23 +1032,23 @@ const A = {
     if (!modsOf(g).length) return err('Нет модов для перековки')
     const hasPin = pin !== undefined && pin !== null && pin !== -1
     if (hasPin && !int(pin, 0, modsOf(g).length - 1)) return err('Неверные данные')
-    const c = reforgeCost(g, hasPin), [k, n] = Object.entries(c.mat)[0]
+    const c = discCost(reforgeCost(g, hasPin), profB(S, 'ench', 'rf')), [k, n] = Object.entries(c.mat)[0]
     if (S.gold < c.gold) return err('Не хватает золота')
     if (have(S, k) < n) return err('Не хватает материалов')
     const it = EQUIP[g.id], q = qOf(g), keep = hasPin ? [modsOf(g)[pin]] : [], cnt = modsOf(g).length
     const m = keep.map(x => [x[0], x[1]])
-    while (m.length < cnt) { const x = rollMod(RNG, it, q, m.map(y => y[0])); if (!x) break; m.push(x) }
-    S.gold -= c.gold; take(S, k, n); g.m = m; clampVitals(S)
+    while (m.length < cnt) { const x = rollMod(RNG, it, q, m.map(y => y[0])); if (!x) break; m.push(modUp(S, x)) }
+    S.gold -= c.gold; take(S, k, n); g.m = m; clampVitals(S); addProf(S, 'ench', PF.xp.reforge)
     toast(it.e + ' ' + it.n + ': моды перекованы')
   },
   enchantGear(S, W, w) {
     const g = gearRef(S, w); if (!g) return err('Неверные данные')
     if (!canEnchant(g)) return err('Достигнут предел модов для этой редкости')
-    const c = enchantCost(g), [k, n] = Object.entries(c.mat)[0]
+    const c = discCost(enchantCost(g), profB(S, 'ench', 'rf')), [k, n] = Object.entries(c.mat)[0]
     if (S.gold < c.gold) return err('Не хватает золота')
     if (have(S, k) < n) return err('Не хватает материалов')
     const it = EQUIP[g.id], added = rollMod(RNG, it, qOf(g), modsOf(g).map(y => y[0])); if (!added) return err('Нет подходящих модов')
-    S.gold -= c.gold; take(S, k, n); g.m = [...modsOf(g), added]; clampVitals(S)
+    S.gold -= c.gold; take(S, k, n); g.m = [...modsOf(g), modUp(S, added)]; clampVitals(S); addProf(S, 'ench', PF.xp.enchant)
     toast(it.e + ' ' + it.n + ': добавлен мод')
   },
   sellGear(S, W, i) {
@@ -1911,5 +1912,67 @@ Object.assign(A, {
     if (r < 4 && RNG() < PT.up + (ra === rb ? PT.upSame : 0)) r++
     const el = PETS[(RNG() < 0.5 ? A1 : B1).s].el
     P.own = P.own.filter(x => x.u !== a && x.u !== b); P.act = P.act.filter(x => x !== a && x !== b); P.eggs.push({ r, el }); toast('🥚 Получено яйцо: ' + ['обычное', 'необычное', 'редкое', 'эпическое', 'легендарное'][r])
+  }
+})
+
+/* ---------- Профессии: S.prof = { p:{alch,smith,ench,herb:{l,xp}}, main, sub, at, n } ----------
+   Опыт даёт крафт, посадка, сбор, улучшение, перековка. Бонусы действуют только у основной (×mainMul) и второстепенной (×subMul) профессии;
+   без выбора специализации (и на первом уровне) все бонусы нулевые — поведение прежнее. Функция 'prof': ctx.prof === false отключает опыт и бонусы. */
+const profOn = () => !(CTX && CTX.prof === false)
+export const defaultProf = () => ({ p: Object.fromEntries(Object.keys(PROF).map(k => [k, { l: 1, xp: 0 }])), main: '', sub: '', at: 0, n: 0 })
+export const profLv = (S, id) => (S.prof && S.prof.p[id] ? S.prof.p[id].l : 1)
+export const profB = (S, id, key) => (id && S.prof && profOn() ? profBonus(id, key, profLv(S, id), profMul(S.prof, id)) : 0)
+const chance = p => p > 0 && RNG() < p
+// материалы к списанию с учётом экономии (шанс на каждый вид, где больше одного)
+const matUse = (S, pid, mats) => { const sv = profB(S, pid, 'sv'), o = {}; for (const [k, n] of Object.entries(mats)) o[k] = sv > 0 && n > 1 && RNG() < sv ? n - 1 : n; return o }
+// цена со скидкой d (доля); материала не меньше 1
+export const discCost = (c, d) => d > 0 ? { gold: Math.round(c.gold * (1 - d)), mat: Object.fromEntries(Object.entries(c.mat).map(([k, n]) => [k, Math.max(1, Math.round(n * (1 - d)))])) } : c
+const modUp = (S, x) => { const q = profB(S, 'ench', 'mq'); if (x && chance(q)) x[1] = Math.max(1, Math.round(x[1] * 1.3)); return x }
+function addProf(S, id, n, quiet) {
+  const P = S.prof; if (!P || !P.p[id] || !(n > 0) || (!quiet && !profOn())) return
+  const s = P.p[id]; if (s.l >= PF.max) return
+  s.xp += Math.round(n)
+  while (s.l < PF.max && s.xp >= profNeed(s.l)) { s.xp -= profNeed(s.l); s.l++; if (!quiet) toast(PROF[id].e + ' ' + PROF[id].n + ' — уровень ' + s.l + '!') }
+  if (s.l >= PF.max) s.xp = 0
+}
+function cleanProf(p, S) {
+  const r = defaultProf()
+  if (p && typeof p === 'object') {
+    for (const k of Object.keys(PROF)) { const q = p.p && p.p[k]; if (q && typeof q === 'object') { const l = num(q.l, 1, PF.max, 1); r.p[k] = { l, xp: l >= PF.max ? 0 : num(q.xp, 0, profNeed(l) - 1, 0) } } }
+    r.main = has(PROF, p.main) ? p.main : ''; r.sub = has(PROF, p.sub) && p.sub !== r.main && r.main ? p.sub : ''
+    r.at = Number.isFinite(p.at) && p.at > 0 ? Math.min(p.at, 4e12) : 0; r.n = num(p.n, 0, 1e9, 0)
+  } else if (S && S.name) {   // старое сохранение: стартовый опыт по уже сделанному
+    const st = S.stats || {}, t = { prof: r }
+    addProf(t, 'alch', (st.crafted || 0) * PF.xp.brew, true); addProf(t, 'herb', (st.planted || 0) * PF.xp.plant + (st.harvested || 0) * PF.xp.harvest, true)
+    addProf(t, 'smith', Math.floor((st.gcrafted || 0) / 2) * PF.xp.gear, true); addProf(t, 'ench', Math.ceil((st.gcrafted || 0) / 2) * PF.xp.gear, true)
+  }
+  return r
+}
+Object.assign(A, {
+  // компонент профессии (мгновенно): нужен уровень этой профессии, любая специализация
+  profCraft(S, W, id) {
+    if (!has(MATS, id) || !MATS[id].pc) return err('Неверные данные')
+    const c = MATS[id].pc
+    if (S.lvl < PF.lvl) return err('Профессии открываются с ' + PF.lvl + ' уровня')
+    if (profLv(S, c.prof) < c.pl) return err('Нужна профессия «' + PROF[c.prof].n + '» ' + c.pl + ' ур.')
+    for (const [k, n] of Object.entries(c.ing)) if (have(S, k) < n) return err('Не хватает материалов')
+    if (S.gold < c.gold) return err('Не хватает золота')
+    for (const [k, n] of Object.entries(matUse(S, c.prof, c.ing))) take(S, k, n)
+    S.gold -= c.gold; const n = chance(profB(S, c.prof, 'dbl')) ? 2 : 1
+    give(S, id, n); S.prof.n += n; addProf(S, c.prof, PF.xp.comp + c.pl * PF.xp.compLvl); toast(MATS[id].e + ' ' + MATS[id].n + (n > 1 ? ' ×2 (двойной выход!)' : ''))
+  },
+  // специализация: основная (бонусы ×2) и второстепенная; первый выбор бесплатный, смена — за золото или алмазы с кулдауном (смена только второстепенной — дешевле)
+  profSet(S, W, main, sub, pay) {
+    const P = S.prof, subv = sub || ''
+    if (S.lvl < PF.lvl) return err('Профессии открываются с ' + PF.lvl + ' уровня')
+    if (!has(PROF, main) || (subv && (!has(PROF, subv) || subv === main))) return err('Неверные данные')
+    if (main === P.main && subv === P.sub) return err('Специализация уже выбрана')
+    if (P.main) {
+      if (P.at + PF.chg.hours * 36e5 > NOW) return err('Смена специализации будет доступна через ' + Math.ceil((P.at + PF.chg.hours * 36e5 - NOW) / 36e5) + ' ч')
+      const k = main === P.main ? PF.chg.subK : 1
+      if (pay === 'gems') { const c = Math.ceil(PF.chg.gems * k); if (S.gems < c) return err('Не хватает 💎'); S.gems -= c }
+      else { const c = Math.round(PF.chg.gold * k); if (S.gold < c) return err('Не хватает золота'); S.gold -= c }
+    }
+    P.main = main; P.sub = subv; P.at = NOW; toast(PROF[main].e + ' Основная профессия: ' + PROF[main].n)
   }
 })
