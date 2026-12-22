@@ -15,7 +15,7 @@ export function entries(cat) {
   if (cat === 'mat') return Object.entries(MATS).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: id }))
   if (cat === 'brew') return Object.entries(RECIPES).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: id }))
   if (cat === 'enc') return Object.entries(EVENTS).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: 'enc-' + id, sub: Object.keys(ZONES).filter(z => ZPOOL[z][id] > 0).map(z => ZONES[z].n).join(', ') }))
-  if (cat === 'pet') return [...[0, 1, 2, 3, 4].map(r => ({ id: 'egg_' + r, cat, n: 'Яйцо: ' + QUAL[r].n.toLowerCase(), e: '🥚', gi: 'pet-egg', color: QUAL[r].c, sub: 'вылупление ' + PT.hatchH[r] + ' ч' })), ...Object.entries(PETS).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: 'pet-' + id, color: QUAL[v.r].c, sub: QUAL[v.r].n + ' · ' + v.el })).sort((a, b) => PETS[a.id].r - PETS[b.id].r)]
+  if (cat === 'pet') return [...[0, 1, 2, 3, 4].map(r => ({ id: 'egg_' + r, cat, n: 'Яйцо: ' + QUAL[r].n.toLowerCase(), e: '🥚', gi: 'egg-' + r, color: QUAL[r].c, sub: 'вылупление ' + PT.hatchH[r] + ' ч' })), ...Object.entries(PETS).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: 'pet-' + id, color: QUAL[v.r].c, sub: QUAL[v.r].n + ' · ' + v.el })).sort((a, b) => PETS[a.id].r - PETS[b.id].r)]
   return Object.entries(EQUIP).map(([id, v]) => ({ id, cat, n: v.n, e: v.e, gi: 'gear-' + id, sub: SLOTS[v.slot].n + ' · ' + RARITY[v.rarity].n, color: RARITY[v.rarity].c, lvl: v.lvl })).sort((a, b) => a.lvl - b.lvl)
 }
 
@@ -96,7 +96,7 @@ function arenaItemRows(S, id) {
   return Object.entries(ARENA_SHOP).filter(([, o]) => o.item === id).map(([k, o]) => ({ ic: 'ui-token', fb: '🪙', text: 'Магазин арены: ×' + o.qty + ' за ' + o.tok + ' жетонов', lock: lvlLock(S, ARENA.lvl), t: arenaShopT('arenashop:' + k, 'купить в магазине арены «' + (HERBS[id] || MATS[id] || RECIPES[id]).n + '»') }))
 }
 const towerShopT = (sel, text) => ({ tab: 'hunt', subs: { hunt: 'tower', tower: 'shop' }, sel, fb: 'tower', text })
-const towerItemRows = (S, id) => Object.entries(TOWER_SHOP).filter(([, o]) => o.item === id).map(([k, o]) => ({ ic: 'ui-attack', fb: '🗼', text: 'Магазин башни: ×' + o.qty + ' за ' + o.tc + ' монет башни', lock: lvlLock(S, TW.lvl), t: towerShopT('tower:' + k, 'купить в магазине башни «' + (HERBS[id] || MATS[id] || RECIPES[id]).n + '»') }))
+const towerItemRows = (S, id) => Object.entries(TOWER_SHOP).filter(([, o]) => o.item === id).map(([k, o]) => ({ ic: 'ui-tower', fb: '🗼', text: 'Магазин башни: ×' + o.qty + ' за ' + o.tc + ' монет башни', lock: lvlLock(S, TW.lvl), t: towerShopT('tower:' + k, 'купить в магазине башни «' + (HERBS[id] || MATS[id] || RECIPES[id]).n + '»') }))
 const gemRows = id => Object.entries(GEM_SHOP).filter(([, o]) => o.g.items && o.g.items[id]).map(([k, o]) => ({ ic: 'diamond', fb: '💎', text: 'Магазин алмазов: ×' + o.g.items[id] + ' за ' + o.cost + ' алмазов', lock: null, t: { tab: 'market', subs: { market: 'gems' }, sel: 'gem:' + k, text: 'купить «' + o.n + '»' } }))
 const clickerRows = id => Object.entries(CLICKER_SHOP).filter(([, o]) => o.g.items && o.g.items[id]).map(([k, o]) => ({ ic: 'crystal', fb: '🔮', text: 'Магазин кликера (бывает не каждую неделю): ×' + o.g.items[id] + ' за ' + o.sh + ' осколков', lock: null, t: { tab: 'clicker', sel: 'crystal', text: 'тапайте и смотрите магазин недели' } }))
 const auction = name => ({ ic: 'ui-auction', fb: '🔨', text: 'Покупается на аукционе у других игроков', lock: null, t: { tab: 'market', subs: { market: 'auc' }, sel: 'auction', text: 'ищите «' + name + '» среди торгов' } })
@@ -146,9 +146,9 @@ export function sources(g, e) {
   } else {
     const it = EQUIP[id]
     if (it.ev) rows.push(...winterRows(S, id))
-    else if (it.raid) rows.push({ ic: 'ui-boss', fb: '🐲', text: 'Награда рейда: ' + (RAID_IDS.map(k => RAID_BOSSES[k]).find(b => b.gear === id) || {}).n + ' (топ-10 по вкладу: письмом после рейда)', lock: lvlLock(S, RAID.lvl), t: { tab: 'hunt', subs: { hunt: 'raid' }, sel: 'raid', text: 'раздел «Рейд» во вкладке «Бои»' } })
+    else if (it.raid) rows.push({ ic: 'ui-raid', fb: '🐲', text: 'Награда рейда: ' + (RAID_IDS.map(k => RAID_BOSSES[k]).find(b => b.gear === id) || {}).n + ' (топ-10 по вкладу: письмом после рейда)', lock: lvlLock(S, RAID.lvl), t: { tab: 'hunt', subs: { hunt: 'raid' }, sel: 'raid', text: 'раздел «Рейд» во вкладке «Бои»' } })
     else if (it.boss) rows.push({ ic: 'ui-boss', fb: '👹', text: 'Эксклюзив: падает только с босса', lock: lvlLock(S, BOSS_LVL), t: { tab: 'hunt', subs: { hunt: 'hunt' }, sel: 'boss', text: 'босс в списке вкладки «Охота»' } })
-    else if (it.tower) rows.push({ ic: 'ui-attack', fb: '🗼', text: 'Магазин башни: ' + it.tc + ' монет башни (монеты дают за этажи и боссов башни)', lock: lvlLock(S, TW.lvl), t: towerShopT('tower:' + id, 'купить «' + it.n + '»') })
+    else if (it.tower) rows.push({ ic: 'ui-tower', fb: '🗼', text: 'Магазин башни: ' + it.tc + ' монет башни (монеты дают за этажи и боссов башни)', lock: lvlLock(S, TW.lvl), t: towerShopT('tower:' + id, 'купить «' + it.n + '»') })
     else if (it.clicker) rows.push({ ic: 'crystal', fb: '🔮', text: 'Магазин кликера «Кристалл»: ' + Object.values(CLICKER_SHOP).find(o => o.g.gear === id).sh + ' осколков (в наборе недели не каждую неделю)', lock: null, t: { tab: 'clicker', sel: 'crystal', text: 'тапайте и смотрите магазин недели' } })
     else if (it.arena) rows.push({ ic: 'ui-token', fb: '🪙', text: 'Магазин арены: ' + it.tok + ' жетонов', lock: lvlLock(S, ARENA.lvl), t: arenaShopT('arenashop:' + id, 'купить «' + it.n + '»') })
     else rows.push({ ic: 'smithing', fb: '🔨', text: 'Создаётся в Ремесле → Снаряжение (ур. ' + it.lvl + ', ' + it.gold + ' зол.' + (it.pf ? ', профессия «' + PROF[it.pf[0]].n + '» ' + it.pf[1] + ' ур.' : '') + ')', lock: lvlLock(S, it.lvl) || (it.pf ? profLock(S, it.pf[0], it.pf[1]) : null), t: { tab: 'craft', subs: { craft: 'gear' }, sel: 'craftgear:' + id, text: 'создать «' + it.n + '»' } })

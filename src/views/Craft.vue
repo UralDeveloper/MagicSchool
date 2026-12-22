@@ -32,7 +32,7 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
 <template>
   <Banner title="Мастерская" sub="Травы, зелья и заказы" icon="craft" />
   <div class="tabs">
-    <button v-for="n in [['garden', 'Сад', 'herb'], ['lab', 'Лаборатория', 'potions'], ['gear', 'Снаряжение', 'smithing'], ['prof', 'Профессии', 'jewelry'], ['orders', 'Заказы', 'quests']].filter(x => (x[0] !== 'gear' || g.on('gear')) && (x[0] !== 'prof' || g.on('prof')))" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><Icon :name="n[2]" :size="22" /> {{ n[1] }}</button>
+    <button v-for="n in [['garden', 'Сад', 'herb'], ['lab', 'Лаборатория', 'potions'], ['gear', 'Снаряжение', 'smithing'], ['prof', 'Профессии', 'jewelry'], ['orders', 'Заказы', 'quests']].filter(x => (x[0] !== 'gear' || g.on('gear')) && (x[0] !== 'prof' || g.on('prof')))" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><GI v-if="n[0] === 'prof'" n="ui-prof" :s="22" fb="⚒️" /><Icon v-else :name="n[2]" :size="22" /> {{ n[1] }}</button>
   </div>
 
   <template v-if="sub === 'garden'">
@@ -106,7 +106,7 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
       <div class="mut" style="margin-bottom:6px">Редкость создаваемого снаряжения растёт с мастерством. Перековка меняет моды (один можно закрепить), зачарование добавляет мод.</div>
       <div v-for="o in owned" :key="o.key" class="item" :style="{ borderLeft: '3px solid ' + qualColor(o.inst), background: smSel === o.key ? 'rgba(255,255,255,.06)' : '' }" @click="smSel = o.key">
         <GI :n="'gear-' + o.inst.id" :s="30" :fb="EQUIP[o.inst.id].e" />
-        <div class="col"><span :style="{ color: qualColor(o.inst) }">{{ EQUIP[o.inst.id].n }}{{ o.inst.up ? ' +' + o.inst.up : '' }}</span><div class="gst">{{ qualName(o.inst) }} · модов {{ modsOf(o.inst).length }}</div></div>
+        <div class="col"><span :style="{ color: qualColor(o.inst) }">{{ EQUIP[o.inst.id].n }}{{ o.inst.up ? ' +' + o.inst.up : '' }}</span><div class="gst"><GI :n="'rarity-' + ['common', 'uncommon', 'rare', 'epic', 'legendary'][qOf(o.inst)]" :s="14" fb="" /> {{ qualName(o.inst) }} · модов {{ modsOf(o.inst).length }}</div></div>
         <span v-if="o.eq" class="tag">надет</span>
       </div>
       <div v-if="smCur" style="margin-top:8px">
@@ -115,8 +115,8 @@ const can = r => S.sk[r.skill].l >= r.lvl && Object.entries(r.ing).every(([i, n]
         <div v-if="!modsOf(smCur.inst).length" class="mut">Модов нет. Зачарование добавит первый.</div>
         <div v-else class="mut">Нажмите на мод, чтобы закрепить его при перековке.</div>
         <div class="row" style="margin-top:6px">
-          <button class="btn s col" :disabled="!modsOf(smCur.inst).length || !okCost(rfC(reforgeCost(smCur.inst, pin >= 0))) || !!S.fight" @click="g.act('reforgeGear', smCur.ref, pin >= 0 ? pin : -1); pin = -1">Перековать {{ rfC(reforgeCost(smCur.inst, pin >= 0)).gold }}<Icon name="pouch" :size="14" /> + <template v-for="x in matLine(rfC(reforgeCost(smCur.inst, pin >= 0)))" :key="x.k"><GI :n="x.k" :s="16" :fb="ITEMS[x.k].e" />{{ g.have(x.k) }}/{{ x.n }}</template></button>
-          <button class="btn s col" :disabled="!canEnchant(smCur.inst) || !okCost(rfC(enchantCost(smCur.inst))) || !!S.fight" @click="g.act('enchantGear', smCur.ref)">Зачаровать {{ rfC(enchantCost(smCur.inst)).gold }}<Icon name="pouch" :size="14" /> + <template v-for="x in matLine(rfC(enchantCost(smCur.inst)))" :key="x.k"><GI :n="x.k" :s="16" :fb="ITEMS[x.k].e" />{{ g.have(x.k) }}/{{ x.n }}</template></button>
+          <button class="btn s col" :disabled="!modsOf(smCur.inst).length || !okCost(rfC(reforgeCost(smCur.inst, pin >= 0))) || !!S.fight" @click="g.act('reforgeGear', smCur.ref, pin >= 0 ? pin : -1); pin = -1"><GI n="ui-reforge" :s="16" fb="" /> Перековать {{ rfC(reforgeCost(smCur.inst, pin >= 0)).gold }}<Icon name="pouch" :size="14" /> + <template v-for="x in matLine(rfC(reforgeCost(smCur.inst, pin >= 0)))" :key="x.k"><GI :n="x.k" :s="16" :fb="ITEMS[x.k].e" />{{ g.have(x.k) }}/{{ x.n }}</template></button>
+          <button class="btn s col" :disabled="!canEnchant(smCur.inst) || !okCost(rfC(enchantCost(smCur.inst))) || !!S.fight" @click="g.act('enchantGear', smCur.ref)"><GI n="ui-enchant" :s="16" fb="" /> Зачаровать {{ rfC(enchantCost(smCur.inst)).gold }}<Icon name="pouch" :size="14" /> + <template v-for="x in matLine(rfC(enchantCost(smCur.inst)))" :key="x.k"><GI :n="x.k" :s="16" :fb="ITEMS[x.k].e" />{{ g.have(x.k) }}/{{ x.n }}</template></button>
         </div>
         <div v-if="!canEnchant(smCur.inst)" class="mut" style="margin-top:4px">Для этой редкости достигнут предел модов ({{ QR.maxMods[qOf(smCur.inst)] }}).</div>
       </div>

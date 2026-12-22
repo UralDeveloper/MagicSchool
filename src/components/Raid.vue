@@ -30,7 +30,7 @@ const claimable = computed(() => R.value ? R.value.due.length : 0)
   <div v-if="!open" class="card"><h3>🐲 Рейды закрыты</h3><div class="mut">Рейды на боссов открываются с {{ RAID.lvl }} уровня героя. Сейчас у вас {{ S.lvl }}.</div></div>
   <template v-else>
     <div v-if="!R || !live" class="card" data-hint="raid">
-      <h3>🐲 Рейд-босс</h3>
+      <h3><GI n="ui-raid" :s="22" fb="🐲" /> Рейд-босс</h3>
       <div v-if="V.next && g.clock < V.next.start" class="mut">Следующий рейд: <b>{{ nb.e }} {{ nb.n }}</b><br>Начало {{ when(V.next.start) }} (через {{ dh(V.next.start - g.clock) }}), длится до {{ when(V.next.end) }}.</div>
       <div v-else class="mut">Сейчас рейда нет. Босс появляется по расписанию на 48 часов.</div>
       <div v-if="R && R.fin" class="mut" style="margin-top:6px">Прошлый рейд завершён: <b>{{ B.e }} {{ B.n }}</b>, общий урон {{ fmt(R.dmg) }} из {{ fmt(R.hp) }} ({{ Math.round(pct) }}%).</div>
@@ -40,13 +40,13 @@ const claimable = computed(() => R.value ? R.value.due.length : 0)
         <div class="bpic" :class="'z-' + B.z"><img v-if="pic('boss-' + R.boss)" :src="pic('boss-' + R.boss)" draggable="false"><span v-else>{{ B.e }}</span></div>
         <div class="col">
           <div class="row sp"><b>{{ B.e }} {{ B.n }}</b><span class="tag">{{ live ? 'идёт' : 'завершён' }}</span></div>
-          <div class="mut stl"><span v-for="x in elTags(B).weak" :key="'w' + x.k" class="eltag w" :title="'Слабость: ' + x.n">{{ x.e }}+{{ x.p }}%</span><span v-for="x in elTags(B).res" :key="'r' + x.k" class="eltag r" :title="'Сопротивление: ' + x.n">{{ x.e }}{{ x.p }}%</span></div>
+          <div class="mut stl"><span v-for="x in elTags(B).weak" :key="'w' + x.k" class="eltag w" :title="'Слабость: ' + x.n"><GI :n="'el-' + x.k" :s="14" :fb="x.e" />+{{ x.p }}%</span><span v-for="x in elTags(B).res" :key="'r' + x.k" class="eltag r" :title="'Сопротивление: ' + x.n"><GI :n="'el-' + x.k" :s="14" :fb="x.e" />{{ x.p }}%</span></div>
           <div class="mut" v-if="live">⏳ до конца {{ dh(left) }}</div>
         </div>
       </div>
       <div class="bar hp" style="margin-top:8px"><i :style="{ width: (100 - pct) + '%' }"></i></div>
       <div class="mut">Здоровье общего босса: {{ fmt(Math.max(0, R.hp - R.dmg)) }} / {{ fmt(R.hp) }} ({{ Math.round(100 - pct) }}%) · участников: {{ R.n }}</div>
-      <div class="row" style="margin-top:6px"><div class="col"><b>Ваш вклад: {{ fmt(R.me.d) }}</b><div class="mut">{{ R.me.rank ? 'место ' + R.me.rank + ' из ' + R.n : 'вы ещё не били босса' }} · боёв: {{ R.me.f }}</div></div></div>
+      <div class="row" style="margin-top:6px"><div class="col"><b><GI n="ui-raid-dmg" :s="20" fb="💥" /> Ваш вклад: {{ fmt(R.me.d) }}</b><div class="mut">{{ R.me.rank ? 'место ' + R.me.rank + ' из ' + R.n : 'вы ещё не били босса' }} · боёв: {{ R.me.f }}</div></div></div>
       <div class="mut" style="margin-top:4px">Попыток сегодня: <b>{{ Math.max(0, R.att) }}</b> (бесплатных {{ RAID.perDay }}<template v-if="R.x">, куплено {{ R.x }}</template>) · энергия на бой: {{ RAID.energy }}</div>
       <div class="row" style="margin-top:8px">
         <button class="btn col" data-hint="raid-fight" :disabled="!!why" @click="g.act('raidFight')">⚔️ В бой</button>
@@ -64,12 +64,12 @@ const claimable = computed(() => R.value ? R.value.due.length : 0)
     <div class="card" data-hint="raid-th">
       <h3>Награды за общий прогресс</h3>
       <div class="mut">Получают все участники, нанёсшие урон. Если босса убьют — бонус всем.</div>
-      <div v-for="(t, i) in RAID_TH" :key="t.p" class="row sp" style="margin-top:6px"><span>{{ R && R.th[i] && R.th[i].cl ? '✅' : R && R.th[i] && R.th[i].hit ? '🎁' : '⬜' }} <b>{{ t.p }}%</b> общего здоровья</span><span class="mut" style="text-align:right">{{ rew(t) }}</span></div>
+      <div v-for="(t, i) in RAID_TH" :key="t.p" class="row sp" style="margin-top:6px"><span><GI :n="'raid-chest-' + t.p" :s="28" fb="" /> {{ R && R.th[i] && R.th[i].cl ? '✅' : R && R.th[i] && R.th[i].hit ? '🎁' : '⬜' }} <b>{{ t.p }}%</b> общего здоровья</span><span class="mut" style="text-align:right">{{ rew(t) }}</span></div>
     </div>
     <div class="card">
       <h3>Награды по вкладу</h3>
       <div class="mut">Выдаются письмом после окончания рейда. Эксклюзив: <template v-if="gear">{{ gear.e }} {{ gear.n }}</template><template v-else>снаряжение босса</template>.</div>
-      <div v-for="k in RAID_TIERS" :key="k" class="row sp" style="margin-top:6px"><span><template v-if="R && R.pers && R.pers.tier === k">👉 </template><b>{{ RAID_PERS[k].n }}</b></span><span class="mut" style="text-align:right">{{ rew(RAID_PERS[k]) }}</span></div>
+      <div v-for="k in RAID_TIERS" :key="k" class="row sp" style="margin-top:6px"><span><template v-if="R && R.pers && R.pers.tier === k">👉 </template><GI :n="'raid-' + k" :s="26" fb="" /> <b>{{ RAID_PERS[k].n }}</b></span><span class="mut" style="text-align:right">{{ rew(RAID_PERS[k]) }}</span></div>
       <div v-if="R && R.pers" class="mut" style="margin-top:6px">Ваш итог: <b>{{ tierName }}</b>{{ R.pers.cl ? ', награда получена' : '' }}</div>
     </div>
     <div v-if="R" class="card" data-hint="raid-top">

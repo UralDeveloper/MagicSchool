@@ -64,7 +64,7 @@ const sell = i => { g.act('sellGear', i); sel.value = null }
   <div v-if="cur" class="card" :style="{ borderColor: col(cur.inst) }">
     <div class="row"><GI :n="'gear-' + cur.inst.id" :s="48" :fb="EQUIP[cur.inst.id].e" />
       <div class="col"><b :style="{ color: col(cur.inst) }">{{ title(cur.inst) }}</b>
-        <div class="mut"><span :style="{ color: col(cur.inst) }">{{ qualName(cur.inst) }}</span> · {{ SLOTS[EQUIP[cur.inst.id].slot].n }} · ур. {{ EQUIP[cur.inst.id].lvl }}</div>
+        <div class="mut"><span :style="{ color: col(cur.inst) }"><GI :n="'rarity-' + ['common', 'uncommon', 'rare', 'epic', 'legendary'][qOf(cur.inst)]" :s="14" fb="" /> {{ qualName(cur.inst) }}</span> · {{ SLOTS[EQUIP[cur.inst.id].slot].n }} · ур. {{ EQUIP[cur.inst.id].lvl }}</div>
         <div>{{ baseLine(cur.inst) }}</div>
         <div v-for="(t, i) in modLine(cur.inst)" :key="i" class="gst" :style="{ color: col(cur.inst) }">◆ {{ t }}</div></div></div>
     <div v-if="!cur.eq && diff(cur.inst).length" class="mut" style="margin:4px 0">Сравнение с надетым:
@@ -83,7 +83,7 @@ const sell = i => { g.act('sellGear', i); sel.value = null }
     <div v-for="(it, i) in S.gear" :key="i" class="item" :class="{ lock: lock(it) }" :style="qOf(it) ? { borderLeft: '3px solid ' + col(it) } : null" @click="sel = 'b:' + i">
       <GI :n="'gear-' + it.id" :s="34" :fb="EQUIP[it.id].e" />
       <div class="col"><span :style="{ color: col(it) }">{{ title(it) }}</span><div class="gst">{{ line(it) }}</div></div>
-      <span v-if="qOf(it)" class="tag" :style="{ color: col(it) }">{{ qualName(it) }}</span><span class="tag">{{ lock(it) ? '🔒 ' : '' }}ур. {{ EQUIP[it.id].lvl }}</span>
+      <span v-if="qOf(it)" class="tag" :style="{ color: col(it) }"><GI :n="'rarity-' + ['common', 'uncommon', 'rare', 'epic', 'legendary'][qOf(it)]" :s="14" fb="" /> {{ qualName(it) }}</span><span class="tag">{{ lock(it) ? '🔒 ' : '' }}ур. {{ EQUIP[it.id].lvl }}</span>
     </div>
     <div v-if="!S.gear.length" class="mut">Пусто. Снаряжение создаётся в «Ремесло → Снаряжение» и изредка выпадает с монстров.</div>
   </div>

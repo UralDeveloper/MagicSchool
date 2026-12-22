@@ -29,7 +29,7 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
   <Soon />
   <div v-if="S.ev && S.ev.own && S.ev.own.owl" class="card owl-card"><GI n="ev-owl" :s="54" fb="🦉" /><div><h3>Снежная сова</h3><div class="mut">Фамильяр Праздника Лунариса сопровождает вас</div></div></div>
   <div v-if="meTabs.length > 1" class="tabs">
-    <button v-for="n in meTabs" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><Icon :name="n[2]" :size="22" /> {{ n[1] }}</button>
+    <button v-for="n in meTabs" :key="n[0]" :class="{ on: sub === n[0] }" @click="sub = n[0]"><GI v-if="n[0] === 'pets'" n="ui-pets" :s="22" fb="🐾" /><Icon v-else :name="n[2]" :size="22" /> {{ n[1] }}</button>
   </div>
   <HeroGear v-if="sub === 'hero'" />
   <Pets v-else-if="sub === 'pets'" />

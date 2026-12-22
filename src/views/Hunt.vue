@@ -39,8 +39,8 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
   <div v-if="!f" class="tabs">
     <button :class="{ on: mode === 'hunt' }" @click="mode = 'hunt'"><GI n="ui-attack" :s="20" fb="⚔️" /> Охота</button>
     <button v-if="g.on('arena')" data-hint="arena" :class="{ on: mode === 'arena' }" @click="mode = 'arena'"><GI n="ui-arena" :s="20" fb="🏟️" /> Арена</button>
-    <button v-if="g.on('tower')" data-hint="tower" :class="{ on: mode === 'tower' }" @click="mode = 'tower'">🗼 Башня</button>
-    <button v-if="g.on('raid')" data-hint="raid" :class="{ on: mode === 'raid' }" @click="mode = 'raid'">🐲 Рейд</button>
+    <button v-if="g.on('tower')" data-hint="tower" :class="{ on: mode === 'tower' }" @click="mode = 'tower'"><GI n="ui-tower" :s="20" fb="🗼" /> Башня</button>
+    <button v-if="g.on('raid')" data-hint="raid" :class="{ on: mode === 'raid' }" @click="mode = 'raid'"><GI n="ui-raid" :s="20" fb="🐲" /> Рейд</button>
     <button :class="{ on: mode === 'dg' }" @click="mode = 'dg'">🕳️ Подземелья</button>
   </div>
   <Banner v-if="!f && mode === 'hunt'" title="Охота" sub="Монстры, добыча и опыт" icon="trophy" />
@@ -59,13 +59,13 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
       <div class="fxl"><span v-for="e in evs('mon')" :key="e.id" class="fnum" :class="[e.kind, 't-' + e.tone]" :style="{ left: e.x + '%' }">{{ e.kind === 'hit' ? '−' : '' }}{{ e.value }}</span></div>
       <div v-if="f.mon.warn && !f.over" class="bwarn">{{ f.mon.warn }}</div>
       <div class="mname"><b><template v-if="f.boss">👑 </template>{{ f.mon.n }}</b><div class="bar hp"><i :style="{ width: (f.raid ? 100 : f.mon.cur / f.mon.hp * 100) + '%' }"></i></div><div class="mut"><template v-if="f.raid">🐲 Нанесено: {{ f.raid.d }} · раунд {{ Math.min(f.raid.rd + 1, f.raid.max) }}/{{ f.raid.max }}</template><template v-else>{{ f.mon.cur }}/{{ f.mon.hp }}</template><span v-if="f.frozen"> · <GI n="ui-frozen" :s="14" fb="❄️" /> заморожен</span><span v-if="f.mon.armor > 0"> · 🛡️ барьер {{ f.mon.armor }}</span><span v-if="f.mon.enr"> · 😡 ярость</span><span v-if="f.dots && f.dots.burn"> · 🔥 горит</span><span v-if="f.dots && f.dots.poison"> · ☠️ яд</span><span v-if="f.b && f.b.vuln"> · 💢 уязвим</span><span v-if="f.b && f.b.weak"> · 🌿 опутан</span></div>
-        <div class="mut stl"><span v-for="x in elTags(f.mon).weak" :key="'w' + x.k" class="eltag w" :title="'Слабость: ' + x.n + ' +' + x.p + '%'">{{ x.e }}+{{ x.p }}%</span><span v-for="x in elTags(f.mon).res" :key="'r' + x.k" class="eltag r" :title="'Сопротивление: ' + x.n + ' ' + x.p + '%'">{{ x.e }}{{ x.p }}%</span><span v-for="x in monStatuses(f)" :key="x.n" class="stat" :title="x.n">{{ x.e }}{{ x.t }}</span></div></div>
+        <div class="mut stl"><span v-for="x in elTags(f.mon).weak" :key="'w' + x.k" class="eltag w" :title="'Слабость: ' + x.n + ' +' + x.p + '%'"><GI :n="'el-' + x.k" :s="14" :fb="x.e" />+{{ x.p }}%</span><span v-for="x in elTags(f.mon).res" :key="'r' + x.k" class="eltag r" :title="'Сопротивление: ' + x.n + ' ' + x.p + '%'"><GI :n="'el-' + x.k" :s="14" :fb="x.e" />{{ x.p }}%</span><span v-for="x in monStatuses(f)" :key="x.n" class="stat" :title="x.n"><GI :n="'st-' + x.k" :s="14" :fb="x.e" />{{ x.t }}</span></div></div>
     </div>
     <div class="hero" :key="'h' + ui.heroAnim.n" :class="ui.heroAnim.type && 'h-' + ui.heroAnim.type">
       <Avatar self :size="44" />
       <div class="col">
         <div class="bar hp"><i :style="{ width: S.hp / g.maxHp * 100 + '%' }"></i></div>
-        <div class="row sp" style="font-size:12px;margin-top:2px"><span>{{ S.hp }}/{{ g.maxHp }}</span><span><GI n="ui-mana" :s="14" fb="🔷" /> {{ S.mp }}/{{ g.maxMp }}</span><span v-if="f.shield"><GI n="ui-shield" :s="14" fb="🛡️" /> {{ f.shield }}</span><span v-if="f.evade"><GI n="ui-evade" :s="14" fb="💨" /> ×{{ f.evade }}</span><span v-for="x in heroStatuses(f)" :key="'hs' + x.n" class="stat" :title="x.n">{{ x.e }}{{ x.t }}</span><span v-for="(b, k) in (f.b || {})" :key="k">{{ ({ amp: '⬆️', fire: '🔥', skin: '🗿', dodge: '🌬️', vuln: '', weak: '' })[k] }}{{ ['amp', 'fire', 'skin', 'dodge'].includes(k) ? (b.n + 'х') : '' }}</span></div>
+        <div class="row sp" style="font-size:12px;margin-top:2px"><span>{{ S.hp }}/{{ g.maxHp }}</span><span><GI n="ui-mana" :s="14" fb="🔷" /> {{ S.mp }}/{{ g.maxMp }}</span><span v-if="f.shield"><GI n="ui-shield" :s="14" fb="🛡️" /> {{ f.shield }}</span><span v-if="f.evade"><GI n="ui-evade" :s="14" fb="💨" /> ×{{ f.evade }}</span><span v-for="x in heroStatuses(f)" :key="'hs' + x.n" class="stat" :title="x.n"><GI :n="'st-' + x.k" :s="14" :fb="x.e" />{{ x.t }}</span><span v-for="(b, k) in (f.b || {})" :key="k">{{ ({ amp: '⬆️', fire: '🔥', skin: '🗿', dodge: '🌬️', vuln: '', weak: '' })[k] }}{{ ['amp', 'fire', 'skin', 'dodge'].includes(k) ? (b.n + 'х') : '' }}</span></div>
       </div>
       <div class="fxl"><span v-for="e in evs('hero')" :key="e.id" class="fnum" :class="[e.kind]" :style="{ left: e.x + '%' }">{{ e.kind === 'hit' ? '−' : e.kind === 'block' ? '−' : '' }}{{ e.value }}</span></div>
     </div>
@@ -101,7 +101,7 @@ const dmg = s => Math.round(s.v + s.per * S.sk.spell.l)
         <div class="mut" style="margin-top:4px">Нужен уровень героя: <b>{{ z.lvl }}</b> · Охота <Icon name="energy" :size="14" /> 8, добыча <Icon name="energy" :size="14" /> 6 (20% засады)</div>
         <div v-for="m in zinfo[k].mons" :key="m.id" class="zmon">
           <div class="row"><div class="zthumb"><img v-if="pic(m.id)" :src="pic(m.id)" draggable="false"><span v-else>{{ m.e }}</span></div>
-            <div class="col"><b>{{ m.n }}</b><div class="mut">❤️ {{ m.hp }} · урон {{ m.atk }} · ★ {{ m.xp }} · 🪙 {{ m.gold }}</div><div class="mut stl"><span v-for="x in elTags(m).weak" :key="'w' + x.k" class="eltag w" :title="'Слабость: ' + x.n">{{ x.e }}+{{ x.p }}%</span><span v-for="x in elTags(m).res" :key="'r' + x.k" class="eltag r" :title="'Сопротивление: ' + x.n">{{ x.e }}{{ x.p }}%</span></div></div></div>
+            <div class="col"><b>{{ m.n }}</b><div class="mut">❤️ {{ m.hp }} · урон {{ m.atk }} · ★ {{ m.xp }} · 🪙 {{ m.gold }}</div><div class="mut stl"><span v-for="x in elTags(m).weak" :key="'w' + x.k" class="eltag w" :title="'Слабость: ' + x.n"><GI :n="'el-' + x.k" :s="14" :fb="x.e" />+{{ x.p }}%</span><span v-for="x in elTags(m).res" :key="'r' + x.k" class="eltag r" :title="'Сопротивление: ' + x.n"><GI :n="'el-' + x.k" :s="14" :fb="x.e" />{{ x.p }}%</span></div></div></div>
           <div class="ings">
             <div v-for="x in m.loot" :key="x.id" class="ing"><GI :n="x.id" :s="44" :fb="x.e" /><b>{{ x.n }}</b><span class="dp">{{ x.pct }} · ×{{ x.range }}</span></div>
             <div v-for="x in m.gear" :key="x.id" class="ing"><GI :n="'gear-' + x.id" :s="44" :fb="x.e" /><b :style="{ color: x.color }">{{ x.n }}</b><span class="dp">{{ x.pct }}</span></div>

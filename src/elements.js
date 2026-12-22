@@ -8,24 +8,24 @@ export function elTags(m) {
   return r
 }
 export const elText = m => { const t = elTags(m); return [t.weak.length ? 'слабость: ' + t.weak.map(x => x.e + x.n).join(' ') : '', t.res.length ? 'сопротивление: ' + t.res.map(x => x.e + x.n).join(' ') : ''].filter(Boolean).join('; ') }
-const row = (e, n, t) => ({ e, n, t })
+const row = (e, n, t, k) => ({ e, n, t, k })
 // статусы монстра в бою: [{e, n, t (ходов)}]
 export function monStatuses(f) {
   const o = [], st = f.st || {}, d = f.dots || {}
-  if (f.frozen > 0 || st.crust > 0) o.push(row('❄️', 'Заморожен', f.frozen || 1))
-  if (d.burn) o.push(row('🔥', 'Горение', d.burn.n))
-  if (d.poison) o.push(row('☠️', 'Яд ×' + (d.poison.k || 1), d.poison.n))
-  if (st.shock > 0) o.push(row('⚡', 'Шок', st.shock))
-  if (st.wet > 0) o.push(row('💧', 'Мокрый', st.wet))
+  if (f.frozen > 0 || st.crust > 0) o.push(row('❄️', 'Заморожен', f.frozen || 1, 'freeze'))
+  if (d.burn) o.push(row('🔥', 'Горение', d.burn.n, 'burn'))
+  if (d.poison) o.push(row('☠️', 'Яд ×' + (d.poison.k || 1), d.poison.n, 'poison'))
+  if (st.shock > 0) o.push(row('⚡', 'Шок', st.shock, 'shock'))
+  if (st.wet > 0) o.push(row('💧', 'Мокрый', st.wet, 'wet'))
   return o
 }
 // статусы героя в бою
 export function heroStatuses(f) {
   const o = [], h = f.hs || {}
-  if (h.burn) o.push(row('🔥', 'Горение', h.burn.n))
-  if (h.poison) o.push(row('☠️', 'Яд ×' + (h.poison.k || 1), h.poison.n))
-  if (h.freeze > 0) o.push(row('❄️', 'Замедление', h.freeze))
-  if (h.shock > 0) o.push(row('⚡', 'Оглушение', h.shock))
-  if (h.wet > 0) o.push(row('💧', 'Мокрый', h.wet))
+  if (h.burn) o.push(row('🔥', 'Горение', h.burn.n, 'burn'))
+  if (h.poison) o.push(row('☠️', 'Яд ×' + (h.poison.k || 1), h.poison.n, 'poison'))
+  if (h.freeze > 0) o.push(row('❄️', 'Замедление', h.freeze, 'freeze'))
+  if (h.shock > 0) o.push(row('⚡', 'Оглушение', h.shock, 'shock'))
+  if (h.wet > 0) o.push(row('💧', 'Мокрый', h.wet, 'wet'))
   return o
 }

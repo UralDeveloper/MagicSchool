@@ -31,7 +31,7 @@ const fmt = r => r[0] + '–' + r[1]
       <div class="col">
         <div class="row sp"><b><GI n="ui-boss" :s="20" fb="👑" /> {{ b.n }}</b><span class="tag">{{ low ? '🔒 ' : '' }}босс</span></div>
         <div class="mut">❤️ {{ st.hp }} · урон {{ st.atk[0] }}–{{ st.atk[1] }} · {{ b.mech.map(mechText)[0] }}</div>
-        <div class="mut stl"><span v-for="x in elTags(b).weak" :key="'w' + x.k" class="eltag w" :title="'Слабость: ' + x.n">{{ x.e }}+{{ x.p }}%</span><span v-for="x in elTags(b).res" :key="'r' + x.k" class="eltag r" :title="'Сопротивление: ' + x.n">{{ x.e }}{{ x.p }}%</span></div>
+        <div class="mut stl"><span v-for="x in elTags(b).weak" :key="'w' + x.k" class="eltag w" :title="'Слабость: ' + x.n"><GI :n="'el-' + x.k" :s="14" :fb="x.e" />+{{ x.p }}%</span><span v-for="x in elTags(b).res" :key="'r' + x.k" class="eltag r" :title="'Сопротивление: ' + x.n"><GI :n="'el-' + x.k" :s="14" :fb="x.e" />{{ x.p }}%</span></div>
         <div class="mut">⏳ исчезнет через {{ dh(left) }} · дальше: {{ nextB.e }} {{ nextB.n }}</div>
       </div>
     </div>

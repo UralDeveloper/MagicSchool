@@ -30,7 +30,7 @@ const goOn = () => g.act('encClose', ev.value.z)
 <template>
   <div v-if="ev && def" id="modal" class="center"><div class="box" style="text-align:center">
     <div class="mut">{{ zone.n }} · событие</div>
-    <div style="font-size:44px;line-height:56px">{{ def.e }}</div>
+    <div style="line-height:0;margin:6px 0"><GI :n="'enc-' + ev.id" :s="72" :fb="def.e" /></div>
     <h3 style="margin:4px 0 8px">{{ def.n }}</h3>
     <div class="mut" style="margin-bottom:10px">{{ def.d }}</div>
     <template v-if="!ev.res">
@@ -46,6 +46,6 @@ const goOn = () => g.act('encClose', ev.value.z)
       <div class="row"><button class="btn col" @click="goOn">Продолжить охоту</button></div>
       <div class="row" style="margin-top:6px"><button class="btn g col" @click="leave">Завершить</button></div>
     </template>
-    <div v-if="S.enc.buffs.length" class="mut" style="margin-top:10px;font-size:12px">Действуют: <span v-for="(b, i) in S.enc.buffs" :key="i">{{ BUFF_N[b.k][0] }}{{ b.v > 0 ? '+' : '' }}{{ b.v }}{{ BUFF_N[b.k][2] }} ({{ b.n }}) </span></div>
+    <div v-if="S.enc.buffs.length" class="mut" style="margin-top:10px;font-size:12px">Действуют: <span v-for="(b, i) in S.enc.buffs" :key="i"><GI :n="b.v < 0 ? 'curse' : 'buff-' + b.k" :s="14" :fb="BUFF_N[b.k][0]" />{{ b.v > 0 ? '+' : '' }}{{ b.v }}{{ BUFF_N[b.k][2] }} ({{ b.n }}) </span></div>
   </div></div>
 </template>

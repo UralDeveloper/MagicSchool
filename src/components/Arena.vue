@@ -137,7 +137,7 @@ const ago = t => { const m = Math.max(0, Math.round((g.clock - t) / 60000)); ret
       <div v-for="it in gearShop" :key="it.id" class="card" :data-hint="'arenashop:' + it.id" :style="{ borderColor: RARITY[it.rarity].c }">
         <div class="row"><GI :n="'gear-' + it.id" :s="48" :fb="it.e" />
           <div class="col"><b :style="{ color: RARITY[it.rarity].c }">{{ it.n }}</b>
-            <div class="mut">{{ RARITY[it.rarity].n }} · {{ SLOTS[it.slot].n }} · ур. {{ it.lvl }}</div><div>{{ gline(it) }}</div></div>
+            <div class="mut"><GI :n="'rarity-' + it.rarity" :s="14" fb="" /> {{ RARITY[it.rarity].n }} · {{ SLOTS[it.slot].n }} · ур. {{ it.lvl }}</div><div>{{ gline(it) }}</div></div>
           <button class="btn s" :disabled="tokens < it.tok || S.gear.length >= cap" @click="g.act('arenaBuy', it.id)">{{ it.tok }} <GI n="ui-token" :s="14" fb="🪙" /></button>
         </div>
       </div>

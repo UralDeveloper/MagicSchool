@@ -25,7 +25,7 @@ const list = computed(() => {
       <span class="tag">{{ e.cat === 'gear' ? 'есть' : e.cat === 'enc' ? 'встречено' : 'у вас' }}: {{ e.cnt }}</span>
     </div>
     <button v-for="(s, i) in e.src" :key="i" class="alm-src" :class="{ lock: s.lock }" @click="g.goTo(s.t)">
-      <GI v-if="s.ic.startsWith('ui-')" :n="s.ic" :s="18" :fb="s.fb" /><Icon v-else :name="s.ic" :size="18" /><span class="col">{{ s.text }}<em v-if="s.lock"> · {{ s.lock }}</em></span><span class="go">›</span>
+      <GI v-if="/^(ui|prof)-/.test(s.ic)" :n="s.ic" :s="18" :fb="s.fb" /><Icon v-else :name="s.ic" :size="18" /><span class="col">{{ s.text }}<em v-if="s.lock"> · {{ s.lock }}</em></span><span class="go">›</span>
     </button>
     <div v-if="e.use" class="mut" style="font-size:12px;margin-top:4px">{{ e.use }}</div>
   </div>

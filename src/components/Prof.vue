@@ -32,13 +32,13 @@ const sel = ref('')
   <div v-if="!open" class="card"><h3>⚒️ Профессии закрыты</h3><div class="mut">Профессии открываются с {{ PF.lvl }} уровня героя. Сейчас у вас {{ S.lvl }}.</div></div>
   <template v-else>
     <div class="card" data-hint="prof">
-      <h3>⚒️ Специализация</h3>
+      <h3><GI n="ui-prof" :s="22" fb="⚒️" /> Специализация</h3>
       <div class="mut" style="font-size:12px">Растить можно все профессии. Бонусы работают у основной (×{{ PF.mainMul }}) и второстепенной (×{{ PF.subMul }}). Рецепты открываются от уровня любой профессии. Компоненты других профессий покупайте на аукционе.</div>
       <div class="row" style="flex-wrap:wrap;margin-top:6px"><span class="mut">Основная:</span>
-        <button v-for="id in ids" :key="id" class="btn s" :class="pend.main === id ? 'y' : 'g'" :disabled="!!(P.main && wait)" @click="pickMain = id">{{ PROF[id].e }} {{ PROF[id].n }}</button></div>
+        <button v-for="id in ids" :key="id" class="btn s" :class="pend.main === id ? 'y' : 'g'" :disabled="!!(P.main && wait)" @click="pickMain = id"><GI :n="PROF[id].gi" :s="18" :fb="PROF[id].e" /> {{ PROF[id].n }}</button></div>
       <div class="row" style="flex-wrap:wrap;margin-top:6px"><span class="mut">Второстепенная:</span>
         <button class="btn s" :class="!pend.sub ? 'y' : 'g'" :disabled="!!(P.main && wait)" @click="pickSub = '-'">нет</button>
-        <button v-for="id in ids" :key="id" class="btn s" :class="pend.sub === id ? 'y' : 'g'" :disabled="!!(P.main && wait) || pend.main === id" @click="pickSub = id">{{ PROF[id].e }} {{ PROF[id].n }}</button></div>
+        <button v-for="id in ids" :key="id" class="btn s" :class="pend.sub === id ? 'y' : 'g'" :disabled="!!(P.main && wait) || pend.main === id" @click="pickSub = id"><GI :n="PROF[id].gi" :s="18" :fb="PROF[id].e" /> {{ PROF[id].n }}</button></div>
       <div v-if="P.main && wait" class="mut" style="margin-top:6px">Смена специализации через {{ tm(wait) }}</div>
       <div v-else-if="changed" class="row" style="margin-top:8px">
         <button v-if="!P.main" class="btn s ok" :disabled="bad" @click="apply('gold')">Выбрать (бесплатно)</button>
@@ -50,7 +50,7 @@ const sel = ref('')
 
     <div v-for="id in ids" :key="id" class="card" :data-hint="'prof:' + id" :style="role(id) ? { borderColor: 'var(--ac2)' } : {}">
       <div class="row sp" style="cursor:pointer" @click="sel = sel === id ? '' : id">
-        <div class="row"><span style="font-size:30px">{{ PROF[id].e }}</span>
+        <div class="row"><GI :n="PROF[id].gi" :s="40" :fb="PROF[id].e" />
           <div class="col"><b>{{ PROF[id].n }} · ур. {{ lv(id) }}</b><div class="mut" style="font-size:12px">{{ PROF[id].d }}</div></div></div>
         <span v-if="role(id)" class="tag">{{ role(id) }}</span>
       </div>
