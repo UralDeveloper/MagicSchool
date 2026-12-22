@@ -29,6 +29,20 @@ const cur = computed(() => {
 })
 const lock = inst => S.lvl < EQUIP[inst.id].lvl
 const inFight = computed(() => !!S.fight)
+// причины, по которым кнопки неактивны
+const whyNot = c => {
+  const r = [], inst = c.inst
+  if (inFight.value) r.push(c.eq ? 'Снять снаряжение нельзя во время боя' : 'Надеть снаряжение нельзя во время боя')
+  if (!c.eq && lock(inst)) r.push('Надеть: нужен уровень героя ' + EQUIP[inst.id].lvl + ' (сейчас ' + S.lvl + ')')
+  if (inst.up >= GEAR_MAX_UP) r.push('Улучшить: достигнут максимум +' + GEAR_MAX_UP)
+  else if (!canUp(inst)) {
+    const cs = cost(inst), [k, n] = matOf(inst), p = []
+    if (S.gold < cs.gold) p.push('золота ещё ' + (cs.gold - S.gold))
+    if (g.have(k) < n) p.push(ITEMS[k].n + ': ' + g.have(k) + '/' + n)
+    r.push('Улучшить: не хватает — ' + p.join(', '))
+  }
+  return r
+}
 const sell = i => { g.act('sellGear', i); sel.value = null }
 </script>
 <template>
@@ -63,7 +77,7 @@ const sell = i => { g.act('sellGear', i); sel.value = null }
       <button class="btn s col" :disabled="!canUp(cur.inst)" @click="g.act('upgradeGear', cur.ref)">Улучшить</button>
       <button v-if="!cur.eq" class="btn s g col" @click="sell(cur.ref)">Продать {{ gearValue(cur.inst) }}</button>
     </div>
-    <div v-if="!cur.eq && lock(cur.inst)" class="mut" style="margin-top:4px">Нужен уровень героя {{ EQUIP[cur.inst.id].lvl }}</div>
+    <div v-for="(w, wi) in whyNot(cur)" :key="wi" class="mut" style="margin-top:4px;color:#ffb86b">⚠ {{ w }}</div>
   </div>
   <div class="card"><h3>Сумка ({{ S.gear.length }}/{{ cap }})</h3>
     <div v-for="(it, i) in S.gear" :key="i" class="item" :class="{ lock: lock(it) }" :style="qOf(it) ? { borderLeft: '3px solid ' + col(it) } : null" @click="sel = 'b:' + i">
