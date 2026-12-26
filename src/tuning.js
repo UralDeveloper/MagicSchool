@@ -7,6 +7,7 @@ import { ENC, ENC_NAMES } from './encounters.js'
 import { RAID, RAID_TH, RAID_PERS } from './raid.js'
 import { STEPS } from './guide.js'
 import { AC, AC_BONUS } from './ach.js'
+import { SUB } from './sub.js'
 
 export class TuningError extends Error {}
 
@@ -151,6 +152,9 @@ function build() {
     ...RAID_TH.flatMap(t => [field('raid.th' + t.p + '.gold', t, 'gold', 'Порог ' + t.p + '%: золото', 'int', 0, 1e7, { g: 'Порог ' + t.p + '%' }), field('raid.th' + t.p + '.gems', t, 'gems', 'Порог ' + t.p + '%: алмазы', 'int', 0, 1e5, { g: 'Порог ' + t.p + '%' })]),
     ...Object.entries(RAID_PERS).flatMap(([k, t]) => [field('raid.pers.' + k + '.gold', t, 'gold', t.n + ': золото', 'int', 0, 1e7, { g: t.n }), field('raid.pers.' + k + '.gems', t, 'gems', t.n + ': алмазы', 'int', 0, 1e5, { g: t.n })])])
   /* ---- достижения и коллекции ---- */
+  ent('sub_rules', 'rules', 'shops', 'Лунный абонемент: ежедневные бонусы', '🌙', 'Подписка', [
+    field('sub.gems', SUB, 'gems', 'Алмазов в сутки', 'int', 0, 1000, { g: 'Бонусы' }), field('sub.tickets', SUB, 'tickets', 'Билетов арены при заборе', 'int', 0, 10, { g: 'Бонусы' }),
+    field('sub.tower', SUB, 'tower', 'Доп. забегов башни в сутки', 'int', 0, 20, { g: 'Бонусы' }), field('sub.grow', SUB, 'grow', 'Трава растёт быстрее на, %', 'pct', 0, 100, { g: 'Бонусы' })])
   ent('ach_rules', 'rules', 'shops', 'Достижения: награды за ступени, очки, коллекции', '🏅', 'Достижения', [
     ...AC.tiers.flatMap((n, i) => [field('ach.gold.' + i, AC.gold, i, n + ': золото', 'int', 0, 1e7, { g: n }), field('ach.gems.' + i, AC.gems, i, n + ': алмазы', 'int', 0, 1e5, { g: n }), field('ach.pts.' + i, AC.pts, i, n + ': очки достижений', 'int', 0, 100, { g: n })]),
     field('ach.half.gold', AC.half, 'gold', 'Коллекция 50%: золото', 'int', 0, 1e7, { g: 'Коллекции' }), field('ach.half.gems', AC.half, 'gems', 'Коллекция 50%: алмазы', 'int', 0, 1e5, { g: 'Коллекции' }),

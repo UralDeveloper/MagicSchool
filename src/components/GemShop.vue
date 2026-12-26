@@ -4,6 +4,7 @@ import { useGame } from '../store'
 import { GEM_SHOP, GEM_SWAP, COS_TITLES, DAY_LIM, SCHOOL, gemRate, gemCost } from '../data'
 import { gearCap, dayLeft } from '../engine/engine'
 import { PACKS, packGems } from '../shop'
+import Sub from './Sub.vue'
 import api from '../api'
 import { tg } from '../tg'
 const g = useGame(), S = g.S
@@ -23,7 +24,7 @@ const lock = o => {
   return ''
 }
 const canPay = !!tg && api.remote
-const packs = computed(() => Object.entries(PACKS).filter(([id, p]) => !(p.once && S.pay && S.pay.once && S.pay.once[id]) && (!p.lvl || S.lvl >= p.lvl)).map(([id, p]) => ({ id, ...p, get: packGems(id, S), bonus: p.first && packGems(id, S) > p.gems })))
+const packs = computed(() => Object.entries(PACKS).filter(([id, p]) => !p.sub && !(p.once && S.pay && S.pay.once && S.pay.once[id]) && (!p.lvl || S.lvl >= p.lvl)).map(([id, p]) => ({ id, ...p, get: packGems(id, S), bonus: p.first && packGems(id, S) > p.gems })))
 const busy = ref('')
 async function buy(id) {
   if (busy.value) return
@@ -36,6 +37,7 @@ async function buy(id) {
 const titles = computed(() => (S.titles || []).map(id => ({ id, n: COS_TITLES[id].n })))
 </script>
 <template>
+  <Sub />
   <div v-if="canPay" class="card"><h3>⭐ Купить за Telegram Stars</h3>
     <div class="item" v-for="p in packs" :key="p.id">
       <span style="font-size:28px">{{ p.e }}</span>
