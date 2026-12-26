@@ -3,8 +3,9 @@ import { computed, ref } from 'vue'
 import { useGame } from '../store'
 import { GEM_SHOP, GEM_SWAP, COS_TITLES, DAY_LIM, SCHOOL, gemRate, gemCost } from '../data'
 import { gearCap, dayLeft } from '../engine/engine'
-import { PACKS, packGems } from '../shop'
+import { PACKS, packGems, isCosPack, packOpen } from '../shop'
 import Sub from './Sub.vue'
+import { WINTER } from '../data'
 import api from '../api'
 import { tg } from '../tg'
 const g = useGame(), S = g.S
@@ -24,7 +25,7 @@ const lock = o => {
   return ''
 }
 const canPay = !!tg && api.remote
-const packs = computed(() => Object.entries(PACKS).filter(([id, p]) => !p.sub && !(p.once && S.pay && S.pay.once && S.pay.once[id]) && (!p.lvl || S.lvl >= p.lvl)).map(([id, p]) => ({ id, ...p, get: packGems(id, S), bonus: p.first && packGems(id, S) > p.gems })))
+const packs = computed(() => Object.entries(PACKS).filter(([id, p]) => !p.sub && !isCosPack(p) && packOpen(p, S, g.clock, WINTER) && !(p.once && S.pay && S.pay.once && S.pay.once[id]) && (!p.lvl || S.lvl >= p.lvl)).map(([id, p]) => ({ id, ...p, get: packGems(id, S), bonus: p.first && packGems(id, S) > p.gems })))
 const busy = ref('')
 async function buy(id) {
   if (busy.value) return
@@ -41,7 +42,7 @@ const titles = computed(() => (S.titles || []).map(id => ({ id, n: COS_TITLES[id
   <div v-if="canPay" class="card"><h3>⭐ Купить за Telegram Stars</h3>
     <div class="item" v-for="p in packs" :key="p.id">
       <span style="font-size:28px">{{ p.e }}</span>
-      <div class="col">{{ p.n }}<div class="mut">{{ p.get }} 💎<template v-if="p.gold"> + {{ p.gold }} 🪙</template><b v-if="p.bonus"> · x2 за первую покупку</b></div></div>
+      <div class="col">{{ p.n }}<div class="mut"><template v-if="p.get">{{ p.get }} 💎</template><template v-else>косметика</template><template v-if="p.gold"> + {{ p.gold }} 🪙</template><b v-if="p.bonus"> · x2 за первую покупку</b></div></div>
       <button class="btn s y" :disabled="!!busy" @click="buy(p.id)">{{ p.stars }} ⭐</button>
     </div>
   </div>

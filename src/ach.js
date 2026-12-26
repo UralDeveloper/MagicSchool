@@ -72,7 +72,7 @@ export const COLS = [
   { id: 'brew', n: 'Зелья и свитки', e: '🧪', bonus: 'xp', list: () => Object.entries(RECIPES).map(([k, v]) => E(k, v.n, v.e)) },
   { id: 'gear', n: 'Снаряжение по редкостям', e: '🛡️', bonus: 'drop', list: gearEntries },
   { id: 'pet', n: 'Питомцы', e: '🐾', bonus: 'xp', list: () => Object.entries(PETS).map(([k, v]) => E('p_' + k, v.n, v.e)) },
-  { id: 'ttl', n: 'Особые титулы', e: '👑', bonus: 'drop', list: () => Object.entries(COS_TITLES).filter(([k]) => !/^(ta_|tm_|tw_|tx_)/.test(k)).map(([k, v]) => E(k, v.n, '👑')) }
+  { id: 'ttl', n: 'Особые титулы', e: '👑', bonus: 'drop', list: () => Object.entries(COS_TITLES).filter(([k]) => !/^(ta_|tm_|tw_|tx_|cs_)/.test(k)).map(([k, v]) => E(k, v.n, '👑')) }
 ]
 const colList = {}
 export const colEntries = id => colList[id] || (colList[id] = COLS.find(c => c.id === id).list())
