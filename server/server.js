@@ -86,7 +86,7 @@ const send = (res, code, obj, origin) => {
 const body = (req, lim = 1e5) => new Promise((ok, no) => { let s = ''; req.on('data', c => { s += c; if (s.length > lim) { req.destroy(); no(new Error('big')) } }); req.on('end', () => ok(s)); req.on('error', no) })
 const lastAct = new Map()
 const tgApi = (m, data) => fetch(`https://api.telegram.org/bot${TOKEN}/${m}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}) }).then(r => r.json())
-const pay = createPay({ db, tgApi, getPlayer, persist, touch })
+const pay = createPay({ db, tgApi, getPlayer, persist, touch, festWin: () => admin.evCtx(null) })
 const packState = (S, me) => ({ state: S, lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tuning: admin.tuningPack(), ev: admin.evCtx(me), raid: E.viewRaid(W, me, ctxFor(me)) })
 
 http.createServer(async (req, res) => {

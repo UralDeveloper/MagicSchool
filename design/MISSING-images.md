@@ -38,6 +38,22 @@
 | `boss-rd_wyrm` | Raid.vue: карточка босса (Пепельный змей Ашгар) | An enormous ash wyrm, long serpentine dragon with charred black scales and molten lava cracks glowing orange, smoke pouring from its jaws, wings of bu... |
 | `boss-rd_shade` | Raid.vue: карточка босса (Теневой владыка Мор) | A towering shadow lord in a tattered black cloak made of living smoke, a faceless hood with two cold violet eyes, long skeletal clawed hands, a floati... |
 
+## Косметика за Stars (пока CSS-рамки и эмодзи)
+
+Сейчас рамки рисуются CSS (src/cosmetics.js), фоны — градиентами, титулы — текстом. Картинки заменят их позже: имя файла `cos-<id>` -> GI, 256x256 с прозрачным фоном (фоны профиля 768x256).
+
+| Имя | Где используется | Промт (коротко) |
+|---|---|---|
+| `cos-fr_gold` | Avatar.vue: рамка поверх аватара | an ornate round golden ring frame with small engraved runes, transparent center, soft glow |
+| `cos-fr_aurora` | Avatar.vue: рамка | a round frame of shimmering green and violet aurora ribbons with tiny stars, transparent center |
+| `cos-fr_ember` | Avatar.vue: рамка | a round frame of glowing embers and dark iron with small flames, transparent center |
+| `cos-fr_fest` | Avatar.vue: праздничная рамка | a round frame of holly, red ribbon and frosty crystals with tiny lights, transparent center |
+| `cos-bg_night` | Me.vue: фон шапки профиля | a wide starry night sky over a magic academy tower, deep blue and violet, no text |
+| `cos-bg_dawn` | Me.vue: фон шапки профиля | a wide warm dawn over a tall tower and hills, pink and orange sky, no text |
+| `cos-bg_owl` | Me.vue: фон шапки профиля | a wide mossy forest clearing with a glowing snowy owl on a branch, green and gold light, no text |
+| `ui-cos` | Me.vue: карточка «Косметика» | a small velvet pouch with a sparkling gold star and a frame corner, violet gem |
+| `ui-back` | GemShop: набор возвращения | a travel backpack with a compass and a glowing violet ribbon, warm light |
+
 ## Брак в уже подключённых картинках (36)
 
 В нарезке пакета фон убран не до конца: у этих webp по краям остаётся полупрозрачный тёмный прямоугольник (проверено на выборке визуально: prof-herb, gear-robe_temper, ach-rdD, enc-traveler, col-pet, enc-chest, blank_ring, enc-sphinx и др.). Игре это не мешает, но стоит пересобрать с чистой прозрачностью:

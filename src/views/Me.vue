@@ -10,6 +10,8 @@ import Avatar from '../components/Avatar.vue'
 import Soon from '../components/Soon.vue'
 import Rating from '../components/Rating.vue'
 import HeroGear from '../components/HeroGear.vue'
+import Cosmetics from '../components/Cosmetics.vue'
+import { COS } from '../cosmetics'
 import Pets from '../components/Pets.vue'
 import { talLeft } from '../talents'
 import { achReady } from '../ach'
@@ -21,7 +23,7 @@ const done = computed(() => S.daily === new Date().toDateString())
 const reset = () => { if (confirm('Начать заново? Прогресс будет удалён.')) g.act('reset') }
 </script>
 <template>
-  <div class="pbanner">
+  <div class="pbanner" :style="S.cos && S.cos.act.bg ? { background: COS[S.cos.act.bg].css } : undefined">
     <div class="av"><Avatar self :size="64" /></div>
     <div class="pi"><b>{{ S.name }}</b> <button class="mclose" style="position:static;font-size:14px;padding:2px 8px" title="Редактировать профиль" @click="g.modal = { type: 'profile' }">✏️</button><div>{{ g.title }} · ур. {{ S.lvl }}</div><div class="mut">{{ g.FAC[S.fac].n }} · <Icon name="gold-star" :size="14" /> {{ S.rep }}</div></div>
   </div>
@@ -34,6 +36,7 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
   <HeroGear v-if="sub === 'hero'" />
   <Pets v-else-if="sub === 'pets'" />
   <template v-else>
+  <Cosmetics />
   <div v-if="g.on('changelog')" class="card row sp"><div><h3><Icon name="scroll" :size="24" /> Обновления <i v-if="newCl" class="gdot" style="position:static;display:inline-block;margin-left:4px"></i></h3><div class="mut">Версия {{ VERSION }} · что нового вышло</div></div><button class="btn y" @click="g.modal = { type: 'changelog' }">Открыть</button></div>
   <div class="card row sp"><div><h3><Icon name="quests" :size="24" /> Достижения <i v-if="achReadyN" class="gdot" style="position:static;display:inline-block;margin-left:4px"></i></h3><div class="mut">Достижения, коллекции, ранги и бестиарий<span v-if="achReadyN"> · наград: {{ achReadyN }}</span></div></div><button class="btn y" @click="g.modal = { type: 'ach' }">Открыть</button></div>
   <div v-if="g.on('almanac')" class="card row sp"><div><h3><Icon name="book" :size="24" /> Альманах</h3><div class="mut">Где добыть травы, материалы, зелья и снаряжение</div></div><button class="btn y" @click="g.modal = { type: 'almanac' }">Открыть</button></div>

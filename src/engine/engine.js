@@ -2,6 +2,7 @@
 // Один и тот же код работает на сервере (источник истины) и локально в браузере (режим без Telegram).
 import { FAC, SK, HERBS, MATS, RECIPES, ITEMS, BIZ, TITLES, NPC, REGEN, LESSONS, SPELLS, ZONES, SLOTS, EQUIP, ARENA, LEAGUES, ARENA_SHOP, leagueIdx, GEAR_DROPS, GEAR_MAX_UP, CAP, gearStats, upCost, gearValue, newGearInst, rollMod, QR, MODP, MOD_MAX, qOf, modsOf, reforgeCost, enchantCost, canEnchant, GEM_SWAP, gemRate, LESSON_CD, NAME_COST, BIZ_MAX, BIZ_HOURS, BIZ_UP, SCHOOL, xpNeed, examChance, DAY_LIM, COS_TITLES, GEM_SHOP, gemCost, CLICKER, CLICKER_SHOP, weekOf, clickPower, clickerSet, BOSSES, BOSS_LVL, bossSlot, bossOf, bossStats, WINTER, winterPhase, WZONE, WCLICK, winterCombo, WUP, WMILES, WSKINS, WSTORY, WDAILY, WWEEKLY, WACH, WSHOP, winterDaily, winterBossStats, TW, TW_STEP, TW_PICK, TOWER_SHOP, PROF, PF, PSLOT, profNeed, profMul, profBonus } from '../data.js'
 import { ELEM, QUAL } from '../data.js'
+import { COS, cosOf, cosTitleKey, BACK } from '../cosmetics.js'
 import { ENC, EVENTS, RIDDLES, ZPOOL, BUFF_N, ST_N, encScale, encRng } from '../encounters.js'
 import { PT, PT_DROP, PET_SHOP, PETS, petNeed, petStat, petPower, eggMs, speedCost, breedCost } from '../data.js'
 import { RAID, RAID_TH, RAID_PERS, RAID_BOSSES, RAID_IDS, raidTier, raidMonster, raidHp, raidNext, raidDay } from '../raid.js'
@@ -27,7 +28,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, nameN: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf(), enc: defaultEnc(), ac: defaultAc()
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf(), enc: defaultEnc(), ac: defaultAc(), cos: defaultCos(), back: defaultBack(now)
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -49,7 +50,7 @@ export function migrate(raw, now = Date.now()) {
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 200); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); S.ev = cleanEv(S.ev, now); cleanAch(S); S.dg = cleanDg(S, now)
   S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now); S.prof = cleanProf(raw && raw.prof, S); S.enc = cleanEnc(raw && raw.enc); S.ac = cleanAc(raw && raw.ac, S)
-  S.q = cleanQuests(raw && raw.q, S.stats, now)
+  S.q = cleanQuests(raw && raw.q, S.stats, now); S.cos = cleanCos(raw && raw.cos, S); S.back = cleanBack(raw && raw.back, now)
   S.nameN = Number.isInteger(S.nameN) && S.nameN > 0 ? Math.min(S.nameN, 9999) : 0
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
   for (const id of Object.keys(S.biz)) {   // бизнес: уровень не выше BIZ_MAX, за лишние уровни возвращается половина затрат
@@ -782,10 +783,10 @@ const A = {
     if (S.name) return err('Герой уже создан')
     if (!has(FAC, fac) || typeof name !== 'string') return err('Неверные данные')
     const n = name.replace(/[\u0000-\u001f<>&"]/g, '').trim().slice(0, 16) || 'Волшебник'
-    Object.assign(S, newState(n, fac, NOW), { ach: S.ach || {}, bes: S.bes || {}, ac: S.ac || defaultAc(), ev: S.ev || defaultEv(NOW) }); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
+    Object.assign(S, newState(n, fac, NOW), { ach: S.ach || {}, bes: S.bes || {}, ac: S.ac || defaultAc(), ev: S.ev || defaultEv(NOW), cos: S.cos || defaultCos(), back: S.back || defaultBack(NOW), ...(S.pay ? { pay: S.pay } : {}) }); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
   },
   ackNews(S, W, id) { if (typeof id !== 'string') return err('Неверные данные'); S.guide.news = S.guide.news.filter(x => x !== id) },
-  reset(S) { const { ach, bes, ev, ac } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW), { ach, bes, ev, ac }) },
+  reset(S) { const { ach, bes, ev, ac, cos, back, pay } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW), { ach, bes, ev, ac, cos, back, ...(pay ? { pay } : {}) }) },
   lesson(S, W, k, t) {
     if (!has(SK, k) || !has(LESSONS, t)) return err('Неверные данные')
     const c = LESSONS[t], l = S.sk[k].l, ck = k + '_' + t
@@ -1226,7 +1227,7 @@ export function act(S, W, name, args, ctx) {
     if (!has(A, name) || !Array.isArray(args) || args.length > 6 || args.some(a => a !== null && !['string', 'number', 'boolean'].includes(typeof a))) err('Неизвестное действие')
     else if (name !== 'create' && !S.name) err('Сначала создайте героя')
     else {
-      if (S.name) { regenAll(S, NOW); tickOrders(S, NOW, RNG) }
+      if (S.name) { regenAll(S, NOW); tickOrders(S, NOW, RNG); backTick(S, NOW) }
       A[name](S, W, ...args)
       questSync(S, NOW); winterSync(S, NOW)
       checkGuide(S); checkAch(S); acSync(S)
@@ -2550,5 +2551,60 @@ Object.assign(A, {
     for (const c of list) for (let t = colTaken(S, c); t < colStage(S, c); t++) { acPay(S, { ...colReward(t + 1), egg: -1 }, sum); S.ac.cc[c.id] = t + 1; n++ }
     if (!n) return err('Нет наград к получению')
     toast(acSumTxt(sum))
+  }
+})
+
+/* ---------- косметика за Stars и набор возвращения (src/cosmetics.js) ----------
+   S.cos = { own:{id:1}, act:{frame,title,bg} } — купленное и надетое (только внешний вид, на силу не влияет).
+   S.back = { at, off, used, n }: at — последняя активность, off — до какого времени открыт набор возвращения,
+   used — набор за это возвращение куплен, n — сколько раз выдан подарок. Выдача покупок — cosGrant (server/pay.js). */
+export const defaultCos = () => ({ own: {}, act: { frame: '', title: '', bg: '' } })
+export const defaultBack = now => ({ at: now, off: 0, used: false, n: 0 })
+function cleanCos(r, S) {
+  const d = defaultCos()
+  if (r && typeof r === 'object') {
+    if (r.own && typeof r.own === 'object') for (const id of Object.keys(r.own)) if (cosOf(id) && r.own[id]) d.own[id] = 1
+    for (const k of ['frame', 'title', 'bg']) { const id = r.act && r.act[k]; if (typeof id === 'string' && d.own[id] && cosOf(id).k === k) d.act[k] = id }
+  }
+  for (const id of Object.keys(d.own)) if (COS[id].k === 'title' && S.titles && !S.titles.includes(cosTitleKey(id))) S.titles.push(cosTitleKey(id))
+  if (d.act.title && S.ttl !== cosTitleKey(d.act.title)) d.act.title = ''
+  return d
+}
+function cleanBack(r, now) {
+  const d = defaultBack(now)
+  if (r && typeof r === 'object') {
+    d.at = num(r.at, 0, now + 864e5, now); d.off = num(r.off, 0, now + 30 * 864e5, 0); d.used = !!r.used; d.n = num(r.n, 0, 999, 0)
+  }
+  return d
+}
+// выдать косметику (идемпотентно); для титула — сразу в список доступных титулов
+export function cosGrant(S, id) {
+  const c = cosOf(id); if (!c) return false
+  if (!S.cos) S.cos = defaultCos()
+  S.cos.own[id] = 1
+  if (c.k === 'title' && S.titles && !S.titles.includes(cosTitleKey(id))) S.titles.push(cosTitleKey(id))
+  return true
+}
+// возвращение после BACK.days дней без действий: разовый подарок и окно скидочного набора
+function backTick(S, now) {
+  const B = S.back || (S.back = defaultBack(now))
+  if (now - B.at >= BACK.days * 864e5) {
+    B.n++; B.used = false; B.off = now + BACK.offerHours * 36e5
+    S.gold += BACK.gift.gold; S.gems += BACK.gift.gems
+    if (S.inbox) { S.inbox.push('🧭 С возвращением! Подарок: +' + BACK.gift.gold + ' 🪙 и +' + BACK.gift.gems + ' 💎. Набор возвращения в магазине — ' + BACK.offerHours + ' ч.'); if (S.inbox.length > 20) S.inbox.shift() }
+  }
+  if (now > B.at) B.at = now
+}
+Object.assign(A, {
+  cosEquip(S, W, id) {
+    const c = cosOf(id)
+    if (!c || !S.cos.own[id]) return err('Это не куплено')
+    S.cos.act[c.k] = id
+    if (c.k === 'title') S.ttl = cosTitleKey(id)
+  },
+  cosUnequip(S, W, kind) {
+    if (!['frame', 'title', 'bg'].includes(kind)) return err('Неверные данные')
+    if (kind === 'title' && S.cos.act.title && S.ttl === cosTitleKey(S.cos.act.title)) S.ttl = ''
+    S.cos.act[kind] = ''
   }
 })
