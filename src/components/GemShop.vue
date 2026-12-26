@@ -23,7 +23,7 @@ const lock = o => {
   return ''
 }
 const canPay = !!tg && api.remote
-const packs = computed(() => Object.entries(PACKS).filter(([id, p]) => !(p.once && S.pay && S.pay.once && S.pay.once[id]) && (!p.lvl || S.lvl >= p.lvl)).map(([id, p]) => ({ id, ...p, get: packGems(id, S), bonus: p.first && packGems(id, S) > p.gems })))
+const packs = computed(() => Object.entries(PACKS).filter(([id, p]) => !p.pass && !(p.once && S.pay && S.pay.once && S.pay.once[id]) && (!p.lvl || S.lvl >= p.lvl)).map(([id, p]) => ({ id, ...p, get: packGems(id, S), bonus: p.first && packGems(id, S) > p.gems })))
 const busy = ref('')
 async function buy(id) {
   if (busy.value) return

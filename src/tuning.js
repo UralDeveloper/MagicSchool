@@ -7,6 +7,7 @@ import { ENC, ENC_NAMES } from './encounters.js'
 import { RAID, RAID_TH, RAID_PERS } from './raid.js'
 import { STEPS } from './guide.js'
 import { AC, AC_BONUS } from './ach.js'
+import { PASS } from './pass.js'
 
 export class TuningError extends Error {}
 
@@ -158,6 +159,10 @@ function build() {
     field('ach.cap', AC, 'cap', 'Предел бонуса каждого вида (золото, опыт, добыча), %', 'int', 0, 100, { g: 'Бонусы' }),
     field('ach.weak', AC, 'weak', 'Бестиарий: убийств до слабости', 'int', 0, 1e4, { g: 'Бестиарий' }), field('ach.res', AC, 'res', 'Бестиарий: убийств до сопротивления', 'int', 0, 1e4, { g: 'Бестиарий' }),
     ...AC_BONUS.map((b, i) => field('ach.bonus.' + i + '.pts', b, 'pts', 'Очков для бонуса ' + (i + 1) + ' (+' + b.v + '% ' + ({ gold: 'золото', xp: 'опыт', drop: 'добыча' })[b.k] + ')', 'int', 0, 1e4, { g: 'Бонусы' }))])
+  ent('pass_rules', 'rules', 'shops', 'Лунный пропуск: очки и уровни', '🌙', 'Лунный пропуск', [
+    field('pass.per', PASS, 'per', 'Очков на уровень', 'int', 1, 1e5), field('pass.gems', PASS, 'gems', 'Алмазов за докупку уровня', 'int', 0, 1e5),
+    field('pass.battleCap', PASS, 'battleCap', 'Очков из боёв в сутки (предел)', 'int', 0, 1e5),
+    ...[['daily', 'Ежедневное задание'], ['dailyAll', 'Все ежедневные задания'], ['weekly', 'Недельное задание'], ['mob', 'Победа над монстром'], ['boss', 'Босс: первая победа дня'], ['bossRepeat', 'Босс: повторная победа']].map(([k, n]) => field('pass.pts.' + k, PASS.pts, k, 'Очки: ' + n, 'int', 0, 1e5))])
   const PG = 'Питомцы'
   ent('pets_rules', 'rules', 'shops', 'Питомцы: рост, инкубатор, скрещивание', '🐾', PG, [
     field('pets.lvl', PT, 'lvl', 'Мин. уровень героя', 'int', 1, 200, { g: 'Доступ' }), field('pets.maxLv', PT, 'maxLv', 'Предел уровня питомца', 'int', 1, 200, { g: 'Рост' }),

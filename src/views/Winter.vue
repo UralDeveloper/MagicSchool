@@ -4,6 +4,7 @@ import { useGame } from '../store'
 import { WINTER, WZONE, WBOSS, WCLICK, WUP, WSHOP, WSTORY, WDAILY, WWEEKLY, WACH, WMILES, WSKINS, COS_TITLES, EQUIP, RARITY, STAT, gearStats, winterBossStats, winterPhase, mechText, ITEMS } from '../data'
 import { winterLeft, winterMax, winterCrit, winterPower, winterGlow } from '../engine/engine'
 import { pic } from '../monpic'
+import Pass from '../components/Pass.vue'
 import { hap } from '../tg'
 import { dh, fmt } from '../utils'
 const g = useGame(), S = g.S
@@ -11,7 +12,7 @@ const V = computed(() => S.ev)
 const phase = computed(() => winterPhase(g.clock))
 const act = computed(() => phase.value === 'active')
 const sub = computed({ get: () => g.subs.event || 'story', set: v => g.subs.event = v })
-const TABS = [['story', '📜', 'Сюжет'], ['fight', '⚔️', 'Бои'], ['click', '🔮', 'Кликер'], ['shop', '🛍️', 'Магазин'], ['rew', '🎁', 'Награды'], ['ach', '🏅', 'Достижения']]
+const TABS = [['story', '📜', 'Сюжет'], ['fight', '⚔️', 'Бои'], ['click', '🔮', 'Кликер'], ['shop', '🛍️', 'Магазин'], ['rew', '🎁', 'Награды'], ['pass', '🌙', 'Пропуск'], ['ach', '🏅', 'Достижения']]
 const left = computed(() => (act.value ? WINTER.endAt : WINTER.shopEndAt) - g.clock)
 const prog = k => k === 'story' ? V.value.story.length : k === 'owl' ? (V.value.own.owl ? 1 : 0) : (V.value.c[k] || 0)
 const bar = (a, b) => Math.min(100, a / b * 100) + '%'
@@ -152,6 +153,8 @@ onBeforeUnmount(() => g.flushWinter())
           <div class="item"><GI n="ev-crystal" :s="40" fb="🔮" /><div class="col">Облик кристалла<div class="row wrap" style="gap:6px;margin-top:4px"><button v-for="s in skins" :key="s[0]" class="btn s" :class="sk === s[0] ? 'y' : 'g'" @click="g.act('winterSet', 'skin', s[0])">{{ s[1].n }}</button></div></div></div>
         </div>
       </template>
+
+      <Pass v-if="sub === 'pass'" />
 
       <div v-if="sub === 'ach'" class="card"><h3>Достижения события</h3>
         <div v-for="a in WACH" :key="a.id" class="item" :class="{ dim: V.ach[a.id] }"><span class="ic">{{ V.ach[a.id] ? '🏅' : '🔒' }}</span>

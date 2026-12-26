@@ -1,6 +1,7 @@
 // Платежи Telegram Stars: счёт (createInvoiceLink), проверка перед оплатой, зачисление по successful_payment.
 // Повторное зачисление исключено: telegram_payment_charge_id — первичный ключ таблицы purchases.
 import { PACKS, packOf } from '../src/shop.js'
+import { passCanBuy, passPaid } from '../src/engine/engine.js'
 
 export function createPay({ db, tgApi, getPlayer, persist, touch }) {
   db.exec('CREATE TABLE IF NOT EXISTS purchases(charge_id TEXT PRIMARY KEY, tg_id INTEGER, pack TEXT, stars INTEGER, gems INTEGER, ts INTEGER)')
@@ -9,6 +10,7 @@ export function createPay({ db, tgApi, getPlayer, persist, touch }) {
   const ok = (S, p, id) => {
     if (!p) return 'Набор не найден'
     if (p.once && payOf(S).once[id]) return 'Набор уже куплен'
+    if (p.pass) { const b = passCanBuy(S, Date.now()); if (b) return b }
     if (p.lvl && S.lvl < p.lvl) return 'Откроется с ' + p.lvl + ' уровня'
     return ''
   }
@@ -19,7 +21,7 @@ export function createPay({ db, tgApi, getPlayer, persist, touch }) {
     if (!S || !S.name) return { error: 'Сначала создайте героя' }
     const bad = ok(S, p, id); if (bad) return { error: bad }
     const g = gemsFor(S, id, p)
-    const r = await tgApi('createInvoiceLink', { title: p.n, description: g + ' алмазов' + (p.gold ? ' и ' + p.gold + ' золота' : '') + ' для Lunaris Academy', payload: me + ':' + id, currency: 'XTR', prices: [{ label: p.n, amount: p.stars }] })
+    const r = await tgApi('createInvoiceLink', { title: p.n, description: p.pass ? 'Платная ветка боевого пропуска события' : g + ' алмазов' + (p.gold ? ' и ' + p.gold + ' золота' : '') + ' для Lunaris Academy', payload: me + ':' + id, currency: 'XTR', prices: [{ label: p.n, amount: p.stars }] })
     return r.ok ? { link: r.result } : { error: 'Не удалось создать счёт' }
   }
 
@@ -39,10 +41,11 @@ export function createPay({ db, tgApi, getPlayer, persist, touch }) {
     if (!ins.run(sp.telegram_payment_charge_id, t.id, t.pack, sp.total_amount, g, Date.now()).changes) return   // уже зачислено
     const P = payOf(S)
     S.gems += g; if (p.gold) S.gold += p.gold
+    if (p.pass) passPaid(S)
     if (p.first) P.first[t.pack] = true
     if (p.once) P.once[t.pack] = true
     P.stars = (P.stars || 0) + sp.total_amount
-    S.inbox.push('⭐ Спасибо за покупку! +' + g + ' 💎' + (p.gold ? ' и +' + p.gold + ' 🪙' : '')); if (S.inbox.length > 20) S.inbox.shift()
+    S.inbox.push(p.pass ? '⭐ Спасибо! Платная ветка Лунного пропуска открыта' : '⭐ Спасибо за покупку! +' + g + ' 💎' + (p.gold ? ' и +' + p.gold + ' 🪙' : '')); if (S.inbox.length > 20) S.inbox.shift()
     touch(t.id); persist(t.id)
   }
   return { invoice, preCheckout, paid, PACKS }
