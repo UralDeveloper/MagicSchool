@@ -14,5 +14,6 @@ export default {
   // сервер
   async state() { const r = await call('GET', '/state'); if (r.status !== 200) throw Object.assign(new Error(r.message || 'state'), { status: r.status }); return r },
   async act(name, args) { const r = await call('POST', '/act', { name, args }); if (r.status !== 200) throw Object.assign(new Error(r.message || 'act'), { status: r.status }); return r },
+  async invoice(pack) { const r = await call('POST', '/invoice', { pack }); if (r.status !== 200 || r.error) throw new Error(r.error || 'invoice'); return r.link },
   async top() { const r = await call('GET', '/top'); if (r.status !== 200) throw new Error('top ' + r.status); return r }
 }

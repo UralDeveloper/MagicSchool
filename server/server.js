@@ -9,6 +9,7 @@ import { VERSION } from '../src/changelog.js'
 import { createAdmin } from './admin.js'
 import { weekOf, TW } from '../src/data.js'
 import { RAID } from '../src/raid.js'
+import { createPay } from './pay.js'
 
 const TOKEN = process.env.TG_BOT_TOKEN
 if (!TOKEN) { console.error('TG_BOT_TOKEN не задан'); process.exit(1) }
@@ -84,6 +85,8 @@ const send = (res, code, obj, origin) => {
 }
 const body = (req, lim = 1e5) => new Promise((ok, no) => { let s = ''; req.on('data', c => { s += c; if (s.length > lim) { req.destroy(); no(new Error('big')) } }); req.on('end', () => ok(s)); req.on('error', no) })
 const lastAct = new Map()
+const tgApi = (m, data) => fetch(`https://api.telegram.org/bot${TOKEN}/${m}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}) }).then(r => r.json())
+const pay = createPay({ db, tgApi, getPlayer, persist, touch })
 const packState = (S, me) => ({ state: S, lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tuning: admin.tuningPack(), ev: admin.evCtx(me), raid: E.viewRaid(W, me, ctxFor(me)) })
 
 http.createServer(async (req, res) => {
@@ -121,6 +124,11 @@ http.createServer(async (req, res) => {
       persist(me)
       return send(res, 200, { ...r, toasts: [...inbox, ...r.toasts], lots: E.viewLots(W, me), now: Date.now(), features: admin.featuresFor(me), tv: admin.tuningPack().v, ev: admin.evCtx(me), raid: E.viewRaid(W, me, ctxFor(me)) }, origin)
     }
+    if (path === '/api/invoice' && req.method === 'POST') {
+      if (now - (lastAct.get('inv' + me) || 0) < 2000) return send(res, 429, { error: 'slow' }, origin)
+      lastAct.set('inv' + me, now)
+      const b = JSON.parse(await body(req)); return send(res, 200, await pay.invoice(me, String(b.pack)), origin)
+    }
     if (path === '/api/top') {
       const pub = ({ tg_id, ttl, ...r }) => ({ ...r, title: E.title({ ttl, titles: [ttl], lvl: r.level }), me: tg_id === me })
       const top = q.top.all().map(pub)
@@ -135,7 +143,6 @@ http.createServer(async (req, res) => {
 }).listen(PORT, '127.0.0.1', () => console.log('API на 127.0.0.1:' + PORT))
 
 /* ---- Бот: long polling, не требует публичного адреса ---- */
-const tgApi = (m, data) => fetch(`https://api.telegram.org/bot${TOKEN}/${m}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}) }).then(r => r.json())
 async function setup() {
   await tgApi('deleteWebhook')
   await tgApi('setMyCommands', { commands: [{ command: 'start', description: 'Играть' }] })
@@ -146,10 +153,12 @@ async function poll() {
   let offset = 0
   for (;;) {
     try {
-      const r = await tgApi('getUpdates', { offset, timeout: 30, allowed_updates: ['message'] })
+      const r = await tgApi('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'pre_checkout_query'] })
       for (const u of r.result || []) {
         offset = u.update_id + 1
-        const m = u.message; if (!m || !m.text) continue
+        if (u.pre_checkout_query) { await pay.preCheckout(u.pre_checkout_query); continue }
+        const m = u.message; if (m && m.successful_payment) { pay.paid(m); continue }
+        if (!m || !m.text) continue
         if (m.text.startsWith('/start')) await tgApi('sendMessage', { chat_id: m.chat.id, text: '🔮 Lunaris Academy — школа магии.\nУчись, охоться на монстров, вари зелья, торгуй и строй бизнес.', reply_markup: { inline_keyboard: [[{ text: '✨ Играть', web_app: { url: WEBAPP } }]] } })
       }
     } catch (e) { console.error('poll', e.message); await new Promise(r => setTimeout(r, 5000)) }

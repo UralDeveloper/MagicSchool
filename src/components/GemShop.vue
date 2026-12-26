@@ -1,8 +1,11 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useGame } from '../store'
 import { GEM_SHOP, GEM_SWAP, COS_TITLES, DAY_LIM, SCHOOL, gemRate, gemCost } from '../data'
 import { gearCap, dayLeft } from '../engine/engine'
+import { PACKS, packGems } from '../shop'
+import api from '../api'
+import { tg } from '../tg'
 const g = useGame(), S = g.S
 const rate = computed(() => gemRate())
 const swapLeft = computed(() => dayLeft(S, 'gemsToGold', DAY_LIM.gemsToGold, Date.now()))
@@ -19,9 +22,27 @@ const lock = o => {
   if (o.g.plot && S.plots.length >= SCHOOL.plotsMax) return 'Максимум'
   return ''
 }
+const canPay = !!tg && api.remote
+const packs = computed(() => Object.entries(PACKS).filter(([id, p]) => !(p.once && S.pay && S.pay.once && S.pay.once[id]) && (!p.lvl || S.lvl >= p.lvl)).map(([id, p]) => ({ id, ...p, get: packGems(id, S), bonus: p.first && packGems(id, S) > p.gems })))
+const busy = ref('')
+async function buy(id) {
+  if (busy.value) return
+  busy.value = id
+  try {
+    const link = await api.invoice(id)
+    tg.openInvoice(link, st => { busy.value = ''; if (st === 'paid') g.toast('⭐ Оплата прошла, зачисляем…') })
+  } catch (e) { busy.value = ''; g.toast(e.message || 'Не удалось создать счёт') }
+}
 const titles = computed(() => (S.titles || []).map(id => ({ id, n: COS_TITLES[id].n })))
 </script>
 <template>
+  <div v-if="canPay" class="card"><h3>⭐ Купить за Telegram Stars</h3>
+    <div class="item" v-for="p in packs" :key="p.id">
+      <span style="font-size:28px">{{ p.e }}</span>
+      <div class="col">{{ p.n }}<div class="mut">{{ p.get }} 💎<template v-if="p.gold"> + {{ p.gold }} 🪙</template><b v-if="p.bonus"> · x2 за первую покупку</b></div></div>
+      <button class="btn s y" :disabled="!!busy" @click="buy(p.id)">{{ p.stars }} ⭐</button>
+    </div>
+  </div>
   <div class="card"><div class="row sp"><h3><Icon name="diamond" :size="24" /> Обмен алмазов</h3><span class="cur"><Icon name="diamond" :size="18" />{{ S.gems }}</span></div>
     <div class="mut">Курс: 1 <Icon name="diamond" :size="14" /> = {{ rate }} <Icon name="pouch" :size="14" /> — фиксированный курс. Сегодня можно обменять ещё {{ swapLeft }}. Обмен в одну сторону.</div>
     <div class="swap">

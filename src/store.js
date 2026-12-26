@@ -240,5 +240,5 @@ export const useGame = defineStore('game', () => {
     document.addEventListener('visibilitychange', () => { if (document.hidden) flushClicks(); else { tick(); poll() } })
   }
 
-  return { S, raid, features, on, soon, announced, steps, news, banned, ck, ckPower, wk, wkEnergy, wkShards, evOn, tapWinter, flushWinter, ckEnergy, ckShards, tap, flushClicks, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, hint, goTo, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, act, create, init, tgUser, FAC }
+  return { S, raid, features, on, soon, announced, steps, news, banned, ck, ckPower, wk, wkEnergy, wkShards, evOn, tapWinter, flushWinter, ckEnergy, ckShards, tap, flushClicks, ready, loading, fightUi, duel, lots, maxHp, maxMp, gearTotals, defCut, ZONES, SPELLS, clock, toasts, tab, subs, modal, hint, goTo, maxEn, regenMs, title, have, price, trend, lotValue, nextBid, bizInc, bizCost, bizPending, toast, act, create, init, tgUser, FAC }
 })
