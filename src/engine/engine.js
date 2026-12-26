@@ -8,6 +8,7 @@ import { PT, PT_DROP, PET_SHOP, PETS, petNeed, petStat, petPower, eggMs, speedCo
 import { RAID, RAID_TH, RAID_PERS, RAID_BOSSES, RAID_IDS, raidTier, raidMonster, raidHp, raidNext, raidDay } from '../raid.js'
 import { MODS, AFFIXES, modFx, pickMods, towerMonster, isBossFloor, isPickFloor, startMax, milestone, floorCoins } from '../tower.js'
 import { ADS, ADS_KINDS, defaultAds } from '../ads.js'
+import { PASS, passReward, passLevel } from '../pass.js'
 import { ACHS, AC, COLS, colEntries, colHas, colStage, colTaken, colReward, achTier, achTaken, achReward, achBonus, defaultAc } from '../ach.js'
 import { ACH, achRank, achGold, achGems, besList, BES_GOLD } from '../achievements.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
@@ -30,7 +31,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, nameN: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf(), enc: defaultEnc(), ac: defaultAc(), ads: defaultAds(), sub: defaultSub(), cos: defaultCos(), back: defaultBack(now)
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf(), enc: defaultEnc(), ac: defaultAc(), ads: defaultAds(), sub: defaultSub(), cos: defaultCos(), back: defaultBack(now), pass: defaultPass()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -51,7 +52,7 @@ export function migrate(raw, now = Date.now()) {
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 200); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); S.ev = cleanEv(S.ev, now); cleanAch(S); S.dg = cleanDg(S, now)
-  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now); S.prof = cleanProf(raw && raw.prof, S); S.enc = cleanEnc(raw && raw.enc); S.ac = cleanAc(raw && raw.ac, S); S.ads = cleanAds(raw && raw.ads); S.sub = cleanSub(S.sub)
+  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now); S.prof = cleanProf(raw && raw.prof, S); S.enc = cleanEnc(raw && raw.enc); S.ac = cleanAc(raw && raw.ac, S); S.ads = cleanAds(raw && raw.ads); S.sub = cleanSub(S.sub); S.pass = cleanPass(raw && raw.pass)
   S.q = cleanQuests(raw && raw.q, S.stats, now); S.cos = cleanCos(raw && raw.cos, S); S.back = cleanBack(raw && raw.back, now)
   S.nameN = Number.isInteger(S.nameN) && S.nameN > 0 ? Math.min(S.nameN, 9999) : 0
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
@@ -785,10 +786,10 @@ const A = {
     if (S.name) return err('Герой уже создан')
     if (!has(FAC, fac) || typeof name !== 'string') return err('Неверные данные')
     const n = name.replace(/[\u0000-\u001f<>&"]/g, '').trim().slice(0, 16) || 'Волшебник'
-    Object.assign(S, newState(n, fac, NOW), { ach: S.ach || {}, bes: S.bes || {}, ac: S.ac || defaultAc(), ads: S.ads || defaultAds(), sub: S.sub || defaultSub(), ev: S.ev || defaultEv(NOW), cos: S.cos || defaultCos(), back: S.back || defaultBack(NOW), ...(S.pay ? { pay: S.pay } : {}) }); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
+    Object.assign(S, newState(n, fac, NOW), { ach: S.ach || {}, bes: S.bes || {}, ac: S.ac || defaultAc(), ads: S.ads || defaultAds(), sub: S.sub || defaultSub(), pass: S.pass || defaultPass(), ev: S.ev || defaultEv(NOW), cos: S.cos || defaultCos(), back: S.back || defaultBack(NOW), ...(S.pay ? { pay: S.pay } : {}) }); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
   },
   ackNews(S, W, id) { if (typeof id !== 'string') return err('Неверные данные'); S.guide.news = S.guide.news.filter(x => x !== id) },
-  reset(S) { const { ach, bes, ev, ac, ads, sub, cos, back, pay } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW), { ach, bes, ev, ac, ads, sub, cos, back, ...(pay ? { pay } : {}) }) },
+  reset(S) { const { ach, bes, ev, ac, ads, sub, cos, back, pass, pay } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW), { ach, bes, ev, ac, ads, sub, cos, back, ...(pass ? { pass } : {}), ...(pay ? { pay } : {}) }) },
   lesson(S, W, k, t) {
     if (!has(SK, k) || !has(LESSONS, t)) return err('Неверные данные')
     const c = LESSONS[t], l = S.sk[k].l, ck = k + '_' + t
@@ -1669,6 +1670,7 @@ function winterWin(S, m, loot, got) {
   if (m.boss) { n = V.bd !== day ? WINTER.bossFirst : WINTER.bossRepeat; V.bd = day; evAdd(S, 'boss', 1) }
   else { n = rnd(WINTER.mob[0], WINTER.mob[1]); evAdd(S, 'kills', 1); if (MOBK[m.id]) evAdd(S, MOBK[m.id], 1) }
   const g = evSf(S, n, 'battle'); loot.sf = g; if (g < n) loot.capped = n - g
+  passBattle(S, m.boss, n)
   got.push(g + '❄️')
 }
 function winterDuel(S, win) {
@@ -1706,11 +1708,12 @@ function winterSync(S, now) {
     for (const id of V.dq) {
       const t = WDAILY.find(x => x.id === id); if (!t || V.dd.includes(id) || (V.dp[t.k] || 0) < t.need) continue
       V.dd.push(id); pay(WINTER.daily); evAddV(V, 'dailyDone', 1)
+      passAdd(S, PASS.pts.daily)
       let s = ' ' + V.dd.length + '/' + V.dq.length + ' +' + WINTER.daily + ' ❄️'
-      if (V.dd.length >= V.dq.length) { pay(WINTER.dailyAll); s += ', за все +' + WINTER.dailyAll + ' ❄️' }
+      if (V.dd.length >= V.dq.length) { pay(WINTER.dailyAll); passAdd(S, PASS.pts.dailyAll); s += ', за все +' + WINTER.dailyAll + ' ❄️' }
       msgs.push('🗓️ Задание события: ' + t.t + ' —' + s)
     }
-    for (const t of WWEEKLY) if (!V.wd.includes(t.id) && (V.wp[t.k] || 0) >= t.need) { V.wd.push(t.id); pay(t.sf); msgs.push('📅 Недельное задание события: ' + t.t + ' — +' + t.sf + ' ❄️') }
+    for (const t of WWEEKLY) if (!V.wd.includes(t.id) && (V.wp[t.k] || 0) >= t.need) { V.wd.push(t.id); pay(t.sf); passAdd(S, PASS.pts.weekly); msgs.push('📅 Недельное задание события: ' + t.t + ' — +' + t.sf + ' ❄️') }
     for (const m of WMILES) if (!V.ms.includes(m.at) && (V.c.tot || 0) >= m.at) {
       V.ms.push(m.at); let s = ''
       if (m.sf) { pay(m.sf); s = '+' + m.sf + ' ❄️' }
@@ -2671,5 +2674,85 @@ Object.assign(A, {
     if (!['frame', 'title', 'bg'].includes(kind)) return err('Неверные данные')
     if (kind === 'title' && S.cos.act.title && S.ttl === cosTitleKey(S.cos.act.title)) S.ttl = ''
     S.cos.act[kind] = ''
+  }
+})
+
+/* ---------- Лунный пропуск (данные — src/pass.js, числа — PASS; tuning pass.*) ----------
+   S.pass = { id, pts, paid, claimedF, claimedP, d: {d, n} }: очки за ежедневные и недельные задания события и бои двора (winterSync, winterWin),
+   уровень = floor(pts / per), награды берутся вручную (passClaim): бесплатная ветка всем, платная — после покупки набора за Stars (pay.js -> passPaid). */
+const defaultPass = () => ({ id: PASS.id, pts: 0, paid: 0, claimedF: [], claimedP: [], d: { d: -1, n: 0 } })
+function cleanPass(r) {
+  const d = defaultPass(); if (!r || typeof r !== 'object' || r.id !== PASS.id) return d
+  const lv = a => [...new Set((Array.isArray(a) ? a : []).filter(x => Number.isInteger(x) && x >= 1 && x <= PASS.max))].sort((a, b) => a - b)
+  d.pts = num(r.pts, 0, PASS.max * PASS.per, 0); d.paid = r.paid ? 1 : 0; d.claimedF = lv(r.claimedF); d.claimedP = lv(r.claimedP)
+  if (r.d && typeof r.d === 'object') d.d = { d: Number.isInteger(r.d.d) ? r.d.d : -1, n: num(r.d.n, 0, 1e6, 0) }
+  return d
+}
+const passOf = S => (S.pass && typeof S.pass === 'object' && S.pass.id === PASS.id && Array.isArray(S.pass.claimedF) ? S.pass : (S.pass = cleanPass(S.pass)))
+export const passPaid = S => { passOf(S).paid = 1 }
+// '' — можно купить платную ветку, иначе причина отказа (проверка при оплате Stars)
+export function passCanBuy(S, now = NOW) {
+  if (!winterOn()) return 'Пропуск сейчас недоступен'
+  if (winterPhase(now, EV()) !== 'active') return 'Пропуск доступен только во время события'
+  if (!S.ev || !S.ev.in) return 'Сначала войдите в событие'
+  if (passOf(S).paid) return 'Пропуск уже куплен'
+  return ''
+}
+function passAdd(S, n) {
+  if (!(n > 0) || !evActive(S)) return
+  const P = passOf(S), mx = PASS.max * PASS.per, was = passLevel(S)
+  P.pts = Math.min(mx, P.pts + Math.floor(n))
+  const now = passLevel(S); if (now > was) toast('🌙 Лунный пропуск: уровень ' + now)
+}
+// очки за победу в бою двора (монстр или босс), не больше battleCap за сутки UTC
+function passBattle(S, boss, n) {
+  if (!evActive(S)) return
+  const P = passOf(S), day = Math.floor(NOW / 864e5)
+  if (P.d.d !== day) P.d = { d: day, n: 0 }
+  const k = Math.min(boss ? (n >= WINTER.bossFirst ? PASS.pts.boss : PASS.pts.bossRepeat) : PASS.pts.mob, Math.max(0, PASS.battleCap - P.d.n))
+  if (k > 0) { P.d.n += k; passAdd(S, k) }
+}
+// выдача награды уровня; '' — выдано, иначе причина (сумка снаряжения / яиц полна)
+function passGive(S, r) {
+  if (r.gear && S.gear.length >= gearCap(S)) return 'Сумка снаряжения полна'
+  if (r.egg !== undefined && (!S.pets || S.pets.eggs.length >= PT.eggCap)) return 'Сумка яиц полна'
+  if (r.gold) addGold(S, r.gold)
+  if (r.gems) S.gems += r.gems
+  if (r.items) for (const [id, n] of Object.entries(r.items)) give(S, id, n)
+  if (r.egg !== undefined) S.pets.eggs.push({ r: r.egg, el: '' })
+  if (r.gear && has(EQUIP, r.gear.id)) {
+    const it = EQUIP[r.gear.id], q = Math.min(4, Math.max(0, r.gear.q | 0)), inst = { id: r.gear.id, up: 0 }
+    if (q > 0) { inst.q = q; const m = []; for (let i = 0; i < QR.mods[q]; i++) { const x = rollMod(RNG, it, q, m.map(y => y[0])); if (x) m.push(x) } if (m.length) inst.m = m }
+    S.gear.push(inst)
+  }
+  if (r.title && has(COS_TITLES, r.title) && !S.titles.includes(r.title)) S.titles.push(r.title)
+  if (r.frame && S.ev) S.ev.own.frame = 1
+  return ''
+}
+Object.assign(A, {
+  // забрать награды пропуска: passClaim(уровень, 'f' | 'p') или passClaim(0) — все доступные
+  passClaim(S, W, lvl = 0, br = '') {
+    const P = passOf(S), ph = winterPhase(NOW, EV())
+    if (!winterOn() || (ph !== 'active' && ph !== 'shop')) return err('Пропуск сейчас недоступен')
+    if (!Number.isInteger(lvl) || lvl < 0 || lvl > PASS.max || (lvl > 0 && br !== 'f' && br !== 'p')) return err('Неверные данные')
+    const cur = passLevel(S); let n = 0, why = ''
+    for (let l = lvl || 1; l <= (lvl || cur); l++) for (const b of lvl ? [br] : ['f', 'p']) {
+      const paid = b === 'p', done = paid ? P.claimedP : P.claimedF
+      if (l > cur || done.includes(l) || (paid && !P.paid)) { if (lvl && l <= cur && paid && !P.paid) why = 'Нужна платная ветка'; continue }
+      const r = passReward(l, paid); if (!r) continue
+      const bad = passGive(S, r); if (bad) { why = bad; continue }
+      done.push(l); n++
+    }
+    if (!n) return err(why || (lvl > cur ? 'Уровень ещё не достигнут' : 'Нет наград к получению'))
+    toast('🌙 Награды пропуска получены: ' + n + (why ? ' (' + why + ')' : ''))
+  },
+  // докупка n уровней пропуска за алмазы
+  passBuy(S, W, n = 1) {
+    const P = passOf(S)
+    if (!winterOn() || winterPhase(NOW, EV()) !== 'active' || !S.ev || !S.ev.in) return err('Пропуск сейчас недоступен')
+    if (!Number.isInteger(n) || n < 1 || n > PASS.max) return err('Неверные данные')
+    const cur = passLevel(S); if (cur + n > PASS.max) return err('Выше ' + PASS.max + ' уровня нельзя')
+    const c = n * PASS.gems; if (S.gems < c) return err('Не хватает 💎')
+    S.gems -= c; P.pts = Math.max(P.pts, (cur + n) * PASS.per); toast('🌙 Пропуск: уровень ' + (cur + n))
   }
 })

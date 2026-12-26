@@ -7,6 +7,7 @@ export const PACKS = {
   g500: { n: 'Сундук алмазов', e: '💎', stars: 500, gems: 600, first: true },
   starter: { n: 'Набор новичка', e: '🎁', stars: 99, gems: 150, gold: 5000, once: true, lvl: 3 },
   moon: { n: SUB.n, e: SUB.e, stars: SUB.stars, gems: 0, sub: true, days: SUB.days },   // подписка: срок складывается, алмазы не выдаются
+  pass: { n: 'Лунный пропуск', e: '🌙', stars: 350, gems: 0, pass: true },   // платная ветка пропуска события; флаг S.pass.paid ставит server/pay.js
   // косметика (src/cosmetics.js): cos — id позиции, без влияния на силу
   cs_fr_gold: { n: 'Золотая рамка', e: '🟡', stars: 75, cos: 'fr_gold', once: true },
   cs_fr_aurora: { n: 'Рамка северного сияния', e: '🌌', stars: 120, cos: 'fr_aurora', once: true },
