@@ -10,6 +10,7 @@ import { ADS, ADS_KINDS, defaultAds } from '../ads.js'
 import { ACHS, AC, COLS, colEntries, colHas, colStage, colTaken, colReward, achTier, achTaken, achReward, achBonus, defaultAc } from '../ach.js'
 import { ACH, achRank, achGold, achGems, besList, BES_GOLD } from '../achievements.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
+import { SUB, defaultSub, cleanSub, subActive, subCanClaim, subDay, subTower, subGrow } from '../sub.js'
 import { Q_DONE, dailyList, weeklyList, dailyReward, dailyBonus, weeklyReward, weeklyBonus, dayOfQ, weekOfQ } from '../quests.js'
 import { DG, DIFFS, DUNGEONS, dgLevel, dgPlan, dgMonster } from '../dungeons.js'
 import { talentBonus, talBlock, talRank, talSpent, resetCost, facCost, facReadyAt, facBlock, defaultTf, cleanTf, cleanTal, TALENTS, spellOk, spMp, elOf } from '../talents.js'
@@ -28,7 +29,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, nameN: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf(), enc: defaultEnc(), ac: defaultAc(), ads: defaultAds()
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf(), enc: defaultEnc(), ac: defaultAc(), ads: defaultAds(), sub: defaultSub()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -49,7 +50,7 @@ export function migrate(raw, now = Date.now()) {
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 200); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); S.ev = cleanEv(S.ev, now); cleanAch(S); S.dg = cleanDg(S, now)
-  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now); S.prof = cleanProf(raw && raw.prof, S); S.enc = cleanEnc(raw && raw.enc); S.ac = cleanAc(raw && raw.ac, S); S.ads = cleanAds(raw && raw.ads)
+  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now); S.prof = cleanProf(raw && raw.prof, S); S.enc = cleanEnc(raw && raw.enc); S.ac = cleanAc(raw && raw.ac, S); S.ads = cleanAds(raw && raw.ads) S.sub = cleanSub(S.sub)
   S.q = cleanQuests(raw && raw.q, S.stats, now)
   S.nameN = Number.isInteger(S.nameN) && S.nameN > 0 ? Math.min(S.nameN, 9999) : 0
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
@@ -151,7 +152,7 @@ export const maxEn = S => SCHOOL.enBase + (S.lvl - 1) * SCHOOL.enPer
 export const maxHp = S => { const b = SCHOOL.hpBase + (S.lvl - 1) * SCHOOL.hpPer; return b + Math.round(b * talentBonus(S).hp) + gearTotals(S).hp }
 export const maxMp = S => { const b = SCHOOL.mpBase + S.sk.spell.l * SCHOOL.mpPer; return b + Math.round(b * talentBonus(S).mp) + gearTotals(S).mp }
 export const regenMs = S => REGEN.en * (S.fac === 'air' ? 1 - FAC.air.regen : 1)
-export const title = S => has(COS_TITLES, S.ttl) && (S.titles || []).includes(S.ttl) ? COS_TITLES[S.ttl].n : TITLES[Math.min(TITLES.length - 1, Math.floor((S.lvl - 1) / SCHOOL.titleStep))]
+export const title = S => has(COS_TITLES, S.ttl) && (S.titles || []).includes(S.ttl) ? COS_TITLES[S.ttl].n : subActive(S, NOW) ? SUB.title : TITLES[Math.min(TITLES.length - 1, Math.floor((S.lvl - 1) / SCHOOL.titleStep))]
 const have = (S, id) => S.inv[id] || 0
 const give = (S, id, n) => { S.inv[id] = have(S, id) + n }
 const take = (S, id, n) => { S.inv[id] = have(S, id) - n; if (S.inv[id] <= 0) delete S.inv[id] }
@@ -810,7 +811,7 @@ const A = {
     const H = HERBS[h]; if (H.lvl > S.sk.herb.l) return err('Нужен уровень травничества ' + H.lvl)
     if (S.gold < H.seed) return err('Не хватает золота')
     if (!spend(S, 2)) return; S.gold -= H.seed
-    const t = H.grow * 1000 * Math.pow(0.97, S.sk.herb.l) * (S.fac === 'earth' ? 1 - FAC.earth.grow : 1) * (1 - profB(S, 'herb', 'grow'))
+    const t = H.grow * 1000 * Math.pow(0.97, S.sk.herb.l) * (S.fac === 'earth' ? 1 - FAC.earth.grow : 1) * (1 - profB(S, 'herb', 'grow')) * subGrow(S, NOW)
     S.plots[i] = { h, ready: NOW + t, t }; S.stats.planted++; addProf(S, 'herb', PF.xp.plant)
   },
   harvest(S, W, i) {
@@ -1483,7 +1484,7 @@ Object.assign(A, {
     if (S.fight) return err('Сначала закончите бой')
     if (T.run) return err('Забег уже идёт')
     if (S.hp < 1) return err('Вы без сил — восстановитесь')
-    if (T.runsToday >= TW.perDay) return err('Лимит забегов на сегодня: ' + TW.perDay)
+    if (T.runsToday >= TW.perDay + subTower(S, NOW)) return err('Лимит забегов на сегодня: ' + (TW.perDay + subTower(S, NOW)))
     if (!spend(S, TW.energy)) return
     T.runsToday++
     T.run = { floor, sf: floor, items: 0, mods: [], choice: null, pc: 0, started: NOW, exp: NOW + TW.hours * 36e5 }
@@ -2601,5 +2602,18 @@ Object.assign(A, {
     if (k === 'energy') { addEnergy(S, ADS.energy); toast('📺 +' + ADS.energy + ' энергии') }
     else if (k === 'crystal') { S.clicker.e = Math.min(CLICKER.max, S.clicker.e + ADS.click); toast('📺 +' + ADS.click + ' энергии кристалла') }
     else { for (const x of ['gold', 'xp']) { S.enc.buffs.push({ k: x, v: ADS.mul, n: 1 }); if (S.enc.buffs.length > 8) S.enc.buffs.shift() } toast('📺 Следующий бой: x' + (1 + ADS.mul / 100) + ' золото и опыт') }
+  }
+})
+
+/* ---------- Лунный абонемент: S.sub = {until, claimed} (данные и числа — src/sub.js, срок начисляет server/pay.js) ---------- */
+Object.assign(A, {
+  // ежедневный забор: алмазы и билет арены, раз в сутки по UTC
+  subClaim(S) {
+    if (!subActive(S, NOW)) return err('Абонемент не действует')
+    if (!subCanClaim(S, NOW)) return err('Сегодня награда уже получена')
+    const tk = SUB.tickets > 0 && S.arena && S.lvl >= ARENA.lvl
+    S.sub.claimed = subDay(NOW); S.gems += SUB.gems
+    if (tk) S.arena.tk = Math.min(ARENA.tk * 2, S.arena.tk + SUB.tickets)
+    toast(SUB.e + ' Абонемент: +' + SUB.gems + ' 💎' + (tk ? ' и +' + SUB.tickets + ' 🎟️' : ''))
   }
 })

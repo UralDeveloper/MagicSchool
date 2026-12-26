@@ -1,7 +1,7 @@
 // Функции игры, которыми можно управлять расписанием релизов (админка). Общий модуль: сервер, клиент.
 export const FEATURES = {
   guide: 'Путеводитель', gear: 'Снаряжение и Герой', arena: 'Арена', almanac: 'Альманах',
-  gemshop: 'Магазин алмазов', clicker: 'Кристалл Луны', bosses: 'Боссы', changelog: 'Обновления', winter: 'Зимнее событие', tower: 'Башня', prof: 'Профессии', encounters: 'События охоты', raid: 'Рейды на боссов', ach: 'Достижения и коллекции', ads: 'Реклама за награду'
+  gemshop: 'Магазин алмазов', clicker: 'Кристалл Луны', bosses: 'Боссы', changelog: 'Обновления', winter: 'Зимнее событие', tower: 'Башня', prof: 'Профессии', encounters: 'События охоты', raid: 'Рейды на боссов', ach: 'Достижения и коллекции', ads: 'Реклама за награду', sub: 'Лунный абонемент'
 }
 // действие движка -> функция, без которой оно отклоняется
 export const ACTION_FEATURE = {
@@ -12,7 +12,7 @@ export const ACTION_FEATURE = {
   fightBoss: 'bosses',
   towerStart: 'tower', towerFight: 'tower', towerPick: 'tower', towerLeave: 'tower', towerBuy: 'tower',
   raidFight: 'raid', raidBuy: 'raid', raidClaim: 'raid',
-  achClaim: 'ach', colClaim: 'ach',
+  achClaim: 'ach', colClaim: 'ach', subClaim: 'sub',
   adStart: 'ads', adClaim: 'ads',
   profCraft: 'prof', profSet: 'prof',
   encChoose: 'encounters', encClose: 'encounters',
