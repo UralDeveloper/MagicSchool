@@ -11,6 +11,7 @@ import { achReady } from '../ach'
 import Icon from '../components/Icon.vue'
 import Avatar from '../components/Avatar.vue'
 import GI from '../components/GI.vue'
+import AdReward from '../components/AdReward.vue'
 const g = useGame(), S = g.S
 const groups = useQuestGroups()
 const step = computed(() => g.on('guide') ? g.steps.find(s => !S.guide.done[s.id]) : null)
@@ -82,6 +83,8 @@ function go(tab, subs) { if (subs) for (const [k, v] of Object.entries(subs)) g.
     <button v-if="biz > 0" class="hcard hot" @click="g.tab = 'biz'"><Icon name="business" :size="30" /><b>Бизнес</b><span>Доход ждёт: {{ fmt(biz) }}</span></button>
     <button v-if="!dailyDone" class="hcard hot" @click="g.tab = 'me'"><Icon name="gift" :size="30" /><b>Бонус дня</b><span>Можно забрать</span><span class="mut">Серия: {{ S.streak }} дн.</span></button>
   </div>
+
+  <AdReward />
 
   <template v-if="g.on('changelog') && news.length">
     <div class="hhead">Новости</div>

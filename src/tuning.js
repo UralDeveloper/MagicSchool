@@ -7,6 +7,7 @@ import { ENC, ENC_NAMES } from './encounters.js'
 import { RAID, RAID_TH, RAID_PERS } from './raid.js'
 import { STEPS } from './guide.js'
 import { AC, AC_BONUS } from './ach.js'
+import { ADS, ADS_NAMES } from './ads.js'
 
 export class TuningError extends Error {}
 
@@ -190,6 +191,7 @@ function build() {
   }
   /* ---- события охоты ---- */
   ent('enc_rules', 'rules', 'shops', 'События охоты: шанс, серия, исходы и награды', '🎲', 'События охоты', Object.keys(ENC_NAMES).map(k => { const [n, t] = ENC_NAMES[k]; return field('enc.' + k, ENC, k, n, t, 0, t === 'pct' ? 100 : 100000, { g: n.split(':')[0].split(',')[0] }) }))
+  ent('ads_rules', 'rules', 'shops', 'Реклама за награду: лимиты, пауза, награды', '📺', 'Реклама', Object.keys(ADS_NAMES).map(k => { const [n, t, lo, hi] = ADS_NAMES[k]; return field('ads.' + k, ADS, k, n, t, lo, hi, { g: 'Реклама' }) }))
   /* ---- зимнее событие: награды, пределы, кликер, улучшения, магазин ---- */
   const W = 'Зимнее событие'
   ent('winter_rules', 'rules', 'shops', 'Награды и пределы события', '❄️', W, [

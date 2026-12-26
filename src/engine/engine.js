@@ -6,6 +6,7 @@ import { ENC, EVENTS, RIDDLES, ZPOOL, BUFF_N, ST_N, encScale, encRng } from '../
 import { PT, PT_DROP, PET_SHOP, PETS, petNeed, petStat, petPower, eggMs, speedCost, breedCost } from '../data.js'
 import { RAID, RAID_TH, RAID_PERS, RAID_BOSSES, RAID_IDS, raidTier, raidMonster, raidHp, raidNext, raidDay } from '../raid.js'
 import { MODS, AFFIXES, modFx, pickMods, towerMonster, isBossFloor, isPickFloor, startMax, milestone, floorCoins } from '../tower.js'
+import { ADS, ADS_KINDS, defaultAds } from '../ads.js'
 import { ACHS, AC, COLS, colEntries, colHas, colStage, colTaken, colReward, achTier, achTaken, achReward, achBonus, defaultAc } from '../ach.js'
 import { ACH, achRank, achGold, achGems, besList, BES_GOLD } from '../achievements.js'
 import { STEPS, UNLOCKS, unlocked, guideState } from '../guide.js'
@@ -27,7 +28,7 @@ export const newState = (name = '', fac = 'fire', now = Date.now()) => ({
   inv: startInv(), plots: Array(SCHOOL.startPlots).fill(null), queue: [], orders: [], biz: {}, bizAt: now,
   hp: SCHOOL.startHp, mp: SCHOOL.startMp, equip: { weapon: null, robe: null, amulet: null, ring: null }, gear: [], ht: now, mt: now, fight: null, luck: false, inbox: [], guide: guideState(),
   daily: '', streak: 0, nameN: 0, dl: { d: 0, n: {} }, att: {}, lcd: {}, stats: { sold: 0, earned: 0, crafted: 0, orders: 0, lessons: 0, planted: 0, harvested: 0, wins: 0, casts: 0, lots: 0, bids: 0, gcrafted: 0, equipped: 0, duels: 0, clicks: 0, bosses: 0 },
-  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf(), enc: defaultEnc(), ac: defaultAc()
+  arena: defaultArena(now), arenaTokens: 0, gb: {}, titles: [], ttl: '', clicker: defaultClicker(now), boss: defaultBoss(), ev: defaultEv(now), q: defaultQuests(now), ach: {}, bes: {}, dg: defaultDg(), tal: {}, tf: defaultTf(), tower: defaultTower(now), pets: defaultPets(now), prof: defaultProf(), enc: defaultEnc(), ac: defaultAc(), ads: defaultAds()
 })
 // приведение сохранения старого формата к текущему (старые лоты возвращают предметы и ставки)
 export function migrate(raw, now = Date.now()) {
@@ -48,7 +49,7 @@ export function migrate(raw, now = Date.now()) {
   S.arena = cleanArena(raw && raw.arena, now); S.arenaTokens = Number.isInteger(S.arenaTokens) && S.arenaTokens > 0 ? Math.min(S.arenaTokens, 1e7) : 0
   S.gb = cleanCounts(S.gb, GEM_SHOP); S.titles = (Array.isArray(S.titles) ? S.titles : []).filter(t => has(COS_TITLES, t)).slice(0, 200); if (!S.titles.includes(S.ttl)) S.ttl = ''
   S.clicker = cleanClicker(S.clicker, now); S.boss = cleanBoss(S.boss); S.ev = cleanEv(S.ev, now); cleanAch(S); S.dg = cleanDg(S, now)
-  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now); S.prof = cleanProf(raw && raw.prof, S); S.enc = cleanEnc(raw && raw.enc); S.ac = cleanAc(raw && raw.ac, S)
+  S.tf = cleanTf(S.tf); S.tal = cleanTal(S.tal, S); S.tower = cleanTower(S.tower, S, now); S.pets = cleanPets(S.pets, S, now); S.prof = cleanProf(raw && raw.prof, S); S.enc = cleanEnc(raw && raw.enc); S.ac = cleanAc(raw && raw.ac, S); S.ads = cleanAds(raw && raw.ads)
   S.q = cleanQuests(raw && raw.q, S.stats, now)
   S.nameN = Number.isInteger(S.nameN) && S.nameN > 0 ? Math.min(S.nameN, 9999) : 0
   S.dl = cleanDl(S.dl); S.att = cleanAtt(S.att); S.lcd = cleanLcd(S.lcd, now)
@@ -782,7 +783,7 @@ const A = {
     if (S.name) return err('Герой уже создан')
     if (!has(FAC, fac) || typeof name !== 'string') return err('Неверные данные')
     const n = name.replace(/[\u0000-\u001f<>&"]/g, '').trim().slice(0, 16) || 'Волшебник'
-    Object.assign(S, newState(n, fac, NOW), { ach: S.ach || {}, bes: S.bes || {}, ac: S.ac || defaultAc(), ev: S.ev || defaultEv(NOW) }); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
+    Object.assign(S, newState(n, fac, NOW), { ach: S.ach || {}, bes: S.bes || {}, ac: S.ac || defaultAc(), ads: S.ads || defaultAds(), ev: S.ev || defaultEv(NOW) }); tickOrders(S, NOW, RNG); S.guide.news.push('intro')
   },
   ackNews(S, W, id) { if (typeof id !== 'string') return err('Неверные данные'); S.guide.news = S.guide.news.filter(x => x !== id) },
   reset(S) { const { ach, bes, ev, ac } = S; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, newState('', 'fire', NOW), { ach, bes, ev, ac }) },
@@ -2550,5 +2551,55 @@ Object.assign(A, {
     for (const c of list) for (let t = colTaken(S, c); t < colStage(S, c); t++) { acPay(S, { ...colReward(t + 1), egg: -1 }, sum); S.ac.cc[c.id] = t + 1; n++ }
     if (!n) return err('Нет наград к получению')
     toast(acSumTxt(sum))
+  }
+})
+
+/* ---------- реклама за награду (числа — src/ads.js, tuning ads.*) ----------
+   S.ads = { day, n, last, tk }. Награду выдаёт только adClaim по билету tk = { k, at }, выданному сервером в adStart:
+   не раньше ADS.min секунд после выдачи и не позже ADS.ttl; билет одноразовый, лимит в сутки и пауза считаются по часам сервера.
+   Сам ролик клиент показывает через src/adsProvider.js; сервер ему не доверяет — только времени между adStart и adClaim. */
+export function cleanAds(a) {
+  const d = defaultAds(); if (!a || typeof a !== 'object') return d
+  const tk = a.tk && typeof a.tk === 'object' && has(ADS_KINDS, a.tk.k) && Number.isFinite(a.tk.at) ? { k: a.tk.k, at: a.tk.at } : null
+  return { day: Number.isInteger(a.day) ? a.day : -1, n: num(a.n, 0, 1e6, 0), last: num(a.last, 0, 1e15, 0), tk }
+}
+const adsDay = S => { const d = Math.floor(NOW / 864e5); if (!S.ads || S.ads.day !== d) S.ads = { day: d, n: 0, last: S.ads ? S.ads.last : 0, tk: S.ads ? S.ads.tk : null } ; return S.ads }
+// сколько ещё можно сегодня и через сколько секунд пауза закончится (для интерфейса и проверок)
+export function adsLeft(S, now) {
+  const d = Math.floor(now / 864e5), A = S.ads && S.ads.day === d ? S.ads : null
+  return { left: Math.max(0, ADS.daily - (A ? A.n : 0)), wait: S.ads && S.ads.last ? Math.max(0, Math.ceil((S.ads.last + ADS.cd * 1000 - now) / 1000)) : 0 }
+}
+const adsBad = (S, k) => {
+  if (CTX && CTX.ads === false) return 'Реклама сейчас недоступна'
+  if (typeof k !== 'string' || !has(ADS_KINDS, k)) return 'Неверные данные'
+  if (k === 'energy' && S.energy >= maxEn(S)) return 'Энергия уже полная'
+  if (k === 'crystal' && S.clicker.e >= CLICKER.max) return 'Энергия кристалла уже полная'
+  if (k === 'loot' && S.enc.buffs.some(b => b.k === 'gold' && b.v >= ADS.mul)) return 'Двойная добыча уже действует'
+  return ''
+}
+Object.assign(A, {
+  // получить билет на просмотр: проверяет лимит, паузу и пользу награды; повторный вызов возвращает тот же билет (время не сдвигается)
+  adStart(S, W, k) {
+    const bad = adsBad(S, k); if (bad) return err(bad)
+    const a = adsDay(S)
+    if (a.n >= ADS.daily) return err('Лимит просмотров на сегодня исчерпан')
+    const w = Math.ceil((a.last + ADS.cd * 1000 - NOW) / 1000); if (a.last && w > 0) return err('Следующий ролик через ' + w + ' с')
+    if (a.tk && a.tk.k === k && NOW >= a.tk.at && NOW - a.tk.at <= ADS.ttl * 1000) return
+    a.tk = { k, at: NOW }
+  },
+  // забрать награду: нужен свежий билет того же вида, прошедший не меньше ADS.min секунд
+  adClaim(S, W, k) {
+    const bad = adsBad(S, k); if (bad) return err(bad)
+    const a = adsDay(S), t = a.tk
+    if (!t || t.k !== k) return err('Сначала запустите просмотр')
+    const dt = NOW - t.at
+    if (dt < 0 || dt > ADS.ttl * 1000) { a.tk = null; return err('Просмотр устарел: начните заново') }
+    if (dt < ADS.min * 1000) return err('Ролик ещё не досмотрен')
+    if (a.n >= ADS.daily) return err('Лимит просмотров на сегодня исчерпан')
+    if (a.last && NOW - a.last < ADS.cd * 1000) return err('Следующий ролик через ' + Math.ceil((a.last + ADS.cd * 1000 - NOW) / 1000) + ' с')
+    a.tk = null; a.n++; a.last = NOW
+    if (k === 'energy') { addEnergy(S, ADS.energy); toast('📺 +' + ADS.energy + ' энергии') }
+    else if (k === 'crystal') { S.clicker.e = Math.min(CLICKER.max, S.clicker.e + ADS.click); toast('📺 +' + ADS.click + ' энергии кристалла') }
+    else { for (const x of ['gold', 'xp']) { S.enc.buffs.push({ k: x, v: ADS.mul, n: 1 }); if (S.enc.buffs.length > 8) S.enc.buffs.shift() } toast('📺 Следующий бой: x' + (1 + ADS.mul / 100) + ' золото и опыт') }
   }
 })

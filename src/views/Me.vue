@@ -1,4 +1,5 @@
 <script setup>
+import AdReward from '../components/AdReward.vue'
 import { computed } from 'vue'
 import { useGame } from '../store'
 import { ITEMS, RECIPES, SCHOOL, DAY_LIM } from '../data'
@@ -40,6 +41,7 @@ const reset = () => { if (confirm('Начать заново? Прогресс �
   <div class="card row sp"><div><h3><Icon name="book" :size="24" /> Таланты</h3><div class="mut">Очков: {{ talLeft(S) }} · факультетские ветки, смена факультета</div></div><button class="btn y" @click="g.modal = { type: 'talents' }">Открыть</button></div>
   <div class="card row sp"><div><h3><Icon name="gift" :size="24" /> Ежедневный бонус</h3><div class="mut">Серия: {{ S.streak }} дн.</div></div><button class="btn y" :disabled="done" @click="g.act('daily')">{{ done ? 'Получено' : 'Забрать' }}</button></div>
   <div class="card row sp"><div><h3><Icon name="energy" :size="24" /> Энергия</h3><div class="mut">+{{ SCHOOL.energyAmt }} энергии за {{ SCHOOL.energyGems }} <Icon name="diamond" :size="14" /> · {{ DAY_LIM.buyEnergy }} раз в сутки</div></div><button class="btn g" :disabled="dayLeft(S, 'buyEnergy', DAY_LIM.buyEnergy, Date.now()) < 1" @click="g.act('buyEnergy')">Купить</button></div>
+  <AdReward :kinds="['energy']" title="Энергия за рекламу" />
   <div class="card"><h3><Icon name="inventory" :size="24" /> Склад</h3>
     <div v-for="(n, id) in S.inv" :key="id" class="item">
       <GI :n="id" :s="34" :fb="ITEMS[id].e" /><div class="col">{{ ITEMS[id].n }} ×{{ n }}</div>
